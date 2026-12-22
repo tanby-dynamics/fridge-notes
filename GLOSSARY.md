@@ -17,7 +17,7 @@ The one **Note** shown when the app loads. Exactly one always exists; opening, c
 _Avoid_: Active note, selected note, open note
 
 **Attachment**:
-A file stored with a **Note** and referenced from its text. Either an **Image** or a **File**.
+A file stored with a **Note** and referenced from its text. Either an **Image** or a **File**. A file becomes an Attachment only once its upload completes; a half-finished upload is not one. It lasts until its **Note** is deleted, even after its reference is removed from the text.
 _Avoid_: Upload, asset
 
 **Image**:
