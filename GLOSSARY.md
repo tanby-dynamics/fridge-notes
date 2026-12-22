@@ -1,0 +1,33 @@
+# fridge-notes
+
+A self-hosted, single-shared-space notes app for a homelab: anyone on the network sees and edits the same notes, like a note stuck on the fridge.
+
+## Language
+
+**Note**:
+A single plain-text document with an optional **Title**, which may contain **Links** and reference **Attachments**.
+_Avoid_: Page, document, memo
+
+**Title**:
+An optional name for a **Note**; when absent, the note is labelled by its creation date.
+_Avoid_: Name, heading
+
+**Current note**:
+The one **Note** shown when the app loads. Exactly one always exists; opening, creating or deleting a **Note** can change which one it is.
+_Avoid_: Active note, selected note, open note
+
+**Attachment**:
+A file stored with a **Note** and referenced from its text. Either an **Image** or a **File**.
+_Avoid_: Upload, asset
+
+**Image**:
+An **Attachment** displayed inline within the **Note**.
+_Avoid_: Picture, photo
+
+**File**:
+An **Attachment** displayed as a clickable reference within the **Note**, not inline.
+_Avoid_: Document, binary
+
+**Link**:
+A URL that appears in a **Note**'s text and is made clickable. It is not stored by the app beyond the text itself.
+_Avoid_: URL, hyperlink, bookmark
