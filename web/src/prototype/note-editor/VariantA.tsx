@@ -10,7 +10,7 @@ import {
   makeFileNode, makeImageNode, openAttachment, p, seed, storedShape, t, useNoteUi, usePicker, type VariantProps,
 } from './shared'
 
-const Title = Node.create({
+export const Title = Node.create({
   name: 'title',
   content: 'text*',
   marks: '',
@@ -62,7 +62,7 @@ function ImageView({ node, selected, deleteNode }: NodeViewProps) {
   )
 }
 
-function FileView({ node, selected, deleteNode }: NodeViewProps) {
+export function FileView({ node, selected, deleteNode }: NodeViewProps) {
   const a = getAttachment(node.attrs.attachmentId)
   if (!a) return <NodeViewWrapper as="span">missing file</NodeViewWrapper>
   return (
