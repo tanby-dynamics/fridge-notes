@@ -3,7 +3,8 @@
   "version": "1.0.0",
   "description": "PROTOTYPE scaffold",
   "scripts": {
-    "prototype:editor": "vite --host"
+    "prototype:editor": "vite --host --open /editor",
+    "prototype:shell": "vite --host --open /"
   },
   "dependencies": {
     "@tiptap/core": "^3.35.3",

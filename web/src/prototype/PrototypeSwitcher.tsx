@@ -27,8 +27,9 @@ export function PrototypeSwitcher(props: {
   labels: Record<string, string>
   onChange: (k: string) => void
   extra?: ReactNode
+  top?: boolean
 }) {
-  const { variants, current, labels, onChange, extra } = props
+  const { variants, current, labels, onChange, extra, top } = props
   const i = variants.indexOf(current)
   const go = (d: number) => onChange(variants[(i + d + variants.length) % variants.length])
 
@@ -45,7 +46,7 @@ export function PrototypeSwitcher(props: {
 
   if (!import.meta.env.DEV) return null
   return (
-    <div className="fixed bottom-3 left-1/2 z-[100] flex -translate-x-1/2 items-center gap-1 rounded-full bg-fuchsia-700 px-1 py-1 text-xs text-white shadow-xl ring-2 ring-white">
+    <div className={`fixed ${top ? 'top-3' : 'bottom-3'} left-1/2 z-[100] flex -translate-x-1/2 items-center gap-1 rounded-full bg-fuchsia-700 px-1 py-1 text-xs text-white shadow-xl ring-2 ring-white`}>
       <button className="rounded-full px-3 py-1.5 hover:bg-white/20" onClick={() => go(-1)}>
         ←
       </button>

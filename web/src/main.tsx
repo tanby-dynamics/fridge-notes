@@ -1,7 +1,9 @@
 /// <reference types="vite/client" />
-// PROTOTYPE entry: mounts the throwaway note editor prototype (wayfinder ticket #3).
+// PROTOTYPE entry: /editor mounts the note editor prototype (wayfinder ticket "Prototype the note editor"),
+// anything else mounts the app shell prototype.
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import { NoteEditorPrototype } from './prototype/note-editor/NoteEditorPrototype'
+import { AppShellPrototype } from './prototype/app-shell/AppShellPrototype'
 
-createRoot(document.getElementById('root')!).render(<NoteEditorPrototype />)
+createRoot(document.getElementById('root')!).render(location.pathname.startsWith('/editor') ? <NoteEditorPrototype /> : <AppShellPrototype />)
