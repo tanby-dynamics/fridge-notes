@@ -1,0 +1,32 @@
+{
+  "name": "fridge-notes-web",
+  "version": "1.0.0",
+  "description": "PROTOTYPE scaffold",
+  "scripts": {
+    "prototype:editor": "vite --host"
+  },
+  "dependencies": {
+    "@tiptap/core": "^3.35.3",
+    "@tiptap/extension-document": "^3.35.3",
+    "@tiptap/extension-hard-break": "^3.35.3",
+    "@tiptap/extension-link": "^3.35.3",
+    "@tiptap/extension-paragraph": "^3.35.3",
+    "@tiptap/extension-text": "^3.35.3",
+    "@tiptap/extensions": "^3.35.3",
+    "@tiptap/pm": "^3.35.3",
+    "@tiptap/react": "^3.35.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5"
+  },
+  "private": true,
+  "type": "module"
+}

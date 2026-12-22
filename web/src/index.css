@@ -1,0 +1,47 @@
+@import "tailwindcss";
+
+html,
+body {
+  overflow-x: hidden;
+}
+
+.ProseMirror {
+  outline: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere; /* long URLs wrap instead of scrolling sideways */
+  min-height: 40vh;
+}
+.ProseMirror p {
+  margin: 0.5rem 0;
+  line-height: 1.6;
+}
+.ProseMirror a {
+  color: #0369a1;
+  text-decoration: underline;
+}
+.ProseMirror .is-empty::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  pointer-events: none;
+  color: #a8a29e;
+}
+.ProseMirror-selectednode {
+  outline: none;
+}
+
+/* Variant A: the Title is a node in the document */
+.note-title {
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.2;
+  margin: 0.25rem 0 0.75rem;
+}
+
+/* Variant C: the first paragraph is the Title */
+.variant-c .ProseMirror > p:first-child {
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.2;
+  margin: 0.25rem 0 0.75rem;
+}
