@@ -1,5 +1,6 @@
 // The client side of the Attachment API. Its shapes are shared/src/api.ts.
 import { opensInBrowser, type Attachment, type AttachmentKind } from '@fridge-notes/shared'
+import { connection } from './connection'
 
 /** Where an Attachment's original is served, byte for byte. */
 export const attachmentUrl = (id: number) => `/api/attachments/${id}`
@@ -45,10 +46,14 @@ export function uploadAttachment(
       if (e.lengthComputable) onProgress(e.loaded / e.total)
     }
     xhr.onload = () => {
+      connection.report(xhr.status)
       if (xhr.status === 201) return resolve(xhr.response as Attachment)
       reject(new UploadError(failureMessage(xhr.status, xhr.response)))
     }
-    xhr.onerror = () => reject(new UploadError('The upload failed: check the connection and try again'))
+    xhr.onerror = () => {
+      connection.report(0)
+      reject(new UploadError('The upload failed: check the connection and try again'))
+    }
     const form = new FormData()
     form.append('file', file, file.name)
     xhr.send(form)

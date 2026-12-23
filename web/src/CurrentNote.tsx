@@ -3,6 +3,7 @@
 // typed in a ✎ New Note before the server has made it.
 import { creationDateLabel, noteLabel, type Attachment, type NoteText } from '@fridge-notes/shared'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { connection } from './api/connection'
 import { getNote, saveNote, HttpError, type Note } from './api/notes'
 import { createAutosaver } from './editor/autosave'
 import { ChangedElsewhereBanner } from './editor/ChangedElsewhereBanner'
@@ -69,9 +70,14 @@ export function CurrentNote({ pending, autofocus, onSaved, onReloaded, onDeleted
     const onHide = () => {
       if (autosaver.pending) void autosaver.flush({ keepalive: true })
     }
+    // A save that failed while the server was down: retry it once it's back.
+    const unsubscribe = connection.subscribe(() => {
+      if (connection.up && autosaver.pending) void autosaver.flush()
+    })
     window.addEventListener('pagehide', onHide)
     document.addEventListener('visibilitychange', onHide)
     return () => {
+      unsubscribe()
       window.removeEventListener('pagehide', onHide)
       document.removeEventListener('visibilitychange', onHide)
       // Opening another Note unmounts this one: save what's pending first.

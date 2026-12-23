@@ -1,5 +1,6 @@
 // The client side of the HTTP API. Its list and search shapes are shared/src/api.ts.
 import type { Attachment, NoteSummary, NoteText, SearchResult } from '@fridge-notes/shared'
+import { connection } from './connection'
 
 export interface Note extends NoteText {
   id: number
@@ -29,9 +30,9 @@ async function json<T>(res: Response): Promise<T> {
   return res.json() as Promise<T>
 }
 
-export const getCurrentNote = (): Promise<Note> => fetch('/api/current').then((r) => json<Note>(r))
+export const getCurrentNote = (): Promise<Note> => connection.fetch('/api/current').then((r) => json<Note>(r))
 
-export const getNote = (id: number): Promise<Note> => fetch(`/api/notes/${id}`).then((r) => json<Note>(r))
+export const getNote = (id: number): Promise<Note> => connection.fetch(`/api/notes/${id}`).then((r) => json<Note>(r))
 
 /** Browsers refuse a keepalive request whose body is over 64 KiB, so a bigger one is sent without it. */
 const KEEPALIVE_MAX_BYTES = 60 * 1024
@@ -39,7 +40,7 @@ const KEEPALIVE_MAX_BYTES = 60 * 1024
 /** Saves a Note. keepalive lets the request finish after the page has gone (the last-chance save). */
 export function saveNote(id: number, text: NoteText, options: { keepalive?: boolean } = {}): Promise<Note> {
   const body = JSON.stringify({ title: text.title, body: text.body })
-  return fetch(`/api/notes/${id}`, {
+  return connection.fetch(`/api/notes/${id}`, {
     method: 'PUT',
     headers: { 'content-type': 'application/json' },
     body,
@@ -48,25 +49,25 @@ export function saveNote(id: number, text: NoteText, options: { keepalive?: bool
 }
 
 /** Every Note, newest created first. */
-export const listNotes = (): Promise<NoteSummary[]> => fetch('/api/notes').then((r) => json<NoteSummary[]>(r))
+export const listNotes = (): Promise<NoteSummary[]> => connection.fetch('/api/notes').then((r) => json<NoteSummary[]>(r))
 
 /** The Notes matching `q` (every word must start a word), newest created first. */
 export const searchNotes = (q: string): Promise<SearchResult[]> =>
-  fetch(`/api/notes?${new URLSearchParams({ q })}`).then((r) => json<SearchResult[]>(r))
+  connection.fetch(`/api/notes?${new URLSearchParams({ q })}`).then((r) => json<SearchResult[]>(r))
 
 /** Creates an empty Note, which the server makes the Current note. */
-export const createNote = (): Promise<Note> => fetch('/api/notes', { method: 'POST' }).then((r) => json<Note>(r))
+export const createNote = (): Promise<Note> => connection.fetch('/api/notes', { method: 'POST' }).then((r) => json<Note>(r))
 
 /**
  * Deletes a Note and its Attachments for everyone. Returns the Current note
  * afterwards: the same one, the newest created remaining Note, or a new empty one.
  */
 export const deleteNote = (id: number): Promise<Note> =>
-  fetch(`/api/notes/${id}`, { method: 'DELETE' }).then((r) => json<Note>(r))
+  connection.fetch(`/api/notes/${id}`, { method: 'DELETE' }).then((r) => json<Note>(r))
 
 /** Makes a Note the Current note for everyone, and returns it. */
 export const setCurrentNote = (id: number): Promise<Note> =>
-  fetch('/api/current', {
+  connection.fetch('/api/current', {
     method: 'PUT',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ id }),

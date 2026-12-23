@@ -6,6 +6,7 @@ import { AppMenu } from './shell/AppMenu'
 import { Drawer } from './shell/Drawer'
 import { noteMenuItems } from './shell/note-menu-items'
 import { NotesList } from './shell/NotesList'
+import { ServerDownOverlay } from './shell/ServerDownOverlay'
 import { TopBar } from './shell/TopBar'
 import { useTheme } from './theme'
 import { useNotesList } from './use-notes-list'
@@ -65,7 +66,8 @@ export function App() {
   const closeDrawer = useCallback(() => setDrawerOpen(false), [])
 
   if (error) return <p className="p-4 text-red-700 dark:text-red-400">Couldn’t load the note: {error}</p>
-  if (!session) return null
+  // Loading the Current note waits for a server that's down, under the overlay.
+  if (!session) return <ServerDownOverlay />
   const { note } = session.pending
 
   const openNote = (id: number) => {
@@ -174,6 +176,7 @@ export function App() {
       </Drawer>
       {dialog}
       {toast}
+      <ServerDownOverlay />
     </div>
   )
 }
