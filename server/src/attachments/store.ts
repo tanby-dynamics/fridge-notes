@@ -57,6 +57,8 @@ export interface AttachmentStore {
    * Streams `bytes` in and resolves with the complete Attachment, or undefined
    * when there's no such Note. If anything goes wrong (the stream throws, the
    * disk fills up) the partial upload is deleted before the error is rethrown.
+   * It rejects with NoteDeletedError when the Note is deleted while the bytes
+   * arrive, and UploadAbandonedError when the sweep takes it.
    */
   upload(attachment: NewAttachment, bytes: AsyncIterable<Buffer>): Promise<Attachment | undefined>
   /** A complete Attachment; undefined while it's uploading or when there's none. */
@@ -84,6 +86,15 @@ export class UploadAbandonedError extends Error {
   readonly statusCode = 410
   constructor() {
     super('the upload took over an hour and was abandoned')
+  }
+}
+
+/** The upload's Note was deleted while its bytes were arriving, taking the upload with it. */
+export class NoteDeletedError extends Error {
+  override name = 'NoteDeletedError'
+  readonly statusCode = 404
+  constructor() {
+    super('the note was deleted while this file was uploading')
   }
 }
 
@@ -196,6 +207,9 @@ export function createAttachmentStore(
     return run
   }
 
+  /** Why an upload's row went while it was arriving: its Note was deleted, or the sweep took it. */
+  const cutOff = (noteId: number) => (noteExists.get(noteId) ? new UploadAbandonedError() : new NoteDeletedError())
+
   async function upload(attachment: NewAttachment, bytes: AsyncIterable<Buffer>) {
     if (!noteExists.get(attachment.noteId)) return undefined
     const { noteId, kind, filename, mimeType } = attachment
@@ -229,11 +243,12 @@ export function createAttachmentStore(
         kind === 'image'
           ? await oneAtATime(() => prepareImage(total, () => readChunks(selectChunk, id, total)))
           : undefined
-      if (!completeAndIndex(size, id, image)) throw new UploadAbandonedError()
+      if (!completeAndIndex(size, id, image)) throw cutOff(noteId)
       return toAttachment(selectComplete.get(id)!)
     } catch (err) {
-      // Swept while it was arriving: its row (and so its next chunk's parent) is gone.
-      if (!isUploading.get(id)) throw err instanceof UploadAbandonedError ? err : new UploadAbandonedError()
+      // Swept, or its Note deleted, while it was arriving: its row (and so its
+      // next chunk's parent) is gone.
+      if (!isUploading.get(id)) throw err instanceof UploadAbandonedError || err instanceof NoteDeletedError ? err : cutOff(noteId)
       deleteAttachment.run(id) // its chunks go with it
       if (isDiskFull(err)) {
         // Give the space straight back, so the next write can use it.

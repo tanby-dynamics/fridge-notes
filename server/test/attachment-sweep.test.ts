@@ -3,7 +3,7 @@
 // deleted at startup and every 15 minutes; newer ones carry on.
 import Fastify from 'fastify'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createAttachmentStore, UploadAbandonedError } from '../src/attachments/store.js'
+import { createAttachmentStore, NoteDeletedError, UploadAbandonedError } from '../src/attachments/store.js'
 import { migrations } from '../src/db/migrations/index.js'
 import { openUpgradedDatabase } from '../src/db/upgrade.js'
 import { createNotesStore } from '../src/notes/store.js'
@@ -28,7 +28,8 @@ afterEach(() => {
 function setUp() {
   const { db } = openUpgradedDatabase(tempDataDir(), migrations, log)
   closeDb = () => db.close()
-  const noteId = createNotesStore(db).create().id
+  const notes = createNotesStore(db)
+  const noteId = notes.create().id
   const store = createAttachmentStore(db, { log, now: () => new Date(clock) })
 
   /** An upload whose bytes keep coming only when `finish` is called. */
@@ -49,7 +50,7 @@ function setUp() {
     return { done, finish }
   }
 
-  return { store, noteId, startUpload }
+  return { store, notes, noteId, startUpload }
 }
 
 describe('the abandoned-upload sweep', () => {
@@ -96,5 +97,19 @@ describe('the abandoned-upload sweep', () => {
     upload.finish()
 
     await expect(upload.done).resolves.toMatchObject({ filename: 'on-the-hour.txt' })
+  })
+})
+
+describe('an upload whose Note is deleted while it arrives', () => {
+  it('fails saying the Note was deleted, not that the upload was abandoned', async () => {
+    const { store, notes, noteId, startUpload } = setUp()
+    const upload = await startUpload('manual.txt')
+
+    notes.delete(noteId)
+    upload.finish()
+
+    await expect(upload.done).rejects.toBeInstanceOf(NoteDeletedError)
+    await expect(upload.done).rejects.toMatchObject({ statusCode: 404, message: expect.stringMatching(/note was deleted/) })
+    expect(store.list(noteId)).toEqual([])
   })
 })

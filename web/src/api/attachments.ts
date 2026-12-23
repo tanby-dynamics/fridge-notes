@@ -69,5 +69,7 @@ function failureMessage(status: number, body: unknown): string {
     typeof body === 'object' && body !== null && key in body ? String((body as Record<string, unknown>)[key]) : null
   if (status === 507) return 'Not enough space on the server'
   if (status === 413) return said('message') ?? 'This file is over the upload cap'
+  if (status === 404) return 'This note was deleted, so the upload stopped'
+  if (status === 410) return 'The upload took over an hour and was abandoned'
   return `The upload failed (${status})`
 }
