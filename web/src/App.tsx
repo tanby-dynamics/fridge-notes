@@ -138,7 +138,8 @@ export function App() {
     setDrawerOpen(false)
     setActionError(null)
     const view = ++views.current
-    const created = createNote()
+    // After any ✎ New still being made, so the server makes the last one the Current note.
+    const created = creating.current.then(() => createNote())
     creating.current = created.catch(() => undefined)
     // Uploads started before the Note exists wait for its id (and fail with it).
     const noteId = created.then((made) => made.id)
@@ -288,6 +289,22 @@ function CurrentNote({ note, noteId, createdAt, autofocus, onSaved, onReloaded, 
       autosaver.dispose()
     }
   }, [autosaver, initial])
+
+  // A ✎ New Note left (for another ✎ New) before the server made it: what was
+  // typed is saved once it has. noteRef is already the Note when it arrived
+  // instead, and then the autosaver above has it.
+  const noteRef = useRef(note)
+  noteRef.current = note
+  useEffect(() => {
+    if (note) return
+    return () => {
+      if (noteRef.current || latest.current === initial) return
+      const typed = latest.current
+      Promise.resolve(noteId)
+        .then((id) => saveNote(id, typed))
+        .then(onSaved, (err: unknown) => console.error('saving a new note’s typing failed', err))
+    }
+  }, [note, noteId, initial, onSaved])
 
   const onChange = (t: NoteText) => {
     latest.current = t
