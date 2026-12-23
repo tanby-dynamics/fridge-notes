@@ -39,13 +39,14 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY package.json package-lock.json .npmrc ./
-COPY tools ./tools
 COPY shared/package.json shared/
 COPY server/package.json server/
 COPY web/package.json web/
 COPY e2e/package.json e2e/
 # No scripts: shared's prepare needs TypeScript (its built dist is copied in
-# below), and better-sqlite3 loads the prebuilt binary it ships.
+# below), and better-sqlite3 loads the prebuilt binary it ships. The node-gyp
+# shim in tools/ is a root dev dependency, needed only to install, so it's
+# neither copied nor installed here.
 RUN npm ci --omit=dev --workspace server --ignore-scripts --no-audit --no-fund \
  && npm cache clean --force \
  && if [ -n "$VERSION" ]; then \

@@ -131,3 +131,70 @@ test('✎ New puts the cursor in an empty Note, which is what opens on reload', 
   // Nothing typed went into the Note that was showing before.
   expect((await (await request.get(`/api/notes/${current.id}`)).json()).title).toBe(before)
 })
+test('typing in a ✎ New Note is kept when another Note is opened before the server has made it', async ({ page, request }) => {
+  const other = unique('Other')
+  const otherNote = await (await request.post('/api/notes')).json()
+  await request.put(`/api/notes/${otherNote.id}`, { data: { title: other, body: 'opened next' } })
+  await page.goto('/')
+  const app = shell(page)
+  const note = editor(page)
+  await expect(note.title).toHaveText(other)
+  let release!: () => void
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/api/notes', async (route) => {
+    if (route.request().method() === 'POST') await held
+    await route.fallback()
+  })
+
+  const created = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/api/notes'))
+  const title = unique('Typed then left')
+  await app.newButton.click()
+  await page.keyboard.type(title)
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('the first line')
+  // Off to another Note while the server is still making this one.
+  if (await app.menuButton.isVisible()) await app.menuButton.click()
+  await app.row(other).click()
+  release()
+  const { id } = await (await created).json()
+
+  await expect(note.title).toHaveText(other)
+  await expect
+    .poll(async () => (await (await request.get(`/api/notes/${id}`)).json()) as { title: string; body: string })
+    .toMatchObject({ title, body: 'the first line' })
+  expect((await (await request.get('/api/current')).json()).id).toBe(otherNote.id)
+})
+
+test('typing in a ✎ New Note is kept when ✎ New is pressed again before the server has made the first', async ({ page, request }) => {
+  await page.goto('/')
+  const app = shell(page)
+  const note = editor(page)
+  await expect(note.root).toBeVisible()
+  let release!: () => void
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/api/notes', async (route) => {
+    if (route.request().method() === 'POST') await held
+    await route.fallback()
+  })
+
+  const posts: Array<Promise<{ id: number }>> = []
+  page.on('response', (r) => {
+    if (r.request().method() === 'POST' && r.url().endsWith('/api/notes')) posts.push(r.json())
+  })
+  const first = unique('First new')
+  const second = unique('Second new')
+  await app.newButton.click()
+  await page.keyboard.type(first)
+  await app.newButton.click()
+  await page.keyboard.type(second)
+  release()
+
+  await expect.poll(() => posts.length).toBe(2)
+  const ids = (await Promise.all(posts)).map((n) => n.id)
+  const titles = async () => Promise.all(ids.map(async (id) => (await (await request.get(`/api/notes/${id}`)).json()).title))
+  await expect.poll(titles).toEqual(expect.arrayContaining([first, second]))
+  await expect(note.title).toHaveText(second)
+  // The second is the Current note: the first's save didn't take that from it.
+  const current = (await (await request.get('/api/current')).json()).title
+  expect(current).toBe(second)
+})

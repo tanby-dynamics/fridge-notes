@@ -4,14 +4,14 @@
 //
 // A row is an Attachment only once it's complete. While bytes are arriving it
 // is 'uploading', and nothing outside this module ever sees it.
+import type { AttachmentKind } from '@fridge-notes/shared'
 import type { FastifyBaseLogger } from 'fastify'
-import { isDiskFull, type Db } from '../db/database.js'
+import { isDiskFull, reclaimSpace, type Db } from '../db/database.js'
 import { DISPLAY_MIME_TYPE, prepareImage, type PreparedImage } from '../images/variants.js'
 import { createSearchIndex, type SearchIndex } from '../search/index.js'
+import { createSerialQueue } from '../serial-queue.js'
 
 export const CHUNK_SIZE = 1024 * 1024
-
-export type AttachmentKind = 'image' | 'file'
 
 export interface Attachment {
   id: number
@@ -57,6 +57,8 @@ export interface AttachmentStore {
    * Streams `bytes` in and resolves with the complete Attachment, or undefined
    * when there's no such Note. If anything goes wrong (the stream throws, the
    * disk fills up) the partial upload is deleted before the error is rethrown.
+   * It rejects with NoteDeletedError when the Note is deleted while the bytes
+   * arrive, and UploadAbandonedError when the sweep takes it.
    */
   upload(attachment: NewAttachment, bytes: AsyncIterable<Buffer>): Promise<Attachment | undefined>
   /** A complete Attachment; undefined while it's uploading or when there's none. */
@@ -65,6 +67,8 @@ export interface AttachmentStore {
   list(noteId: number): Attachment[]
   /** The bytes of a complete Attachment (all of them, or a range), read one chunk at a time. */
   read(id: number, range?: ByteRange): AsyncGenerator<Buffer>
+  /** What a complete Attachment's own URL serves: the original, byte for byte. */
+  original(id: number): Servable | undefined
   /**
    * What a complete Attachment's display URL serves: an Image's display
    * variant, or the original when it has none.
@@ -84,6 +88,15 @@ export class UploadAbandonedError extends Error {
   readonly statusCode = 410
   constructor() {
     super('the upload took over an hour and was abandoned')
+  }
+}
+
+/** The upload's Note was deleted while its bytes were arriving, taking the upload with it. */
+export class NoteDeletedError extends Error {
+  override name = 'NoteDeletedError'
+  readonly statusCode = 404
+  constructor() {
+    super('the note was deleted while this file was uploading')
   }
 }
 
@@ -189,12 +202,10 @@ export function createAttachmentStore(
   })
 
   // Variants are made one at a time: each holds a whole decoded Image in memory.
-  let variantQueue: Promise<unknown> = Promise.resolve()
-  const oneAtATime = <T,>(job: () => Promise<T>): Promise<T> => {
-    const run = variantQueue.then(job, job)
-    variantQueue = run.catch(() => {})
-    return run
-  }
+  const oneAtATime = createSerialQueue()
+
+  /** Why an upload's row went while it was arriving: its Note was deleted, or the sweep took it. */
+  const cutOff = (noteId: number) => (noteExists.get(noteId) ? new UploadAbandonedError() : new NoteDeletedError())
 
   async function upload(attachment: NewAttachment, bytes: AsyncIterable<Buffer>) {
     if (!noteExists.get(attachment.noteId)) return undefined
@@ -229,28 +240,33 @@ export function createAttachmentStore(
         kind === 'image'
           ? await oneAtATime(() => prepareImage(total, () => readChunks(selectChunk, id, total)))
           : undefined
-      if (!completeAndIndex(size, id, image)) throw new UploadAbandonedError()
+      if (!completeAndIndex(size, id, image)) throw cutOff(noteId)
       return toAttachment(selectComplete.get(id)!)
     } catch (err) {
-      // Swept while it was arriving: its row (and so its next chunk's parent) is gone.
-      if (!isUploading.get(id)) throw err instanceof UploadAbandonedError ? err : new UploadAbandonedError()
+      // Swept, or its Note deleted, while it was arriving: its row (and so its
+      // next chunk's parent) is gone.
+      if (!isUploading.get(id)) throw err instanceof UploadAbandonedError || err instanceof NoteDeletedError ? err : cutOff(noteId)
       deleteAttachment.run(id) // its chunks go with it
       if (isDiskFull(err)) {
         // Give the space straight back, so the next write can use it.
-        reclaimSpace()
+        reclaimSpace(db)
         log.warn({ attachmentId: id, noteId }, 'the disk is full: an upload failed and its chunks were deleted')
       }
       throw err
     }
   }
 
-  /** Returns freed pages to the filesystem (auto_vacuum is INCREMENTAL, ADR 0001). */
-  const reclaimSpace = () => db.pragma('incremental_vacuum')
-
   async function* read(id: number, range?: ByteRange): AsyncGenerator<Buffer> {
     const row = selectComplete.get(id)
     if (row) yield* readChunks(selectChunk, id, row.size, range)
   }
+
+  const originalOf = (row: AttachmentRow): Servable => ({
+    mimeType: row.mime_type,
+    filename: row.filename,
+    size: row.size,
+    read: (range) => readChunks(selectChunk, row.id, row.size, range),
+  })
 
   /** Bytes from chunk rows (an original's or a variant's), one chunk at a time. */
   async function* readChunks(
@@ -279,6 +295,10 @@ export function createAttachmentStore(
     },
     list: (noteId) => selectForNote.all(noteId).map(toAttachment),
     read,
+    original(id) {
+      const row = selectComplete.get(id)
+      return row && originalOf(row)
+    },
     display(id) {
       const row = selectComplete.get(id)
       if (!row) return undefined
@@ -291,7 +311,7 @@ export function createAttachmentStore(
           read: (range) => readChunks(selectVariantChunk, id, variant.size, range),
         }
       }
-      return { mimeType: row.mime_type, filename: row.filename, size: row.size, read: (range) => read(id, range) }
+      return originalOf(row)
     },
     startSweeping() {
       sweep()
@@ -305,7 +325,7 @@ export function createAttachmentStore(
     const cutoff = new Date(now().getTime() - ABANDONED_AFTER_MS).toISOString()
     const { changes } = deleteAbandoned.run(cutoff)
     if (changes > 0) {
-      reclaimSpace()
+      reclaimSpace(db)
       log.info({ deleted: changes }, 'swept abandoned uploads')
     }
   }

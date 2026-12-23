@@ -1,4 +1,4 @@
-// An Image's picture, as the editor and the PDF export both draw it: full
+// An Image, as the editor and the PDF export both draw it: full
 // width, keeping its aspect ratio, loaded from imageUrl (its display copy once
 // there is one).
 import type { ComponentProps } from 'react'

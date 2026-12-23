@@ -8,6 +8,13 @@
   --font-heading: 'Fredoka', ui-rounded, system-ui, sans-serif;
 }
 
+/* An app heading: Fredoka 600, spaced like the logo (docs/design.md). */
+@utility heading {
+  font-family: var(--font-heading);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
 /* A Note's text, in the editor and in a PDF export alike. */
 .note-text {
   white-space: pre-wrap;
@@ -40,10 +47,8 @@
 
 /* The Title is the Note's first line, set like a heading, not a form field. */
 .note-title {
-  font-family: var(--font-heading);
+  @apply heading;
   font-size: 1.75rem;
-  font-weight: 600;
-  letter-spacing: -0.01em;
   line-height: 1.2;
   margin: 0.25rem 0 0.75rem;
 }

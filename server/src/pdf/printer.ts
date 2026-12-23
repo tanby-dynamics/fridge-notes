@@ -6,14 +6,15 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 /** web/dist-pdf/render.js, from either server/src/pdf or server/dist/pdf. */
-export const DEFAULT_PRINTER_PATH = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'web', 'dist-pdf', 'render.js')
+const PRINTER_PATH = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'web', 'dist-pdf', 'render.js')
 
-export function printerAt(path: string = DEFAULT_PRINTER_PATH): () => Promise<NotePrinter> {
+/** Loads the renderer on first use; a failed load is tried again next time. */
+export function loadPrinter(): () => Promise<NotePrinter> {
   let loaded: Promise<NotePrinter> | undefined
   return () => {
-    loaded ??= (import(pathToFileURL(path).href) as Promise<NotePrinter>).catch((err: unknown) => {
+    loaded ??= (import(pathToFileURL(PRINTER_PATH).href) as Promise<NotePrinter>).catch((err: unknown) => {
       loaded = undefined
-      throw new Error(`the print renderer at ${path} didn't load (run npm run build:pdf -w web)`, { cause: err })
+      throw new Error(`the print renderer at ${PRINTER_PATH} didn't load (run npm run build:pdf -w web)`, { cause: err })
     })
     return loaded
   }

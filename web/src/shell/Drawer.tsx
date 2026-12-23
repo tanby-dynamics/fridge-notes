@@ -1,6 +1,7 @@
 // The phone drawer: slides in from the left over a backdrop. Tapping the
 // backdrop or pressing Escape closes it. Wide screens use the sidebar instead.
-import { useEffect, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
+import { useEscape } from '../use-escape'
 
 export interface DrawerProps {
   open: boolean
@@ -9,14 +10,7 @@ export interface DrawerProps {
 }
 
 export function Drawer({ open, onClose, children }: DrawerProps) {
-  useEffect(() => {
-    if (!open) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [open, onClose])
+  useEscape(onClose, open)
 
   return (
     // `invisible` once closed takes it out of the tab order and the

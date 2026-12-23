@@ -11,7 +11,10 @@ export interface Config {
   dataDir: string
   maxUploadMb: number
   logLevel: LogLevel
-  /** The Chromium that prints PDF exports. Debian's headless shell in the image. */
+  /**
+   * The Chromium that prints PDF exports: Debian's headless shell in the image.
+   * CHROMIUM_PATH, a development and test setting only, points it elsewhere.
+   */
   chromiumPath: string
 }
 

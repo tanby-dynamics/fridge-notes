@@ -58,7 +58,7 @@ async function colourAt(image: Buffer, x: number, y: number) {
   return [...data].join(',')
 }
 
-describe('a large photo', () => {
+describe('a large Image', () => {
   it('gets a WebP display variant at most 1600 px wide, and the original is served byte for byte', async () => {
     const { app } = await startApp()
     const jpeg = await (await twoTone(4000, 3000)).jpeg({ quality: 95 }).toBuffer()
@@ -155,6 +155,21 @@ describe('an Image with no variant', () => {
 
     expect(attachment).toMatchObject({ width: 1800, height: 200, hasVariant: false })
     await servedAsOriginal(app, attachment.id, gif, 'image/gif')
+  })
+
+  it('is an animated WebP, even a wide one', async () => {
+    const { app } = await startApp()
+    const frame = (colour: string) =>
+      sharp({ create: { width: 1800, height: 200, channels: 3, background: colour } }).png().toBuffer()
+    const webp = await sharp([await frame('#ff0000'), await frame('#0000ff')], { join: { animated: true } })
+      .webp()
+      .toBuffer()
+    expect((await sharp(webp).metadata()).pages).toBe(2)
+
+    const { attachment } = await uploadImage(app, 'wave.webp', 'image/webp', webp)
+
+    expect(attachment).toMatchObject({ width: 1800, height: 200, hasVariant: false })
+    await servedAsOriginal(app, attachment.id, webp, 'image/webp')
   })
 
   it('is one the server can’t decode: it still completes as an Image, with no dimensions, served as the original', async () => {

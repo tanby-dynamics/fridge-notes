@@ -1,25 +1,18 @@
 // Notes store: the one module that reads and writes Notes. It owns the Current
 // note invariant: exactly one Current note always exists.
-import type { Db } from '../db/database.js'
+import { normaliseTitle, type NoteText } from '@fridge-notes/shared'
+import { reclaimSpace, type Db } from '../db/database.js'
+import { OWN_ATTACHMENT_IDS, ownAttachmentIds } from '../note-text/own-attachments.js'
 import { previewOf } from '../note-text/preview.js'
 import { createSearchIndex, type SearchIndex, type SnippetPart } from '../search/index.js'
 
-export interface Note {
+export interface Note extends NoteText {
   id: number
-  /** null when the Note is untitled. */
-  title: string | null
-  /** Plain text, one line per paragraph (ADR 0003). */
-  body: string
   /** ISO 8601, UTC. */
   createdAt: string
   updatedAt: string
   /** Goes up on every save. */
   revision: number
-}
-
-export interface NoteContent {
-  title: string | null
-  body: string
 }
 
 /** One row of the notes list. */
@@ -44,7 +37,7 @@ export interface NotesStore {
   /** undefined when there's no such Note. */
   get(id: number): Note | undefined
   /** Saves the Title and body; the last write wins. undefined when there's no such Note. */
-  save(id: number, content: NoteContent): Note | undefined
+  save(id: number, content: NoteText): Note | undefined
   /**
    * The Notes matching what someone typed (every word must start a word in the
    * Title, body or an Attachment's filename), newest created first.
@@ -82,10 +75,6 @@ const toNote = (row: NoteRow): Note => ({
   updatedAt: row.updated_at,
   revision: row.revision,
 })
-
-/** An empty or blank Title is stored as null. */
-export const normaliseTitle = (title: string | null): string | null =>
-  title === null || title.trim() === '' ? null : title.trim()
 
 export interface NotesStoreOptions {
   /** Shared with the Attachment store, which reindexes a Note when an upload completes. */
@@ -125,7 +114,7 @@ export function createNotesStore(
     // The head of the body is plenty for a one-line preview. The Note's
     // complete Attachments decide which of its tokens count.
     `SELECT id, title, substr(body, 1, 2000) AS head, created_at,
-       (SELECT group_concat(a.id) FROM attachments a WHERE a.note_id = notes.id AND a.status = 'complete') AS attachment_ids
+       ${OWN_ATTACHMENT_IDS} AS attachment_ids
      FROM notes
      ORDER BY created_at DESC, id DESC`,
   )
@@ -134,7 +123,7 @@ export function createNotesStore(
     selectList.all().map((row) => ({
       id: row.id,
       title: row.title,
-      preview: previewOf(row.head, new Set(row.attachment_ids?.split(',').map(Number))),
+      preview: previewOf(row.head, ownAttachmentIds(row.attachment_ids)),
       createdAt: row.created_at,
     }))
 
@@ -147,7 +136,7 @@ export function createNotesStore(
   })
 
   // The Note and its search row change together, or not at all.
-  const save = db.transaction((id: number, { title, body }: NoteContent): Note | undefined => {
+  const save = db.transaction((id: number, { title, body }: NoteText): Note | undefined => {
     const row = updateNote.get(normaliseTitle(title), body, now().toISOString(), id)
     if (!row) return undefined
     searchIndex.reindex(id)
@@ -195,9 +184,8 @@ export function createNotesStore(
     save: (id, content) => save(id, content),
     delete(id) {
       const after = remove(id)
-      // Freed pages go back to the filesystem (auto_vacuum is INCREMENTAL,
-      // ADR 0001). It runs after the transaction has committed.
-      if (after) db.pragma('incremental_vacuum')
+      // Freed pages go back to the filesystem, after the transaction has committed.
+      if (after) reclaimSpace(db)
       return after
     },
     search(q) {

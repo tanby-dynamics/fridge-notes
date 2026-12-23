@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type BrowserContext, type Page, type TestInfo } from '@playwright/test'
-import { autosaveOf, editor, resetCurrentNote } from './support'
+import { autosaveOf, editor, resetCurrentNote, unique } from './support'
 
 const others: BrowserContext[] = []
 
@@ -109,4 +109,34 @@ test('my own saves never show the banner', async ({ page }) => {
 
   await expect(editor(page).paragraphs).toHaveText(['one two three'])
   await expect(banner(page)).toBeHidden()
+})
+
+test('typing into a Note someone else deleted says so once, and moves to the Current note', async ({ page, request }) => {
+  const fallback = unique('Still here')
+  const kept = await (await request.post('/api/notes')).json()
+  await request.put(`/api/notes/${kept.id}`, { data: { title: fallback, body: 'kept' } })
+  const doomed = await (await request.post('/api/notes')).json()
+  await request.put(`/api/notes/${doomed.id}`, { data: { title: unique('Doomed'), body: 'going' } })
+  const puts: string[] = []
+  page.on('request', (r) => {
+    if (r.method() === 'PUT' && new URL(r.url()).pathname === `/api/notes/${doomed.id}`) puts.push(r.url())
+  })
+  await page.goto('/')
+  const note = editor(page)
+  await expect(note.paragraphs).toHaveText(['going'])
+
+  // Someone else deletes it; this tab doesn't know yet.
+  expect((await request.delete(`/api/notes/${doomed.id}`)).ok()).toBe(true)
+  await note.paragraphs.last().click()
+  await page.keyboard.press('End')
+  const refused = page.waitForResponse((r) => r.request().method() === 'PUT' && r.status() === 404)
+  await page.keyboard.type(' and more')
+  await refused
+
+  await expect(page.getByRole('status').filter({ hasText: /deleted elsewhere/ })).toBeVisible()
+  await expect(note.title).toHaveText(fallback)
+  // No retries against the deleted Note.
+  await page.keyboard.type('x')
+  await page.waitForTimeout(1500)
+  expect(puts).toHaveLength(1)
 })

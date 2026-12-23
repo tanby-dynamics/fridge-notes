@@ -3,11 +3,18 @@
 
 export const AUTOSAVE_DELAY_MS = 1000
 
+export interface SaveOptions {
+  keepalive?: boolean
+}
+
 export interface Autosaver<T> {
   /** Records a change; saves it once changes stop for the delay. */
   change(value: T): void
-  /** Saves any pending change now. Resolves when it's saved. */
-  flush(): Promise<void>
+  /**
+   * Saves any pending change now. Resolves when it's saved. keepalive is for
+   * the last-chance save as the page goes away: the request outlives the page.
+   */
+  flush(options?: SaveOptions): Promise<void>
   /** True while a change is waiting to be saved. */
   readonly pending: boolean
   /** Drops any pending change unsaved. Resolves once a save already under way has finished. */
@@ -16,14 +23,14 @@ export interface Autosaver<T> {
 }
 
 export function createAutosaver<T>(
-  save: (value: T) => Promise<unknown>,
+  save: (value: T, options: SaveOptions) => Promise<unknown>,
   { delayMs = AUTOSAVE_DELAY_MS, onError = (err: unknown) => console.error('autosave failed', err) } = {},
 ): Autosaver<T> {
   let timer: ReturnType<typeof setTimeout> | undefined
   let pending: { value: T } | undefined
   let inFlight: Promise<void> = Promise.resolve()
 
-  const run = (): Promise<void> => {
+  const run = (options: SaveOptions = {}): Promise<void> => {
     clearTimeout(timer)
     timer = undefined
     inFlight = inFlight.then(async () => {
@@ -31,7 +38,7 @@ export function createAutosaver<T>(
       const { value } = pending
       pending = undefined
       try {
-        await save(value)
+        await save(value, options)
       } catch (err) {
         // Keep the change so the next edit or flush tries again.
         pending ??= { value }
@@ -45,7 +52,7 @@ export function createAutosaver<T>(
     change(value) {
       pending = { value }
       clearTimeout(timer)
-      timer = setTimeout(run, delayMs)
+      timer = setTimeout(() => void run(), delayMs)
     },
     flush: run,
     get pending() {

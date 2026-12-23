@@ -1,13 +1,9 @@
-import { noteLinks } from '@fridge-notes/shared'
+import { noteLinks, ownAttachments } from '@fridge-notes/shared'
 import type { FastifyPluginAsync } from 'fastify'
 import type { AttachmentStore } from '../attachments/store.js'
 import type { Note, NotesStore } from '../notes/store.js'
+import { idParams } from './common.js'
 
-const idParams = {
-  type: 'object',
-  required: ['id'],
-  properties: { id: { type: 'integer', minimum: 1 } },
-} as const
 
 const noteContentBody = {
   type: 'object',
@@ -25,8 +21,7 @@ export function notesRoutes(notes: NotesStore, attachments: AttachmentStore): Fa
   // The Links come with it too, for the Attachments and links sheet.
   const full = (note: Note) => {
     const own = attachments.list(note.id)
-    const ids = new Set(own.map((a) => a.id))
-    return { ...note, attachments: own, links: noteLinks(note.body, (id) => ids.has(id)) }
+    return { ...note, attachments: own, links: noteLinks(note.body, ownAttachments(own)) }
   }
   const found = (note: Note | undefined) => note && full(note)
 
@@ -37,12 +32,7 @@ export function notesRoutes(notes: NotesStore, attachments: AttachmentStore): Fa
       '/api/current',
       {
         schema: {
-          body: {
-            type: 'object',
-            required: ['id'],
-            additionalProperties: false,
-            properties: { id: { type: 'integer', minimum: 1 } },
-          },
+          body: { ...idParams, additionalProperties: false },
         },
       },
       async (req, reply) => found(notes.setCurrent(req.body.id)) ?? reply.code(404).send({ error: 'note not found' }),

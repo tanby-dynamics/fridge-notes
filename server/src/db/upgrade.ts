@@ -8,7 +8,7 @@
 import type { FastifyBaseLogger } from 'fastify'
 import { readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { openDatabase, type Db } from './database.js'
+import { openDatabase, vacuumInto, type Db } from './database.js'
 import { migrate, schemaVersion, type Migration } from './migrator.js'
 
 /** The database can't be upgraded safely. It was left unchanged. */
@@ -66,13 +66,8 @@ function takePreMigrationCopy(db: Db, dataDir: string, version: number, log: Fas
   const path = join(dataDir, name)
   try {
     rmSync(path, { force: true })
-    db.prepare('VACUUM INTO ?').run(path)
+    vacuumInto(db, path)
   } catch (err) {
-    try {
-      rmSync(path, { force: true }) // a partial copy, e.g. on a full disk
-    } catch {
-      // Whatever stands there isn't ours to remove.
-    }
     const why = err instanceof Error ? err.message : String(err)
     throw new SchemaUpgradeError(`pre-migration copy ${name} failed, nothing was migrated: ${why}`, {
       cause: err,

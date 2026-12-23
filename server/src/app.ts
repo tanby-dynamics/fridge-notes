@@ -16,7 +16,7 @@ import { pdfRoutes } from './http/pdf.js'
 import { DEFAULT_WEB_ROOT, webRoutes } from './http/web.js'
 import { createNotesStore } from './notes/store.js'
 import { createPdfExporter, type Clock } from './pdf/exporter.js'
-import { printerAt } from './pdf/printer.js'
+import { loadPrinter } from './pdf/printer.js'
 import { createSearchIndex } from './search/index.js'
 
 export interface BuildOptions {
@@ -82,7 +82,7 @@ export async function buildApp(
 
   await app.register(healthRoutes(db))
   await app.register(notesRoutes(notes, attachments))
-  await app.register(pdfRoutes(notes, attachments, exporter, printerAt()))
+  await app.register(pdfRoutes(notes, attachments, exporter, loadPrinter()))
   await app.register(attachmentRoutes(attachments, { maxUploadMb: config.maxUploadMb }))
   await app.register(webRoutes(webRoot))
 

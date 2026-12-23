@@ -1,7 +1,8 @@
 // The note-text seam: pure, table-driven tests of the conversion between the
 // stored text and the editor document.
 import { describe, expect, it } from 'vitest'
-import { documentToText, textToDocument, type NoteText } from './convert'
+import type { NoteText } from '@fridge-notes/shared'
+import { documentToText, textToDocument } from './convert'
 
 const title = (text?: string) => (text ? { type: 'title', content: [{ type: 'text', text }] } : { type: 'title' })
 const p = (text?: string) => (text ? { type: 'paragraph', content: [{ type: 'text', text }] } : { type: 'paragraph' })
@@ -163,7 +164,7 @@ describe('File tokens', () => {
   })
 
   it('leaves out an upload still in progress', () => {
-    const uploading = { type: 'fileUpload', attrs: { uploadId: 'u1' } }
+    const uploading = { type: 'attachmentUpload', attrs: { uploadId: 'u1' } }
     expect(documentToText(doc(title(), { type: 'paragraph', content: [{ type: 'text', text: 'a ' }, uploading] }))).toEqual({
       title: null,
       body: 'a ',

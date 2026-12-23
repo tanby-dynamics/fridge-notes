@@ -1,17 +1,13 @@
 // Attachment routes: one streamed multipart upload per Attachment, and the
 // original's bytes served with Range support.
 import multipart from '@fastify/multipart'
+import { ATTACHMENT_KINDS, opensInBrowser, type AttachmentKind } from '@fridge-notes/shared'
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import { Readable } from 'node:stream'
 import type { AttachmentStore, ByteRange, Servable } from '../attachments/store.js'
+import { contentDisposition, idParams } from './common.js'
 
 const MiB = 1024 * 1024
-
-const idParams = {
-  type: 'object',
-  required: ['id'],
-  properties: { id: { type: 'integer', minimum: 1 } },
-} as const
 
 /** The upload was over MAX_UPLOAD_MB. */
 class UploadTooLargeError extends Error {
@@ -25,7 +21,7 @@ export function attachmentRoutes(attachments: AttachmentStore, { maxUploadMb }: 
     // Multipart ignores Fastify's bodyLimit, so the cap is set here.
     await app.register(multipart, { limits: { fileSize: maxBytes, files: 1, fields: 0, parts: 1 } })
 
-    app.post<{ Params: { id: number }; Querystring: { kind: 'image' | 'file' } }>(
+    app.post<{ Params: { id: number }; Querystring: { kind: AttachmentKind } }>(
       '/api/notes/:id/attachments',
       {
         schema: {
@@ -34,7 +30,7 @@ export function attachmentRoutes(attachments: AttachmentStore, { maxUploadMb }: 
           querystring: {
             type: 'object',
             required: ['kind'],
-            properties: { kind: { type: 'string', enum: ['image', 'file'] } },
+            properties: { kind: { type: 'string', enum: ATTACHMENT_KINDS } },
           },
         },
       },
@@ -69,9 +65,9 @@ export function attachmentRoutes(attachments: AttachmentStore, { maxUploadMb }: 
       '/api/attachments/:id',
       { schema: { params: idParams } },
       async (req, reply) => {
-        const attachment = attachments.get(req.params.id)
-        if (!attachment) return reply.code(404).send({ error: 'attachment not found' })
-        return serve(req, reply, { ...attachment, read: (range) => attachments.read(attachment.id, range) })
+        const original = attachments.original(req.params.id)
+        if (!original) return reply.code(404).send({ error: 'attachment not found' })
+        return serve(req, reply, original)
       },
     )
 
@@ -95,7 +91,8 @@ function serve(req: FastifyRequest, reply: FastifyReply, servable: Servable) {
     .header('accept-ranges', 'bytes')
     .header('content-type', servable.mimeType)
     .header('x-content-type-options', 'nosniff')
-    .header('content-disposition', contentDisposition(servable.mimeType, servable.filename))
+    // Inline only what the browser shows without running script on our origin; anything else downloads.
+    .header('content-disposition', contentDisposition(opensInBrowser(servable.mimeType) ? 'inline' : 'attachment', servable.filename))
 
   const range = parseRange(req.headers.range, size)
   if (range === 'unsatisfiable') {
@@ -110,15 +107,6 @@ function serve(req: FastifyRequest, reply: FastifyReply, servable: Servable) {
     reply.header('content-length', size)
   }
   return reply.send(Readable.from(servable.read(range)))
-}
-
-/** Only raster images are shown inline; anything that could run script on our origin downloads. */
-const INLINE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif'])
-
-function contentDisposition(mimeType: string, filename: string): string {
-  const type = INLINE_TYPES.has(mimeType.toLowerCase().split(';')[0]!.trim()) ? 'inline' : 'attachment'
-  const fallback = filename.replace(/[^\x20-\x7e]|["\\]/g, '_')
-  return `${type}; filename="${fallback}"; filename*=UTF-8''${encodeURIComponent(filename)}`
 }
 
 /**

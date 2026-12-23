@@ -9,25 +9,20 @@
 //
 // Links aren't stored: they're found again with the shared linkify rule each
 // time text becomes a document, and dropped again on the way back.
-import { attachmentToken, findLinks, splitAtTokens } from '@fridge-notes/shared'
+import { attachmentToken, findLinks, normaliseTitle, ownAttachments, splitAtTokens, type AttachmentKind, type NoteText } from '@fridge-notes/shared'
 import type { JSONContent } from '@tiptap/core'
-
-export interface NoteText {
-  /** null when the Note is untitled. */
-  title: string | null
-  body: string
-}
 
 /** What the conversion needs to know of a Note's Attachments. */
 export interface AttachmentRef {
   id: number
-  kind: 'image' | 'file'
+  kind: AttachmentKind
 }
 
-/** The editor's node names for Attachments and uploads in progress. */
+/** The editor's node names: the Title, Attachments and uploads in progress. */
+export const TITLE_NODE = 'title'
 export const FILE_NODE = 'file'
 export const IMAGE_NODE = 'image'
-export const UPLOAD_NODE = 'fileUpload'
+export const UPLOAD_NODE = 'attachmentUpload'
 
 const node = (type: string, content: JSONContent[]): JSONContent =>
   content.length ? { type, content } : { type }
@@ -53,8 +48,7 @@ function linkified(text: string): JSONContent[] {
  * URL never runs into a token.
  */
 export function lineToContent(line: string, attachments: readonly AttachmentRef[] = []): JSONContent[] {
-  const files = new Set(attachments.filter((a) => a.kind === 'file').map((a) => a.id))
-  return splitAtTokens(line, (id) => files.has(id)).flatMap((segment) =>
+  return splitAtTokens(line, ownAttachments(attachments, 'file')).flatMap((segment) =>
     'text' in segment ? linkified(segment.text) : [{ type: FILE_NODE, attrs: { attachmentId: segment.attachmentId } }],
   )
 }
@@ -66,8 +60,7 @@ export function lineToContent(line: string, attachments: readonly AttachmentRef[
  * becomes a paragraph.
  */
 export function lineToBlocks(line: string, attachments: readonly AttachmentRef[] = []): JSONContent[] {
-  const images = new Set(attachments.filter((a) => a.kind === 'image').map((a) => a.id))
-  const segments = splitAtTokens(line, (id) => images.has(id))
+  const segments = splitAtTokens(line, ownAttachments(attachments, 'image'))
   if (segments.length === 0) return [node('paragraph', [])]
   return segments.map((segment) =>
     'text' in segment
@@ -81,7 +74,7 @@ export function textToDocument({ title, body }: NoteText, attachments: readonly 
     type: 'doc',
     content: [
       // The Title takes no marks, so a URL in it stays plain text.
-      node('title', plain(title ?? '')),
+      node(TITLE_NODE, plain(title ?? '')),
       ...body.split('\n').flatMap((line) => lineToBlocks(line, attachments)),
     ],
   }
@@ -96,9 +89,8 @@ const plainText = (n: JSONContent): string => {
 
 export function documentToText(doc: JSONContent): NoteText {
   const [titleNode, ...blocks] = doc.content ?? []
-  const title = titleNode ? plainText(titleNode).trim() : ''
   return {
-    title: title === '' ? null : title,
+    title: normaliseTitle(titleNode ? plainText(titleNode) : null),
     body: blocks.map(plainText).join('\n'),
   }
 }

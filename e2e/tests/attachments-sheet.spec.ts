@@ -91,25 +91,21 @@ test('tapping an Image opens its original, and Open opens a File and a Link', as
   expect(new URL(original.url()).pathname).toBe(`/api/attachments/${image.id}`)
   await original.close()
 
-  // As on a File's pill: a type the browser can show goes to a new tab (where
-  // the server's Content-Disposition still makes non-images download), anything
-  // else downloads here.
+  // As on a File's pill: a type the browser can show (here plain text) opens
+  // in a new tab, which shows it; anything else downloads here.
   const files = sheet.getByRole('region', { name: /Files/ }).getByRole('listitem')
   const download = async (from: Promise<Download>) => {
     const got = await from
     const { readFileSync } = await import('node:fs')
     return { name: got.suggestedFilename(), bytes: readFileSync(await got.path()) }
   }
-  // The new tab downloads as soon as it opens, so listen from the moment it
-  // exists. Chromium may report that download on the opener instead.
-  const inNewTab = Promise.race([
-    new Promise<Download>((resolve) => page.once('popup', (tab) => tab.once('download', resolve))),
-    page.waitForEvent('download'),
-  ])
+  const manualPopup = page.waitForEvent('popup')
   await press(files.nth(0).getByRole('link', { name: 'Open' }))
-  const manual = await download(inNewTab)
-  expect(manual.name).toBe('manual.txt')
-  expect(manual.bytes.toString()).toBe('the manual')
+  const manual = await manualPopup
+  await manual.waitForLoadState()
+  expect(new URL(manual.url()).pathname).toMatch(/^\/api\/attachments\/\d+$/)
+  await expect(manual.locator('body')).toHaveText('the manual')
+  await manual.close()
   const zip = await download(
     Promise.all([page.waitForEvent('download'), press(files.nth(1).getByRole('link', { name: 'Open' }))]).then(([d]) => d),
   )
@@ -178,4 +174,29 @@ test('the sheet slides up from the bottom on a phone, and is centred on a wide s
       })
       .toBe(true)
   }
+})
+
+/** Whether a heading is set like the logo: Fredoka 600, letter spacing -0.01em (docs/design.md). */
+async function expectAppHeading(heading: Locator) {
+  const style = await heading.evaluate((el) => {
+    const s = getComputedStyle(el)
+    return { family: s.fontFamily, weight: s.fontWeight, spacing: parseFloat(s.letterSpacing) / parseFloat(s.fontSize) }
+  })
+  expect(style.family).toMatch(/^"?Fredoka/)
+  expect(style.weight).toBe('600')
+  expect(style.spacing).toBeCloseTo(-0.01, 3)
+}
+
+test('the sheet’s and the delete dialog’s headings are set in Fredoka 600', async ({ page, request }) => {
+  await seedNote(request)
+  await page.goto('/')
+  const sheet = await openSheet(page)
+  for (const heading of await sheet.getByRole('heading').all()) await expectAppHeading(heading)
+  await page.keyboard.press('Escape')
+  await expect(sheet).toBeHidden()
+
+  await press(shell(page).moreButton)
+  await press(page.getByRole('menuitem', { name: /Delete note/ }))
+  const dialog = page.getByRole('dialog', { name: 'Delete this note?' })
+  await expectAppHeading(dialog.getByRole('heading'))
 })

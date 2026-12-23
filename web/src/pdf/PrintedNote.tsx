@@ -2,7 +2,7 @@
 // editor. It goes through the same conversion (textToDocument, so Links and
 // Attachment tokens come out exactly as the editor finds them) and the same
 // pieces (the Title's style, File pills, Images, the Note's text styles).
-import { noteLabel, type PrintableNote, type PrintOptions } from '@fridge-notes/shared'
+import { noteLabel, PDF_MARGIN_MM, type PrintableNote, type PrintOptions } from '@fridge-notes/shared'
 import type { JSONContent } from '@tiptap/core'
 import type { ReactNode } from 'react'
 import { attachmentUrl } from '../api/attachments'
@@ -11,10 +11,11 @@ import { NoteImage } from '../editor/NoteImage'
 import { FILE_NODE, IMAGE_NODE, textToDocument } from '../note-text/convert'
 
 /**
- * The tallest an Image prints: A4's 297 mm less the page margins (print.css)
- * and a little for the Image's own spacing, so one always fits on a page.
+ * The tallest an Image prints: A4's 297 mm less the page margins (which the
+ * server's exporter sets) and a little for the Image's own spacing, so one
+ * always fits on a page.
  */
-const PRINTABLE_HEIGHT = 'calc(297mm - 2 * 18mm - 8mm)'
+const PRINTABLE_HEIGHT = `calc(297mm - 2 * ${PDF_MARGIN_MM}mm - 8mm)`
 
 export function PrintedNote({ note, options }: { note: PrintableNote; options: PrintOptions }) {
   const byId = new Map(note.attachments.map((a) => [a.id, a]))

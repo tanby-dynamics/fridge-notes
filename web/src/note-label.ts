@@ -1,8 +1,5 @@
-// How a Note is labelled: its Title, or its creation-date label when untitled.
-// Shared by the editor, the top bar, the notes list and PDF export.
-
-// The labels themselves are shared with the server, which renders them in PDF exports.
-export { creationDateLabel, noteLabel } from '@fridge-notes/shared'
+// The notes list's time label. A Note's own label (noteLabel and
+// creationDateLabel) is in @fridge-notes/shared, which PDF export uses too.
 
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
 const dayFormat = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' })

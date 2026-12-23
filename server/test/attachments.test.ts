@@ -142,8 +142,13 @@ describe('how a download is served', () => {
 
   it.each([
     ['HTML', 'page.html', 'text/html'],
+    ['HTML in capitals', 'page.htm', 'TEXT/HTML'],
     ['SVG', 'drawing.svg', 'image/svg+xml'],
-    ['plain text', 'notes.txt', 'text/plain'],
+    ['XML', 'feed.xml', 'application/xml'],
+    ['a zip', 'backup.zip', 'application/zip'],
+    ['an unknown type', 'thing.bin', 'application/octet-stream'],
+    ['a HEIC Image', 'IMG_0001.heic', 'image/heic'],
+    ['CSV', 'list.csv', 'text/csv'],
   ])('serves %s as a download, with nosniff, so it can never run on the app’s origin', async (_, filename, type) => {
     const headers = await served(filename, type)
 
@@ -159,11 +164,40 @@ describe('how a download is served', () => {
     expect(headers['content-type']).toBe(type)
   })
 
+  // Open shows these in a browser tab (stories 55 and 60): nothing in them runs script.
+  it.each([
+    ['a PDF', 'manual.pdf', 'application/pdf'],
+    ['plain text', 'notes.txt', 'text/plain'],
+    ['a video', 'clip.mp4', 'video/mp4'],
+    ['another video', 'clip.webm', 'video/webm'],
+    ['audio', 'song.mp3', 'audio/mpeg'],
+  ])('serves %s inline, with nosniff, so Open shows it in a tab', async (_, filename, type) => {
+    const headers = await served(filename, type)
+
+    expect(headers['content-disposition']).toMatch(new RegExp(`^inline; filename="${filename}"`))
+    expect(headers['x-content-type-options']).toBe('nosniff')
+    expect(headers['content-type']).toBe(type)
+  })
+
+  it('answers a Range request for a video inline, so it can be seeked', async () => {
+    const { app } = await startApp()
+    const bytes = patterned(3 * MiB)
+    const { id } = (await upload(app, await currentNoteId(app), { filename: 'clip.mp4', type: 'video/mp4', bytes })).json()
+
+    const res = await app.inject({ method: 'GET', url: `/api/attachments/${id}`, headers: { range: `bytes=${2 * MiB}-${2 * MiB + 9}` } })
+
+    expect(res.statusCode).toBe(206)
+    expect(res.headers['content-range']).toBe(`bytes ${2 * MiB}-${2 * MiB + 9}/${3 * MiB}`)
+    expect(res.headers['accept-ranges']).toBe('bytes')
+    expect(res.headers['content-disposition']).toMatch(/^inline; /)
+    expect(res.rawPayload.equals(bytes.subarray(2 * MiB, 2 * MiB + 10))).toBe(true)
+  })
+
   it('names a download after a filename with characters a header can’t carry as-is', async () => {
-    const headers = await served('Füße & co.pdf', 'application/pdf')
+    const headers = await served('Füße & co.zip', 'application/zip')
 
     expect(headers['content-disposition']).toBe(
-      `attachment; filename="F__e & co.pdf"; filename*=UTF-8''${encodeURIComponent('Füße & co.pdf')}`,
+      `attachment; filename="F__e & co.zip"; filename*=UTF-8''${encodeURIComponent('Füße & co.zip')}`,
     )
   })
 

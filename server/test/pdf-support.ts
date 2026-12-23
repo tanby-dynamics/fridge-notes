@@ -25,7 +25,7 @@ export interface ReadPdf {
   text: string
   /** The URI of every link annotation, in page order. */
   links: string[]
-  /** How many pictures are painted, across every page. */
+  /** How many Images are painted, across every page. */
   images: number
 }
 
