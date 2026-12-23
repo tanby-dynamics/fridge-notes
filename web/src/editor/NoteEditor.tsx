@@ -10,7 +10,8 @@ import { Selection } from '@tiptap/pm/state'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Attachment, NoteText } from '@fridge-notes/shared'
-import { documentToText, IMAGE_NODE, textToDocument, TITLE_NODE } from '../note-text/convert'
+import { KINDS, kindOfNode } from '../attachment-kinds'
+import { documentToText, textToDocument, TITLE_NODE } from '../note-text/convert'
 import { AddButton } from './AddButton'
 import { EnterOnly } from './enter'
 import { AttachmentsContext } from './attachments-context'
@@ -104,15 +105,16 @@ export function NoteEditor({
 
   const byId = useMemo(() => new Map(attachments.map((a) => [a.id, a])), [attachments])
 
-  // The full-screen View: every Image in the document, in order, opened at the tapped one.
+  // The full-screen View: every viewable Attachment (Image) in the document, in order, opened at the tapped one.
   const { open: openStrip, strip } = useImageStrip()
   const view = (id: number) => {
-    const images: Attachment[] = []
+    const shown: Attachment[] = []
     editor.state.doc.descendants((node) => {
-      const image = node.type.name === IMAGE_NODE ? byId.get(Number(node.attrs.attachmentId)) : undefined
-      if (image) images.push(image)
+      const kind = kindOfNode(node.type.name)
+      const attachment = kind && KINDS[kind].viewable ? byId.get(Number(node.attrs.attachmentId)) : undefined
+      if (attachment) shown.push(attachment)
     })
-    openStrip(images, Math.max(0, images.findIndex((a) => a.id === id)))
+    openStrip(shown, Math.max(0, shown.findIndex((a) => a.id === id)))
   }
 
   return (

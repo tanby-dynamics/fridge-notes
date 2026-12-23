@@ -2,9 +2,11 @@
 // Attachment of the Note (referenced in the text or not) and its Links. It
 // slides up on a phone and is centred from `sm` up. Tapping the backdrop, Done
 // or Escape closes it.
+import { ATTACHMENT_KINDS, type Attachment, type AttachmentKind } from '@fridge-notes/shared'
 import { useEffect, useState, type ReactNode } from 'react'
 import { attachmentUrl, imageUrl, openAttachmentProps } from '../api/attachments'
 import { getNote, type Note } from '../api/notes'
+import { KINDS } from '../attachment-kinds'
 import { FilePillLabel } from '../editor/FilePill'
 import { useEscape } from '../use-escape'
 
@@ -45,9 +47,6 @@ export function AttachmentsSheet({ noteId, label, flush, onClose }: AttachmentsS
   }, [])
   useEscape(onClose)
 
-  const images = note?.attachments.filter((a) => a.kind === 'image') ?? []
-  const files = note?.attachments.filter((a) => a.kind === 'file') ?? []
-
   return (
     <div
       className={`fixed inset-0 z-50 flex items-end justify-center transition-colors duration-200 sm:items-center sm:p-6 ${shown ? 'bg-black/40' : 'bg-black/0'}`}
@@ -76,38 +75,15 @@ export function AttachmentsSheet({ noteId, label, flush, onClose }: AttachmentsS
           <p className="py-2 text-sm text-stone-400">Loading…</p>
         ) : (
           <>
-            <Section title="Images" count={images.length}>
-              <div className="grid grid-cols-3 gap-1.5">
-                {images.map((image) => (
-                  <a
-                    key={image.id}
-                    href={attachmentUrl(image.id)}
-                    target="_blank"
-                    rel="noopener"
-                    aria-label={`Open ${image.filename}`}
-                  >
-                    <img
-                      src={imageUrl(image.id)}
-                      alt={image.filename}
-                      loading="lazy"
-                      className="aspect-square w-full rounded bg-stone-100 object-cover"
-                    />
-                  </a>
-                ))}
-              </div>
-            </Section>
-            <Section title="Files" count={files.length}>
-              <ul className="divide-y divide-stone-100">
-                {files.map((file) => (
-                  <li key={file.id} className="flex min-w-0 items-center gap-2 py-2.5">
-                    <FilePillLabel name={file.filename} size={file.size} fill />
-                    <a {...openAttachmentProps(file)} className={OPEN}>
-                      Open
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </Section>
+            {ATTACHMENT_KINDS.map((kind) => {
+              const ofKind = note.attachments.filter((a) => a.kind === kind)
+              const Shown = SHOWN[kind]
+              return (
+                <Section key={kind} title={KINDS[kind].plural} count={ofKind.length}>
+                  <Shown attachments={ofKind} />
+                </Section>
+              )
+            })}
             <Section title="Links" count={note.links.length}>
               <ul className="divide-y divide-stone-100">
                 {note.links.map((href) => (
@@ -131,6 +107,46 @@ export function AttachmentsSheet({ noteId, label, flush, onClose }: AttachmentsS
 }
 
 const OPEN = 'rounded-full bg-sky-600 px-3 py-0.5 text-sm text-white'
+
+/** Images as a grid of thumbnails, each opening its original. */
+function ImageGrid({ attachments }: { attachments: readonly Attachment[] }) {
+  return (
+    <div className="grid grid-cols-3 gap-1.5">
+      {attachments.map((image) => (
+        <a key={image.id} href={attachmentUrl(image.id)} target="_blank" rel="noopener" aria-label={`Open ${image.filename}`}>
+          <img
+            src={imageUrl(image.id)}
+            alt={image.filename}
+            loading="lazy"
+            className="aspect-square w-full rounded bg-stone-100 object-cover"
+          />
+        </a>
+      ))}
+    </div>
+  )
+}
+
+/** Files as a list of pills, each with Open. */
+function FileList({ attachments }: { attachments: readonly Attachment[] }) {
+  return (
+    <ul className="divide-y divide-stone-100">
+      {attachments.map((file) => (
+        <li key={file.id} className="flex min-w-0 items-center gap-2 py-2.5">
+          <FilePillLabel name={file.filename} size={file.size} fill />
+          <a {...openAttachmentProps(file)} className={OPEN}>
+            Open
+          </a>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** How each kind's section shows its Attachments. */
+const SHOWN: Record<AttachmentKind, (props: { attachments: readonly Attachment[] }) => ReactNode> = {
+  image: ImageGrid,
+  file: FileList,
+}
 
 function Section({ title, count, children }: { title: string; count: number; children: ReactNode }) {
   const id = `sheet-${title.toLowerCase()}`

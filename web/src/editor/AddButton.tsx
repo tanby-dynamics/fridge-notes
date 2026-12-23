@@ -1,54 +1,36 @@
 // The floating + (bottom-right): adds an Attachment at the cursor. The item
 // picked decides the kind: anything picked with Image is an Image, and
 // anything picked with File is a File, even an image file.
-import type { AttachmentKind } from '@fridge-notes/shared'
+import { ATTACHMENT_KINDS, type AttachmentKind } from '@fridge-notes/shared'
 import { useRef, useState, type MouseEvent } from 'react'
+import { KINDS } from '../attachment-kinds'
 
 export function AddButton({ onPick }: { onPick: (files: File[], kind: AttachmentKind) => void }) {
   const [open, setOpen] = useState(false)
-  const imagePicker = useRef<HTMLInputElement>(null)
-  const filePicker = useRef<HTMLInputElement>(null)
+  // One hidden file picker per kind.
+  const pickers = useRef<Partial<Record<AttachmentKind, HTMLInputElement | null>>>({})
   // Buttons over the editor keep its cursor where it is, so inserts land there.
   const keepCursor = (e: MouseEvent) => e.preventDefault()
-
-  const item = (label: string, picker: typeof filePicker, border: boolean) => (
-    <button
-      type="button"
-      role="menuitem"
-      className={`block w-full px-5 py-3 text-left ${border ? 'border-t border-stone-200' : ''}`}
-      onMouseDown={keepCursor}
-      onClick={() => {
-        setOpen(false)
-        picker.current?.click()
-      }}
-    >
-      {label}
-    </button>
-  )
-
-  const picker = (ref: typeof filePicker, kind: AttachmentKind) => (
-    <input
-      ref={ref}
-      type="file"
-      multiple
-      hidden
-      accept={kind === 'image' ? 'image/*' : undefined}
-      data-testid={`${kind === 'image' ? 'image' : 'file'}-picker`}
-      onChange={(e) => {
-        const files = Array.from(e.target.files ?? [])
-        // Reset, so picking the same file again still fires change.
-        e.target.value = ''
-        onPick(files, kind)
-      }}
-    />
-  )
 
   return (
     <div className="fixed bottom-6 right-4 z-40 flex flex-col items-end gap-2">
       {open && (
         <div role="menu" className="overflow-hidden rounded-xl bg-white shadow-xl ring-1 ring-stone-200">
-          {item('🖼 Image', imagePicker, false)}
-          {item('📎 File', filePicker, true)}
+          {ATTACHMENT_KINDS.map((kind, i) => (
+            <button
+              key={kind}
+              type="button"
+              role="menuitem"
+              className={`block w-full px-5 py-3 text-left ${i > 0 ? 'border-t border-stone-200' : ''}`}
+              onMouseDown={keepCursor}
+              onClick={() => {
+                setOpen(false)
+                pickers.current[kind]?.click()
+              }}
+            >
+              {KINDS[kind].menuLabel}
+            </button>
+          ))}
         </div>
       )}
       <button
@@ -61,8 +43,25 @@ export function AddButton({ onPick }: { onPick: (files: File[], kind: Attachment
       >
         {open ? '×' : '+'}
       </button>
-      {picker(imagePicker, 'image')}
-      {picker(filePicker, 'file')}
+      {ATTACHMENT_KINDS.map((kind) => (
+        <input
+          key={kind}
+          ref={(el) => {
+            pickers.current[kind] = el
+          }}
+          type="file"
+          multiple
+          hidden
+          accept={KINDS[kind].accept}
+          data-testid={`${kind}-picker`}
+          onChange={(e) => {
+            const files = Array.from(e.target.files ?? [])
+            // Reset, so picking the same file again still fires change.
+            e.target.value = ''
+            onPick(files, kind)
+          }}
+        />
+      ))}
     </div>
   )
 }

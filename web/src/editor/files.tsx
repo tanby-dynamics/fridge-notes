@@ -1,19 +1,21 @@
 // Uploads and Files in the editor: the inline `file` node (a File's pill),
 // the `attachmentUpload` placeholder that stands at the cursor while an
 // Image or File uploads, and paste and drop of files. A finished upload
-// becomes a File's pill here, or an Image through placeImage (images.tsx). Both nodes are atoms that hold only an id; everything shown comes
-// from the Note's Attachment list or the upload's progress.
+// takes its placeholder's place by its kind (place.ts). Both nodes are atoms
+// that hold only an id; everything shown comes from the Note's Attachment
+// list or the upload's progress.
 import type { Attachment, AttachmentKind } from '@fridge-notes/shared'
 import { Extension, Node, type Editor } from '@tiptap/core'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react'
 import { useContext, useSyncExternalStore } from 'react'
 import { openAttachmentProps, uploadAttachment } from '../api/attachments'
-import { FILE_NODE, UPLOAD_NODE } from '../note-text/convert'
+import { KINDS } from '../attachment-kinds'
+import { UPLOAD_NODE } from '../note-text/convert'
 import { pastedFileKind } from '../note-text/paste'
 import { AttachmentsContext } from './attachments-context'
 import { FilePillLabel, filePillClass } from './FilePill'
-import { placeImage } from './images'
+import { placeAttachment } from './place'
 import { isInTitle } from './title'
 
 // ---- Uploads in progress -------------------------------------------------
@@ -88,12 +90,7 @@ export function insertUploads(
         const pos = findUpload(editor, uploadId)
         // Removed while it uploaded: the Attachment is kept all the same.
         if (pos === undefined || editor.isDestroyed) return
-        if (attachment.kind === 'image') placeImage(editor, pos, attachment.id)
-        else
-          editor
-            .chain()
-            .insertContentAt({ from: pos, to: pos + 1 }, { type: FILE_NODE, attrs: { attachmentId: attachment.id } })
-            .run()
+        placeAttachment(editor, pos, attachment)
       },
       (err: unknown) => {
         setUpload(uploadId, { filename: file.name, progress: 0, error: err instanceof Error ? err.message : String(err) })
@@ -107,7 +104,7 @@ export function insertUploads(
 function FileView({ node, selected, deleteNode }: NodeViewProps) {
   const id = Number(node.attrs.attachmentId)
   const attachment = useContext(AttachmentsContext).get(id)
-  const name = attachment?.filename ?? 'File'
+  const name = attachment?.filename ?? KINDS.file.name
   const open = () => {
     if (!attachment) return
     const a = document.createElement('a')
@@ -168,7 +165,7 @@ const inlineAtom = { group: 'inline', inline: true, atom: true, selectable: true
 
 /** A File: inline, so it can sit anywhere in a line (ADR 0003). */
 export const FileNode = Node.create({
-  name: FILE_NODE,
+  name: KINDS.file.node,
   ...inlineAtom,
   addAttributes: () => ({
     attachmentId: {

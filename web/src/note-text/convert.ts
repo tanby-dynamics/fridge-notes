@@ -9,8 +9,9 @@
 //
 // Links aren't stored: they're found again with the shared linkify rule each
 // time text becomes a document, and dropped again on the way back.
-import { attachmentToken, findLinks, normaliseTitle, ownAttachments, splitAtTokens, type AttachmentKind, type NoteText } from '@fridge-notes/shared'
+import { attachmentToken, findLinks, normaliseTitle, splitAtTokens, type AttachmentKind, type NoteText } from '@fridge-notes/shared'
 import type { JSONContent } from '@tiptap/core'
+import { KINDS, kindOfNode, type KindTraits } from '../attachment-kinds'
 
 /** What the conversion needs to know of a Note's Attachments. */
 export interface AttachmentRef {
@@ -18,11 +19,19 @@ export interface AttachmentRef {
   kind: AttachmentKind
 }
 
-/** The editor's node names: the Title, Attachments and uploads in progress. */
+/** The editor's node names besides the Attachments' (attachment-kinds.ts): the Title and uploads in progress. */
 export const TITLE_NODE = 'title'
-export const FILE_NODE = 'file'
-export const IMAGE_NODE = 'image'
 export const UPLOAD_NODE = 'attachmentUpload'
+
+/** Which tokens count where a node of this placement can go, and the node each becomes. */
+function placed(attachments: readonly AttachmentRef[], placement: KindTraits['placement']) {
+  const kinds = new Map<number, AttachmentKind>()
+  for (const a of attachments) if (KINDS[a.kind].placement === placement) kinds.set(a.id, a.kind)
+  return {
+    isOwn: (id: number) => kinds.has(id),
+    node: (id: number): JSONContent => ({ type: KINDS[kinds.get(id)!].node, attrs: { attachmentId: id } }),
+  }
+}
 
 const node = (type: string, content: JSONContent[]): JSONContent =>
   content.length ? { type, content } : { type }
@@ -43,29 +52,29 @@ function linkified(text: string): JSONContent[] {
 }
 
 /**
- * One stored line as a paragraph's content: File tokens of the Note's own
- * Files as inline nodes, and the text between them linkified separately, so a
- * URL never runs into a token.
+ * One stored line as a paragraph's content: tokens of the Note's own inline
+ * Attachments (Files) as inline nodes, and the text between them linkified
+ * separately, so a URL never runs into a token.
  */
 export function lineToContent(line: string, attachments: readonly AttachmentRef[] = []): JSONContent[] {
-  return splitAtTokens(line, ownAttachments(attachments, 'file')).flatMap((segment) =>
-    'text' in segment ? linkified(segment.text) : [{ type: FILE_NODE, attrs: { attachmentId: segment.attachmentId } }],
+  const inline = placed(attachments, 'inline')
+  return splitAtTokens(line, inline.isOwn).flatMap((segment) =>
+    'text' in segment ? linkified(segment.text) : [inline.node(segment.attachmentId)],
   )
 }
 
 /**
- * One stored line as blocks: usually one paragraph. An Image token is a block
- * of its own, so a line holding one (which the editor never writes, but pasted
- * or hand-made text can) is split around it, and the text either side of it
- * becomes a paragraph.
+ * One stored line as blocks: usually one paragraph. A block Attachment's
+ * (an Image's) token is a block of its own, so a line holding one (which the
+ * editor never writes, but pasted or hand-made text can) is split around it,
+ * and the text either side of it becomes a paragraph.
  */
 export function lineToBlocks(line: string, attachments: readonly AttachmentRef[] = []): JSONContent[] {
-  const segments = splitAtTokens(line, ownAttachments(attachments, 'image'))
+  const block = placed(attachments, 'block')
+  const segments = splitAtTokens(line, block.isOwn)
   if (segments.length === 0) return [node('paragraph', [])]
   return segments.map((segment) =>
-    'text' in segment
-      ? node('paragraph', lineToContent(segment.text, attachments))
-      : { type: IMAGE_NODE, attrs: { attachmentId: segment.attachmentId } },
+    'text' in segment ? node('paragraph', lineToContent(segment.text, attachments)) : block.node(segment.attachmentId),
   )
 }
 
@@ -83,7 +92,7 @@ export function textToDocument({ title, body }: NoteText, attachments: readonly 
 /** A node's stored text: its own text, a token for an Attachment, nothing for an upload in progress. */
 const plainText = (n: JSONContent): string => {
   if (n.type === 'text') return n.text ?? ''
-  if (n.type === FILE_NODE || n.type === IMAGE_NODE) return attachmentToken(Number(n.attrs?.attachmentId))
+  if (kindOfNode(n.type)) return attachmentToken(Number(n.attrs?.attachmentId))
   return (n.content ?? []).map(plainText).join('')
 }
 
