@@ -50,6 +50,13 @@ export interface NotesStore {
    * Title, body or an Attachment's filename), newest created first.
    */
   search(q: string): SearchResult[]
+  /**
+   * Deletes a Note with its Attachments and its search row, then hands the
+   * freed space back. Returns the Current note afterwards: unchanged, or the
+   * newest created remaining Note when the Current note was deleted, or a new
+   * empty Note when none remain. undefined (and no change) when there's no such Note.
+   */
+  delete(id: number): Note | undefined
 }
 
 /** A row of the notes list that matched a search. */
@@ -105,6 +112,12 @@ export function createNotesStore(
      WHERE id = ? RETURNING *`,
   )
 
+  const selectNewestOther = db.prepare<[number], NoteRow>(
+    'SELECT * FROM notes WHERE id != ? ORDER BY created_at DESC, id DESC LIMIT 1',
+  )
+  // Its Attachments, their chunks (and Image variants) go by ON DELETE CASCADE.
+  const deleteNoteRow = db.prepare<[number]>('DELETE FROM notes WHERE id = ?')
+
   const selectList = db.prepare<
     [],
     { id: number; title: string | null; head: string; created_at: string; attachment_ids: string | null }
@@ -147,6 +160,24 @@ export function createNotesStore(
     return existing ? toNote(existing) : create()
   })
 
+  const remove = db.transaction((id: number): Note | undefined => {
+    if (!selectNote.get(id)) return undefined
+    // The Current note moves first: current_note's reference to it doesn't cascade.
+    let after = current()
+    if (after.id === id) {
+      const fallback = selectNewestOther.get(id)
+      if (fallback) {
+        setCurrent.run(fallback.id)
+        after = toNote(fallback)
+      } else {
+        after = create()
+      }
+    }
+    deleteNoteRow.run(id)
+    searchIndex.remove(id)
+    return after
+  })
+
   return {
     current: () => current(),
     create: () => create(),
@@ -162,6 +193,13 @@ export function createNotesStore(
       return row && toNote(row)
     },
     save: (id, content) => save(id, content),
+    delete(id) {
+      const after = remove(id)
+      // Freed pages go back to the filesystem (auto_vacuum is INCREMENTAL,
+      // ADR 0001). It runs after the transaction has committed.
+      if (after) db.pragma('incremental_vacuum')
+      return after
+    },
     search(q) {
       // Both are newest created first. The list is a household's worth of rows.
       const hits = new Map(searchIndex.search(q).map((hit) => [hit.id, hit.snippet]))
