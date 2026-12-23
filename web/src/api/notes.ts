@@ -10,6 +10,8 @@ export interface Note extends NoteText {
   revision: number
   /** Its complete Attachments; an upload in progress isn't one yet. */
   attachments: Attachment[]
+  /** The URLs of the body's Links, in text order with duplicates removed. */
+  links: string[]
 }
 
 async function json<T>(res: Response): Promise<T> {
