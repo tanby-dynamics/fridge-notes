@@ -3,7 +3,7 @@
 // at the one that was tapped. Zoom is the browser's own pinch-zoom.
 import { useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { imageUrl, type Attachment } from '../api/attachments'
+import { attachmentUrl, imageUrl, type Attachment } from '../api/attachments'
 
 export interface ImageStripProps {
   /** The Note's Images, in Note order. */
@@ -79,6 +79,16 @@ export function ImageStrip({ images, start }: ImageStripProps) {
         <span data-testid="strip-filename" className="min-w-0 flex-1 truncate opacity-80">
           {shown?.filename}
         </span>
+        {shown && (
+          <a
+            href={attachmentUrl(shown.id)}
+            target="_blank"
+            rel="noopener"
+            className="rounded-full bg-white/20 px-3 py-1"
+          >
+            Original
+          </a>
+        )}
       </div>
       {images.map((image, k) => {
         const size = dimensionsOf(image)

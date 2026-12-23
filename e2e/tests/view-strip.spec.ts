@@ -97,3 +97,18 @@ test('View on the second of three Images opens the strip at “2 of 3”, with t
   await expect(s.image('receipt.png')).toHaveAttribute('loading', 'lazy')
   await expect(s.image('boiler.png')).toHaveAttribute('loading', 'lazy')
 })
+
+test('Original opens the original file of the Image shown, at its original URL', async ({ page, request }) => {
+  const images = await noteWithThreeImages(request)
+  await page.goto('/')
+  await view(page, 'fuse-box.png')
+  const s = strip(page)
+  await expect(s.position).toHaveText('2 of 3')
+  await expect(s.original).toHaveAttribute('href', `/api/attachments/${images[1].id}`)
+
+  const popup = page.waitForEvent('popup')
+  await press(s.original)
+  const opened = await popup
+  await expect.poll(() => new URL(opened.url()).pathname).toBe(`/api/attachments/${images[1].id}`)
+  await opened.close()
+})
