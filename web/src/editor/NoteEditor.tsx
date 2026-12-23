@@ -9,11 +9,12 @@ import { EditorContent, useEditor, useEditorState } from '@tiptap/react'
 import { Selection } from '@tiptap/pm/state'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Attachment } from '../api/attachments'
-import { documentToText, textToDocument, type NoteText } from '../note-text/convert'
+import { documentToText, IMAGE_NODE, textToDocument, type NoteText } from '../note-text/convert'
 import { AddButton } from './AddButton'
 import { EnterOnly } from './enter'
 import { AttachmentsContext, FileNode, FilePasteAndDrop, insertFiles, UploadNode, type UploadTarget } from './files'
-import { ImageNode } from './images'
+import { ImageStrip } from './ImageStrip'
+import { ImageNode, ImageViewContext } from './images'
 import { LinkPill } from './LinkPill'
 import { Links } from './links'
 import { PasteFlattening } from './paste'
@@ -91,11 +92,25 @@ export function NoteEditor({ noteId, initial, attachments: loaded, untitledLabel
 
   const byId = useMemo(() => new Map(attachments.map((a) => [a.id, a])), [attachments])
 
+  // The full-screen View: every Image in the document, in order, opened at the tapped one.
+  const [strip, setStrip] = useState<{ images: Attachment[]; start: number } | null>(null)
+  const view = (id: number) => {
+    const images: Attachment[] = []
+    editor.state.doc.descendants((node) => {
+      const image = node.type.name === IMAGE_NODE ? byId.get(Number(node.attrs.attachmentId)) : undefined
+      if (image) images.push(image)
+    })
+    setStrip({ images, start: Math.max(0, images.findIndex((a) => a.id === id)) })
+  }
+
   return (
     <AttachmentsContext.Provider value={byId}>
-      {href && <LinkPill href={href} />}
-      <EditorContent editor={editor} />
-      <AddButton onFiles={(files, kind) => insertFiles(editor, files, target.current, kind)} />
+      <ImageViewContext.Provider value={view}>
+        {href && <LinkPill href={href} />}
+        <EditorContent editor={editor} />
+        <AddButton onFiles={(files, kind) => insertFiles(editor, files, target.current, kind)} />
+        {strip && <ImageStrip images={strip.images} start={strip.start} />}
+      </ImageViewContext.Provider>
     </AttachmentsContext.Provider>
   )
 }

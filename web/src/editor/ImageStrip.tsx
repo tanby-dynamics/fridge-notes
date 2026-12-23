@@ -1,0 +1,105 @@
+// The full-screen View (prototype viewer 3, "Scrolling strip"): every Image of
+// a Note, in Note order, one under another at full width with no cap, opened
+// at the one that was tapped. Zoom is the browser's own pinch-zoom.
+import { useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { imageUrl, type Attachment } from '../api/attachments'
+
+export interface ImageStripProps {
+  /** The Note's Images, in Note order. */
+  images: readonly Attachment[]
+  /** The index of the Image to open at. */
+  start: number
+}
+
+/** An Image's recorded pixel size, when the server knows it (#28). */
+function dimensionsOf(image: Attachment): { width: number; height: number } | null {
+  const { width, height } = image as Attachment & { width?: number | null; height?: number | null }
+  return width && height ? { width, height } : null
+}
+
+export function ImageStrip({ images, start }: ImageStripProps) {
+  const box = useRef<HTMLDivElement>(null)
+  const [current, setCurrent] = useState(start)
+  // Images without recorded dimensions hold a placeholder height until they load.
+  const [loaded, setLoaded] = useState<ReadonlySet<number>>(new Set())
+  const markLoaded = (id: number) => setLoaded((was) => (was.has(id) ? was : new Set(was).add(id)))
+  // Until the person scrolls, the strip holds the tapped Image in place.
+  const anchored = useRef(true)
+
+  // Scroll to the tapped Image at once, rather than when every Image has
+  // loaded (lazy ones may never load). Images above it that size themselves
+  // later would push it down, so it's put back each time the strip's content
+  // resizes, until the person scrolls the strip themselves.
+  useLayoutEffect(() => {
+    const strip = box.current
+    const target = strip?.querySelector<HTMLElement>(`[data-index="${start}"]`)
+    if (!strip || !target) return
+    const hold = () => {
+      if (anchored.current) target.scrollIntoView({ block: 'start' })
+    }
+    hold()
+    const observer = new ResizeObserver(hold)
+    for (const child of strip.children) observer.observe(child)
+    const release = () => {
+      anchored.current = false
+    }
+    const events = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const
+    for (const e of events) strip.addEventListener(e, release, { passive: true })
+    return () => {
+      observer.disconnect()
+      for (const e of events) strip.removeEventListener(e, release)
+    }
+  }, [start])
+
+  // "n of N": the last Image whose top is above 40% of the screen.
+  const onScroll = () => {
+    if (anchored.current || !box.current) return
+    let k = 0
+    box.current.querySelectorAll<HTMLElement>('[data-index]').forEach((el, n) => {
+      if (el.getBoundingClientRect().top < innerHeight * 0.4) k = n
+    })
+    setCurrent(k)
+  }
+
+  const shown = images[current]
+  return createPortal(
+    <div
+      ref={box}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Images"
+      onScroll={onScroll}
+      className="fixed inset-0 z-[90] overflow-y-auto overflow-x-hidden overscroll-contain bg-black"
+    >
+      <div className="sticky top-0 z-10 flex items-center gap-3 bg-black/80 px-4 py-3 text-sm text-white backdrop-blur">
+        <span data-testid="strip-position" className="font-semibold tabular-nums">
+          {current + 1} of {images.length}
+        </span>
+        <span data-testid="strip-filename" className="min-w-0 flex-1 truncate opacity-80">
+          {shown?.filename}
+        </span>
+      </div>
+      {images.map((image, k) => {
+        const size = dimensionsOf(image)
+        return (
+          <img
+            key={image.id}
+            data-index={k}
+            src={imageUrl(image.id)}
+            alt={image.filename}
+            width={size?.width}
+            height={size?.height}
+            loading={k === start ? 'eager' : 'lazy'}
+            decoding="async"
+            onLoad={() => markLoaded(image.id)}
+            onError={() => markLoaded(image.id)}
+            className={`mb-3 block h-auto w-full scroll-mt-12 ${size || loaded.has(image.id) ? '' : 'min-h-24 bg-stone-900'}`}
+          />
+        )
+      })}
+      <p className="px-6 pb-16 pt-4 text-center text-xs text-white/50">Pinch to zoom. Done or Back to close.</p>
+    </div>,
+    document.body,
+  )
+}
