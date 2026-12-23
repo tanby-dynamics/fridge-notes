@@ -73,3 +73,16 @@ export function captureLogs(into: LogLine[]) {
     },
   }
 }
+
+/** One multipart/form-data body holding a single file part. */
+export function multipart(file: { filename: string; type?: string; bytes: Buffer }) {
+  const boundary = '----fridge-notes-test-boundary'
+  const head =
+    `--${boundary}\r\n` +
+    `Content-Disposition: form-data; name="file"; filename="${file.filename}"\r\n` +
+    `Content-Type: ${file.type ?? 'application/octet-stream'}\r\n\r\n`
+  return {
+    headers: { 'content-type': `multipart/form-data; boundary=${boundary}` },
+    payload: Buffer.concat([Buffer.from(head), file.bytes, Buffer.from(`\r\n--${boundary}--\r\n`)]),
+  }
+}

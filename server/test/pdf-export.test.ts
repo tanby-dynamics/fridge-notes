@@ -3,7 +3,7 @@
 // message elsewhere; see pdf-support.ts.
 import { describe, expect, it, vi } from 'vitest'
 import { chromiumPath, manualClock, NO_CHROMIUM, readPdf } from './pdf-support.js'
-import { startApp, type LogLine } from './harness.js'
+import { multipart, startApp, type LogLine } from './harness.js'
 
 type App = Awaited<ReturnType<typeof startApp>>['app']
 
@@ -81,6 +81,10 @@ describe.skipIf(!chromiumPath)(`PDF export (${chromiumPath ? `Chromium at ${chro
 
     expect(res.statusCode).toBe(200)
     const pdf = await readPdf(res.rawPayload)
+    // Every Link the sheet lists for the Note (noteLinks) is clickable in the PDF.
+    const { links } = (await app.inject({ method: 'GET', url: `/api/notes/${id}` })).json()
+    expect(links).toHaveLength(2)
+    expect(pdf.links).toEqual(expect.arrayContaining(links))
     expect(pdf.links).toEqual(
       expect.arrayContaining([
         'https://example.com/boiler',
@@ -235,16 +239,7 @@ const PNG = Buffer.from(
 )
 
 async function upload(app: App, noteId: number, kind: 'image' | 'file', file: { filename: string; type: string; bytes: Buffer }) {
-  const boundary = '----fridge-notes-pdf-test'
-  const head =
-    `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${file.filename}"\r\n` +
-    `Content-Type: ${file.type}\r\n\r\n`
-  const res = await app.inject({
-    method: 'POST',
-    url: `/api/notes/${noteId}/attachments?kind=${kind}`,
-    headers: { 'content-type': `multipart/form-data; boundary=${boundary}` },
-    payload: Buffer.concat([Buffer.from(head), file.bytes, Buffer.from(`\r\n--${boundary}--\r\n`)]),
-  })
+  const res = await app.inject({ method: 'POST', url: `/api/notes/${noteId}/attachments?kind=${kind}`, ...multipart(file) })
   expect(res.statusCode).toBe(201)
   return res.json() as { id: number }
 }

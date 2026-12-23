@@ -1,3 +1,4 @@
+import { noteLinks } from '@fridge-notes/shared'
 import type { FastifyPluginAsync } from 'fastify'
 import type { AttachmentStore } from '../attachments/store.js'
 import type { Note, NotesStore } from '../notes/store.js'
@@ -21,7 +22,12 @@ const noteContentBody = {
 export function notesRoutes(notes: NotesStore, attachments: AttachmentStore): FastifyPluginAsync {
   // Every Note goes out with its complete Attachments, which the editor needs to
   // resolve the body's tokens. An upload in progress isn't one yet.
-  const full = (note: Note) => ({ ...note, attachments: attachments.list(note.id) })
+  // The Links come with it too, for the Attachments and links sheet.
+  const full = (note: Note) => {
+    const own = attachments.list(note.id)
+    const ids = new Set(own.map((a) => a.id))
+    return { ...note, attachments: own, links: noteLinks(note.body, (id) => ids.has(id)) }
+  }
   const found = (note: Note | undefined) => note && full(note)
 
   return async (app) => {

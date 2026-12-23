@@ -7,7 +7,7 @@ import { PassThrough } from 'node:stream'
 import { describe, expect, it } from 'vitest'
 import { migrations } from '../src/db/migrations/index.js'
 import { openUpgradedDatabase } from '../src/db/upgrade.js'
-import { startApp, tempDataDir } from './harness.js'
+import { multipart, startApp, tempDataDir } from './harness.js'
 
 type App = Awaited<ReturnType<typeof startApp>>['app']
 
@@ -18,19 +18,6 @@ function patterned(size: number): Buffer {
   const bytes = Buffer.alloc(size)
   for (let i = 0; i < size; i++) bytes[i] = (i * 31 + (i >> 11)) & 0xff
   return bytes
-}
-
-/** One multipart/form-data body holding a single file part. */
-export function multipart(file: { filename: string; type?: string; bytes: Buffer }) {
-  const boundary = '----fridge-notes-test-boundary'
-  const head =
-    `--${boundary}\r\n` +
-    `Content-Disposition: form-data; name="file"; filename="${file.filename}"\r\n` +
-    `Content-Type: ${file.type ?? 'application/octet-stream'}\r\n\r\n`
-  return {
-    headers: { 'content-type': `multipart/form-data; boundary=${boundary}` },
-    payload: Buffer.concat([Buffer.from(head), file.bytes, Buffer.from(`\r\n--${boundary}--\r\n`)]),
-  }
 }
 
 async function currentNoteId(app: App): Promise<number> {
