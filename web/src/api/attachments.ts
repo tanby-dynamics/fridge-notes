@@ -1,5 +1,5 @@
 // The client side of the Attachment API. Shapes mirror server/src/attachments/store.ts.
-import type { AttachmentKind } from '@fridge-notes/shared'
+import { opensInBrowser, type AttachmentKind } from '@fridge-notes/shared'
 
 export interface Attachment {
   id: number
@@ -25,6 +25,18 @@ export interface Attachment {
 
 /** Where an Attachment's original is served, byte for byte. */
 export const attachmentUrl = (id: number) => `/api/attachments/${id}`
+
+/**
+ * How Open opens an Attachment, as a link's attributes: in a new tab when
+ * the browser shows its type (the server serves exactly those inline),
+ * otherwise as a download.
+ */
+export function openAttachmentProps(attachment: Pick<Attachment, 'id' | 'filename' | 'mimeType'>) {
+  const href = attachmentUrl(attachment.id)
+  return opensInBrowser(attachment.mimeType)
+    ? { href, target: '_blank', rel: 'noopener' }
+    : { href, download: attachment.filename }
+}
 
 /**
  * Where an Image is shown from: its display variant, or the original when it

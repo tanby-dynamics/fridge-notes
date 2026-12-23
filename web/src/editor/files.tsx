@@ -3,12 +3,12 @@
 // drop of files, which also places Images (images.tsx) when their uploads
 // complete. Both nodes are atoms that hold only an id; everything shown comes
 // from the Note's Attachment list or the upload's progress.
-import { opensInBrowser, type AttachmentKind } from '@fridge-notes/shared'
+import type { AttachmentKind } from '@fridge-notes/shared'
 import { Extension, Node, type Editor } from '@tiptap/core'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react'
 import { createContext, useContext, useSyncExternalStore } from 'react'
-import { attachmentUrl, uploadAttachment, type Attachment } from '../api/attachments'
+import { openAttachmentProps, uploadAttachment, type Attachment } from '../api/attachments'
 import { FILE_NODE, IMAGE_NODE, UPLOAD_NODE } from '../note-text/convert'
 import { pastedFileKind } from '../note-text/paste'
 import { FilePillLabel, filePillClass } from './FilePill'
@@ -135,18 +135,14 @@ function FileView({ node, selected, deleteNode }: NodeViewProps) {
   const open = () => {
     if (!attachment) return
     const a = document.createElement('a')
-    a.href = attachmentUrl(id)
-    if (opensInBrowser(attachment.mimeType)) {
-      a.target = '_blank'
-      a.rel = 'noopener'
-    } else a.download = attachment.filename
+    Object.assign(a, openAttachmentProps(attachment))
     a.click()
   }
   return (
     <NodeViewWrapper
       as="span"
       data-testid="file-pill"
-      className={filePillClass(selected)}
+      className={filePillClass(selected ? 'selected' : 'shown')}
     >
       <FilePillLabel name={name} size={attachment?.size} />
       {selected && (
@@ -175,9 +171,7 @@ function UploadView({ node, deleteNode }: NodeViewProps) {
       as="span"
       role="status"
       data-testid="file-upload"
-      className={`mx-0.5 inline-flex max-w-full items-center gap-1.5 rounded-full border px-2 py-0.5 align-baseline text-sm ${
-        state?.error ? 'border-red-300 bg-red-50 text-red-800' : 'border-stone-300 bg-stone-50 text-stone-600'
-      }`}
+      className={filePillClass(state?.error ? 'failed' : 'uploading')}
     >
       <span className="truncate">{state?.filename ?? 'Upload'}</span>
       {state?.error ? (
