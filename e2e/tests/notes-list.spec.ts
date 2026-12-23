@@ -98,24 +98,36 @@ test('an untitled Note shows its creation date in the list and in the top bar', 
 })
 
 test('✎ New puts the cursor in an empty Note, which is what opens on reload', async ({ page, request }) => {
+  const before = unique('Before')
+  const current = await (await request.get('/api/current')).json()
+  await request.put(`/api/notes/${current.id}`, { data: { title: before, body: 'the old body' } })
   await page.goto('/')
   const app = shell(page)
   const note = editor(page)
-  await expect(note.root).toBeVisible()
+  await expect(note.title).toHaveText(before)
+  // A slow network: the typing below all happens before the server has made the Note.
+  let release!: () => void
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/api/notes', async (route) => {
+    if (route.request().method() === 'POST') await held
+    await route.fallback()
+  })
 
   const created = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/api/notes'))
-  await app.newButton.click()
-  const { id } = await (await created).json()
-  await expect(note.title).toHaveText('')
-  await expect(note.paragraphs).toHaveText([''])
-
   const title = unique('Typed straight away')
   const saved = autosaveOf(page, title)
+  // Type at once, as someone would, without waiting for the server to make the Note.
+  await app.newButton.click()
   await page.keyboard.type(title)
-  await saved
   await expect(note.title).toHaveText(title)
+  await expect(note.paragraphs).toHaveText([''])
+  release()
+  const { id } = await (await created).json()
+  await saved
 
   await page.reload()
   await expect(note.title).toHaveText(title)
   expect((await (await request.get('/api/current')).json()).id).toBe(id)
+  // Nothing typed went into the Note that was showing before.
+  expect((await (await request.get(`/api/notes/${current.id}`)).json()).title).toBe(before)
 })

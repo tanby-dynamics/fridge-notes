@@ -67,14 +67,21 @@ export function createRevisionWatch(loadedRevision: number): RevisionWatch {
 /**
  * Watches a loaded Note for saves made elsewhere: on each of this tab's saves
  * (through the returned `watch.save`) and whenever the tab regains focus.
+ * `null` is a Note the server hasn't made yet: there's nothing to watch.
  */
-export function useChangedElsewhere(note: Pick<Note, 'id' | 'revision'>): { stale: boolean; watch: RevisionWatch } {
-  const watch = useMemo(() => createRevisionWatch(note.revision), [note.id, note.revision])
+export function useChangedElsewhere(note: Pick<Note, 'id' | 'revision'> | null): {
+  stale: boolean
+  watch: RevisionWatch
+} {
+  const id = note?.id
+  const revision = note?.revision ?? 0
+  const watch = useMemo(() => createRevisionWatch(revision), [id, revision])
   const stale = useSyncExternalStore(watch.subscribe, () => watch.stale)
 
   useEffect(() => {
+    if (id === undefined) return
     const check = () => {
-      watch.check(() => getNote(note.id).then((n) => n.revision)).catch((err: unknown) => {
+      watch.check(() => getNote(id).then((n) => n.revision)).catch((err: unknown) => {
         console.error('changed-elsewhere check failed', err)
       })
     }
@@ -87,7 +94,7 @@ export function useChangedElsewhere(note: Pick<Note, 'id' | 'revision'>): { stal
       window.removeEventListener('focus', check)
       document.removeEventListener('visibilitychange', onVisible)
     }
-  }, [watch, note.id])
+  }, [watch, id])
 
   return { stale, watch }
 }
