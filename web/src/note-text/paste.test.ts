@@ -2,7 +2,7 @@
 // The note-text seam for pastes: pasted HTML flattens to the stored body
 // format, plain paragraphs (one per line) where every URL is visible text.
 import { describe, expect, it } from 'vitest'
-import { pastedHtmlToText } from './paste'
+import { pastedFileKind, pastedHtmlToText } from './paste'
 
 const flattens = (cases: Array<[name: string, html: string, text: string]>) =>
   it.each(cases)('%s', (_, html, text) => {
@@ -146,4 +146,33 @@ describe('File pills copied from a Note', () => {
   it('are dropped when nothing says which Attachments are the Note’s', () => {
     expect(pastedHtmlToText('<p>a <span data-file="" data-attachment-id="7"></span></p>')).toBe('a')
   })
+})
+describe('Images copied from a Note', () => {
+  const own = (id: number) => id === 3
+
+  it('paste back as their token on a line of its own when they are the Note’s own', () => {
+    expect(pastedHtmlToText('<p>before</p><img data-attachment-id="3"><p>after</p>', own)).toBe(
+      'before\n[[attachment:3]]\nafter',
+    )
+  })
+
+  it('are dropped when they belong to another Note', () => {
+    expect(pastedHtmlToText('<p>before</p><img data-attachment-id="4"><p>after</p>', own)).toBe('before\nafter')
+  })
+})
+
+describe('files on the clipboard or dropped', () => {
+  it.each(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif', 'IMAGE/PNG'])(
+    'upload %s, raster image data such as a screenshot, as an Image',
+    (type) => {
+      expect(pastedFileKind({ type })).toBe('image')
+    },
+  )
+
+  it.each(['image/svg+xml', 'image/heic', 'application/pdf', 'text/plain', 'application/zip', ''])(
+    'upload anything else (%s) as a File',
+    (type) => {
+      expect(pastedFileKind({ type })).toBe('file')
+    },
+  )
 })
