@@ -8,6 +8,9 @@
     "web",
     "e2e"
   ],
+  "devDependencies": {
+    "@fridge-notes/node-gyp-prebuilt": "file:tools/node-gyp-prebuilt"
+  },
   "scripts": {
     "build": "npm run build -w shared && npm run build -w web && npm run build -w server",
     "start": "npm run start -w server",
