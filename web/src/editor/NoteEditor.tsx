@@ -15,13 +15,15 @@ import { documentToText, textToDocument, TITLE_NODE } from '../note-text/convert
 import { AddButton } from './AddButton'
 import { EnterOnly } from './enter'
 import { AttachmentsContext } from './attachments-context'
-import { FileNode, insertUploads, UploadNode, UploadPasteAndDrop, type UploadTarget } from './files'
+import { FileNode } from './files'
 import { useImageStrip } from './ImageStrip'
 import { ImageNode, ImageViewContext } from './images'
 import { LinkPill } from './LinkPill'
 import { Links } from './links'
 import { PasteFlattening } from './paste'
 import { Title } from './title'
+import { UploadPasteAndDrop } from './upload-paste-drop'
+import { insertUploads, UploadNode, type UploadTarget } from './uploads'
 
 export interface NoteEditorProps {
   /** The Note's id, which uploads wait for while ✎ New's Note is still being made (PendingNote's id). */
