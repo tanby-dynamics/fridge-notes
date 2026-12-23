@@ -5,7 +5,7 @@
 //   IMAGE=fridge-notes:local node --test e2e/container/
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { after, before, describe, it } from 'node:test'
@@ -18,6 +18,10 @@ execFileSync('docker', ['image', 'inspect', IMAGE], { stdio: 'ignore' })
 const PORT = Number(process.env.CONTAINER_TEST_PORT ?? 3919)
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const run = `fridge-notes-check-${process.pid}`
+// The latest schema version, counted from the real migration list (versions run 1, 2, 3… with no gaps).
+const LATEST_SCHEMA = readdirSync(join(root, 'server', 'src', 'db', 'migrations')).filter((f) =>
+  /^\d{4}-.+\.ts$/.test(f),
+).length
 
 function docker(args, { allowFailure = false } = {}) {
   const res = spawnSync('docker', args, { encoding: 'utf8' })
@@ -76,7 +80,7 @@ describe('the README docker-compose example', () => {
     assert.equal(health, 'healthy')
 
     const healthz = await fetch(`http://127.0.0.1:${PORT}/healthz`)
-    assert.deepEqual(await healthz.json(), { status: 'ok', schema: 1 })
+    assert.deepEqual(await healthz.json(), { status: 'ok', schema: LATEST_SCHEMA })
     const page = await fetch(`http://127.0.0.1:${PORT}/`)
     assert.equal(page.status, 200)
     assert.match(await page.text(), /<div id="root">/)
@@ -91,7 +95,7 @@ describe('the README docker-compose example', () => {
     const started = logs.find((l) => l.msg === 'fridge-notes started')
     assert.ok(started, 'a startup line')
     assert.equal(typeof started.version, 'string')
-    assert.equal(started.schema, 1)
+    assert.equal(started.schema, LATEST_SCHEMA)
     assert.equal(started.dataDir, '/data')
     assert.ok(started.freeDiskBytes > 0)
     assert.equal(started.maxUploadMb, 1024)
