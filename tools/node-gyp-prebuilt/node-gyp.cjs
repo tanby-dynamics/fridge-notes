@@ -1,7 +1,9 @@
 #!/usr/bin/env node
-// Stands in for node-gyp during npm installs. This workspace's `node-gyp` bin is
-// linked into the root node_modules/.bin, which npm puts on PATH ahead of its
-// own node-gyp when it runs a dependency's install script.
+// Stands in for node-gyp during npm installs. The server depends on this
+// package (file:, installed as a copy because of install-links in .npmrc), so
+// its `node-gyp` bin is in node_modules/.bin, which npm puts on PATH ahead of
+// its own node-gyp when it runs a dependency's install script. It can't be a
+// workspace: npm links workspace bins only after dependencies' scripts run.
 //
 // better-sqlite3 13 ships prebuilt binaries for every platform we run on
 // (prebuilds/<platform>-<arch>.node) and sets "gypfile": false so npm won't

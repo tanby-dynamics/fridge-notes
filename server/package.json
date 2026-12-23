@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@fastify/static": "^11.0.0",
+    "@fridge-notes/node-gyp-prebuilt": "file:../tools/node-gyp-prebuilt",
     "better-sqlite3": "^13.2.0",
     "fastify": "^5.12.10"
   },
