@@ -14,7 +14,7 @@
     "dev:server": "npm run dev -w server",
     "dev:web": "npm run dev -w web",
     "typecheck": "npm run typecheck -w shared && npm run typecheck -w server && npm run typecheck -w web",
-    "test:api": "npm run build -w shared && npm test -w server",
+    "test:api": "npm run build -w shared && npm run build:pdf -w web && npm test -w server",
     "test:text": "npm run build -w shared && npm test -w shared && npm test -w web",
     "test:e2e": "npm test -w e2e",
     "schema:snapshot": "npm run schema:snapshot -w server",

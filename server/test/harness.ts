@@ -8,6 +8,7 @@ import { buildApp } from '../src/app.js'
 import { loadConfig } from '../src/config.js'
 import type { Db } from '../src/db/database.js'
 import type { Migration } from '../src/db/migrator.js'
+import type { Clock } from '../src/pdf/exporter.js'
 
 type App = Awaited<ReturnType<typeof buildApp>>
 
@@ -37,6 +38,8 @@ export async function startApp(
     migrations?: readonly Migration[]
     /** Fault injection: runs on the app's database connection once it's migrated. */
     configureDatabase?: (db: Db) => void
+    /** The PDF exporter's timers, for a clock moved by hand. */
+    pdfClock?: Clock
   } = {},
 ): Promise<{ app: App; dataDir: string; close: () => Promise<void>; logs: LogLine[] }> {
   const dataDir = options.dataDir ?? tempDataDir()
@@ -45,6 +48,7 @@ export async function startApp(
   const app = await buildApp(config, {
     migrations: options.migrations,
     configureDatabase: options.configureDatabase,
+    pdfClock: options.pdfClock,
     logStream: captureLogs(logs),
   })
   let closed = false

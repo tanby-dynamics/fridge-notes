@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react'
 import { deleteNote, type Note } from '../api/notes'
 import { noteLabel } from '../note-label'
+import { exportPdf } from '../pdf/export'
 import { DeleteNoteDialog } from './DeleteNoteDialog'
 
 export interface NoteMenuItem {
@@ -40,7 +41,11 @@ export interface NoteMenuContext {
  * 📎 Attachments and links, 📄 Export PDF, 🗑 Delete note (danger).
  */
 export function noteMenuItems(context: NoteMenuContext): NoteMenuItem[] {
-  return [deleteNoteItem(context)]
+  return [exportPdfItem(context), deleteNoteItem(context)]
+}
+
+function exportPdfItem({ note, flush }: NoteMenuContext): NoteMenuItem {
+  return { key: 'export-pdf', label: '📄 Export PDF', onSelect: () => exportPdf(note.id, flush) }
 }
 
 function deleteNoteItem({ note, label, flush, showNote, openDialog, showMessage }: NoteMenuContext): NoteMenuItem {

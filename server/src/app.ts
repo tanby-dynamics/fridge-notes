@@ -12,8 +12,11 @@ import { diskFullAware } from './http/errors.js'
 import { attachmentRoutes } from './http/attachments.js'
 import { healthRoutes } from './http/health.js'
 import { notesRoutes } from './http/notes.js'
+import { pdfRoutes } from './http/pdf.js'
 import { DEFAULT_WEB_ROOT, webRoutes } from './http/web.js'
 import { createNotesStore } from './notes/store.js'
+import { createPdfExporter, type Clock } from './pdf/exporter.js'
+import { printerAt } from './pdf/printer.js'
 import { createSearchIndex } from './search/index.js'
 
 export interface BuildOptions {
@@ -25,6 +28,8 @@ export interface BuildOptions {
   configureDatabase?: (db: Db) => void
   /** Where JSON log lines go. Stdout by default. */
   logStream?: { write(line: string): void }
+  /** The PDF exporter's timers. Only tests replace them, to move its idle timeout on by hand. */
+  pdfClock?: Clock
 }
 
 /** server/package.json, from either server/src or server/dist. The image stamps its release version there. */
@@ -34,7 +39,7 @@ export const VERSION: string = JSON.parse(
 
 export async function buildApp(
   config: Config,
-  { webRoot = DEFAULT_WEB_ROOT, migrations = allMigrations, configureDatabase, logStream }: BuildOptions = {},
+  { webRoot = DEFAULT_WEB_ROOT, migrations = allMigrations, configureDatabase, logStream, pdfClock }: BuildOptions = {},
 ) {
   const app = Fastify({
     logger: { level: config.logLevel, ...(logStream && { stream: logStream }) },
@@ -59,7 +64,12 @@ export async function buildApp(
   // Throws (and leaves the database as it was) when the upgrade can't be done
   // safely; main.ts turns that into a non-zero exit.
   const { db, schema } = openUpgradedDatabase(config.dataDir, migrations, app.log)
-  app.addHook('onClose', async () => db.close())
+  const exporter = createPdfExporter({ executablePath: config.chromiumPath, log: app.log, clock: pdfClock })
+  // After requests have drained (closeGracefully): Chromium first, then the database.
+  app.addHook('onClose', async () => {
+    await exporter.close()
+    db.close()
+  })
   configureDatabase?.(db)
 
   // Saves and completed uploads both rewrite a Note's search row.
@@ -72,6 +82,7 @@ export async function buildApp(
 
   await app.register(healthRoutes(db))
   await app.register(notesRoutes(notes, attachments))
+  await app.register(pdfRoutes(notes, attachments, exporter, printerAt()))
   await app.register(attachmentRoutes(attachments, { maxUploadMb: config.maxUploadMb }))
   await app.register(webRoutes(webRoot))
 
