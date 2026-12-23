@@ -1,6 +1,7 @@
 // GET /api/notes/:id/pdf?tz=<IANA zone>: the Note as a PDF, inline, named after
 // its label. ⋯ → Export PDF points a new tab here, so every failure answers
-// with a plain page that tab can show, and is logged.
+// with a plain page that tab can show. Server failures are logged; a bad
+// request (a time zone that doesn't exist) is only answered, with 400.
 import { noteLabel, type NotePrinter } from '@fridge-notes/shared'
 import type { FastifyInstance, FastifyPluginAsync, FastifyRequest } from 'fastify'
 import type { AttachmentStore } from '../attachments/store.js'
@@ -28,8 +29,13 @@ export function pdfRoutes(
       async (req, reply) => {
         const note = notes.get(req.params.id)
         if (!note) return reply.code(404).type('text/html; charset=utf-8').send(page('This note doesn’t exist any more.'))
+        const timeZone = req.query.tz || 'UTC'
+        // The client's mistake, not ours: answered, but not logged as a failure.
+        if (!isTimeZone(timeZone)) {
+          return reply.code(400).type('text/html; charset=utf-8').send(page('Couldn’t export this note: the browser sent a time zone that doesn’t exist.'))
+        }
         try {
-          const zone = { timeZone: req.query.tz || 'UTC', locale: acceptedLocale(req) }
+          const zone = { timeZone, locale: acceptedLocale(req) }
           const origin = requestOrigin(req)
           const printable = { ...note, attachments: attachments.list(note.id) }
           const html = (await printer()).noteHtml(printable, { ...zone, origin })
@@ -73,6 +79,16 @@ function requestOrigin(req: FastifyRequest): string {
   const proto = first(req.headers['x-forwarded-proto']) ?? req.protocol
   const host = first(req.headers['x-forwarded-host']) ?? req.headers.host ?? 'localhost'
   return new URL(`${proto === 'https' ? 'https' : 'http'}://${host}`).origin
+}
+
+/** Whether zone is an IANA time zone this runtime knows, such as "Australia/Sydney". */
+function isTimeZone(zone: string): boolean {
+  try {
+    new Intl.DateTimeFormat(undefined, { timeZone: zone })
+    return true
+  } catch {
+    return false
+  }
 }
 
 /** The browser's first language, so dates are formatted as on its screen. */

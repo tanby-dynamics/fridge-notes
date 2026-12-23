@@ -120,14 +120,19 @@ describe('a PDF export that fails', () => {
     expect(JSON.stringify(logged!.err)).toContain('/nowhere/chromium-headless-shell')
   })
 
-  it('returns a plain error page and logs the error for a time zone that doesn’t exist', async () => {
+  it.each([
+    ['an untitled Note', null],
+    ['a titled Note', 'Boiler'],
+  ])('answers a time zone that doesn’t exist with a plain 400 page, for %s, and logs no server error', async (_, title) => {
     const { app, logs } = await startApp({ env: { LOG_LEVEL: 'info' } })
-    const note = await newNote(app, { title: null, body: '' })
+    const note = await newNote(app, { title, body: '' })
 
     const res = await exportPdf(app, note.id, 'Mars/Olympus_Mons')
 
-    expectErrorPage(res)
-    expect(logs.find((l) => l.msg === 'pdf export failed')).toMatchObject({ level: 50, noteId: note.id })
+    expect(res.statusCode).toBe(400)
+    expect(res.headers['content-type']).toBe('text/html; charset=utf-8')
+    expect(res.body).toContain('time zone')
+    expect(logs.filter((l) => Number(l.level) >= 50)).toEqual([])
   })
 
   it('answers a Note that doesn’t exist with a plain 404 page', async () => {
