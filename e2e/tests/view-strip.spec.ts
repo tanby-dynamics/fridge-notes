@@ -60,8 +60,15 @@ async function view(page: Page, name: string) {
 }
 
 test('View on the second of three Images opens the strip at “2 of 3”, with that Image in view', async ({ page, request }) => {
-  await noteWithThreeImages(request)
+  const [receipt] = await noteWithThreeImages(request)
+  // The tall Image above arrives late, after the strip has opened, and with no
+  // scroll anchoring (as in Safari) to hide it pushing the tapped one down.
+  await page.route(new RegExp(`/api/attachments/${receipt.id}(/display)?$`), async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 2000))
+    await route.continue()
+  })
   await page.goto('/')
+  await page.addStyleTag({ content: '* { overflow-anchor: none !important }' })
   await view(page, 'fuse-box.png')
 
   const s = strip(page)
@@ -80,6 +87,8 @@ test('View on the second of three Images opens the strip at “2 of 3”, with t
   // stays there as the Images around it load.
   const target = s.image('fuse-box.png')
   await expect.poll(() => target.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBe(800)
+  const above = s.image('receipt.png')
+  await expect.poll(() => above.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBe(400)
   await expect(target).toBeInViewport()
   const header = (await s.position.locator('..').boundingBox())!
   await expect
@@ -140,4 +149,33 @@ test('Done closes the strip, and so does Back, which leaves the app on the Note'
   await expect(note.root.getByRole('img', { name: 'boiler.png' })).toBeVisible()
   // Each open pushed one entry, which its own close used up.
   expect(await page.evaluate(() => history.length)).toBe(before + 1)
+})
+
+test('at 375 px the strip has no sideways scroll, and scrolling it moves “n of N” on', async ({ page, request }) => {
+  await page.setViewportSize({ width: 375, height: 740 })
+  await noteWithThreeImages(request)
+  await page.goto('/')
+  await view(page, 'receipt.png')
+  const s = strip(page)
+  await expect(s.position).toHaveText('1 of 3')
+  await expect(s.filename).toHaveText('receipt.png')
+
+  const sideways = () =>
+    s.root.evaluate(
+      (el) =>
+        el.scrollWidth <= el.clientWidth &&
+        document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+    )
+  expect(await sideways()).toBe(true)
+
+  // Scroll the strip down to its end, as a person would.
+  const box = (await s.root.boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  for (let i = 0; i < 40 && (await s.position.textContent()) !== '3 of 3'; i++) await page.mouse.wheel(0, 1000)
+  await expect(s.position).toHaveText('3 of 3')
+  await expect(s.filename).toHaveText('boiler.png')
+  for (const img of await s.root.getByRole('img').all()) {
+    expect((await img.boundingBox())!.width).toBeLessThanOrEqual(375)
+  }
+  expect(await sideways()).toBe(true)
 })
