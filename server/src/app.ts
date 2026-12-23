@@ -7,9 +7,15 @@ import { migrate } from './db/migrator.js'
 import { migrations } from './db/migrations/index.js'
 import { healthRoutes } from './http/health.js'
 import { notesRoutes } from './http/notes.js'
+import { DEFAULT_WEB_ROOT, webRoutes } from './http/web.js'
 import { createNotesStore } from './notes/store.js'
 
-export async function buildApp(config: Config) {
+export interface BuildOptions {
+  /** The built web package to serve. Skipped when it hasn't been built. */
+  webRoot?: string
+}
+
+export async function buildApp(config: Config, { webRoot = DEFAULT_WEB_ROOT }: BuildOptions = {}) {
   const app = Fastify({ logger: { level: config.logLevel } })
 
   const db = openDatabase(config.dataDir)
@@ -21,6 +27,7 @@ export async function buildApp(config: Config) {
 
   await app.register(healthRoutes(db))
   await app.register(notesRoutes(notes))
+  await app.register(webRoutes(webRoot))
 
   return app
 }

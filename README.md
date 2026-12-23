@@ -6,3 +6,11 @@
 </h1>
 
 An easy way to share notes on your homelab. No security, no users.
+
+## Development
+
+Needs Node 22 or later. `npm install` at the root installs every workspace (`server`, `web`, `e2e`).
+
+- `npm run dev:server` and `npm run dev:web` run the API on port 3000 and the Vite dev server, which proxies `/api` to it. Set `DATA_DIR` to somewhere writable, such as `DATA_DIR=.data`.
+- `npm run build` then `npm start` runs the built app as one process.
+- `npm test` runs every test seam: `npm run test:api` (the HTTP API, in process), `npm run test:text` (the note-text conversion module) and `npm run test:e2e` (Playwright against the built app; run `npx -w e2e playwright install chromium` once first).
