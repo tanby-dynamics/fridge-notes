@@ -14,6 +14,7 @@ import { pastedFileKind } from '../note-text/paste'
 import { AttachmentsContext } from './attachments-context'
 import { FilePillLabel, filePillClass } from './FilePill'
 import { placeImage } from './images'
+import { isInTitle } from './title'
 
 // ---- Uploads in progress -------------------------------------------------
 
@@ -73,7 +74,7 @@ export function insertUploads(
 ) {
   if (!files.length) return
   // The Title takes text only: an upload asked for there goes at the end of the body.
-  if (editor.state.selection.$from.parent.type.name === 'title') editor.commands.focus('end')
+  if (isInTitle(editor.state)) editor.commands.focus('end')
   for (const file of files) {
     const fileKind = typeof kind === 'function' ? kind(file) : kind
     const uploadId = `upload-${nextUpload++}`

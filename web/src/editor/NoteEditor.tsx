@@ -11,7 +11,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Attachment } from '../api/attachments'
 import type { NoteText } from '@fridge-notes/shared'
-import { documentToText, IMAGE_NODE, textToDocument } from '../note-text/convert'
+import { documentToText, IMAGE_NODE, textToDocument, TITLE_NODE } from '../note-text/convert'
 import { AddButton } from './AddButton'
 import { EnterOnly } from './enter'
 import { AttachmentsContext } from './attachments-context'
@@ -75,7 +75,7 @@ export function NoteEditor({
       UploadPasteAndDrop.configure({ target: () => target.current }),
       PasteFlattening.configure({ attachments: () => latest.current }),
       Placeholder.configure({
-        placeholder: ({ node }) => (node.type.name === 'title' ? untitledLabel : ''),
+        placeholder: ({ node }) => (node.type.name === TITLE_NODE ? untitledLabel : ''),
         showOnlyCurrent: false,
         includeChildren: false,
       }),

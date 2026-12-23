@@ -18,7 +18,8 @@ export interface AttachmentRef {
   kind: AttachmentKind
 }
 
-/** The editor's node names for Attachments and uploads in progress. */
+/** The editor's node names: the Title, Attachments and uploads in progress. */
+export const TITLE_NODE = 'title'
 export const FILE_NODE = 'file'
 export const IMAGE_NODE = 'image'
 export const UPLOAD_NODE = 'attachmentUpload'
@@ -73,7 +74,7 @@ export function textToDocument({ title, body }: NoteText, attachments: readonly 
     type: 'doc',
     content: [
       // The Title takes no marks, so a URL in it stays plain text.
-      node('title', plain(title ?? '')),
+      node(TITLE_NODE, plain(title ?? '')),
       ...body.split('\n').flatMap((line) => lineToBlocks(line, attachments)),
     ],
   }
