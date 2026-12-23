@@ -14,7 +14,8 @@ import type { NoteText } from '@fridge-notes/shared'
 import { documentToText, IMAGE_NODE, textToDocument } from '../note-text/convert'
 import { AddButton } from './AddButton'
 import { EnterOnly } from './enter'
-import { AttachmentsContext, FileNode, FilePasteAndDrop, insertFiles, UploadNode, type UploadTarget } from './files'
+import { AttachmentsContext } from './attachments-context'
+import { FileNode, insertUploads, UploadNode, UploadPasteAndDrop, type UploadTarget } from './files'
 import { useImageStrip } from './ImageStrip'
 import { ImageNode, ImageViewContext } from './images'
 import { LinkPill } from './LinkPill'
@@ -71,7 +72,7 @@ export function NoteEditor({
       FileNode,
       UploadNode,
       // Ahead of paste flattening: a paste carrying files uploads them.
-      FilePasteAndDrop.configure({ target: () => target.current }),
+      UploadPasteAndDrop.configure({ target: () => target.current }),
       PasteFlattening.configure({ attachments: () => latest.current }),
       Placeholder.configure({
         placeholder: ({ node }) => (node.type.name === 'title' ? untitledLabel : ''),
@@ -120,7 +121,7 @@ export function NoteEditor({
       <ImageViewContext.Provider value={view}>
         {href && linkPillSlot && createPortal(<LinkPill href={href} />, linkPillSlot)}
         <EditorContent editor={editor} />
-        <AddButton onFiles={(files, kind) => insertFiles(editor, files, target.current, kind)} />
+        <AddButton onPick={(files, kind) => insertUploads(editor, files, target.current, kind)} />
         {strip}
       </ImageViewContext.Provider>
     </AttachmentsContext.Provider>

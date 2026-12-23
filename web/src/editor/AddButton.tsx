@@ -4,7 +4,7 @@
 import type { AttachmentKind } from '@fridge-notes/shared'
 import { useRef, useState, type MouseEvent } from 'react'
 
-export function AddButton({ onFiles }: { onFiles: (files: File[], kind: AttachmentKind) => void }) {
+export function AddButton({ onPick }: { onPick: (files: File[], kind: AttachmentKind) => void }) {
   const [open, setOpen] = useState(false)
   const imagePicker = useRef<HTMLInputElement>(null)
   const filePicker = useRef<HTMLInputElement>(null)
@@ -38,7 +38,7 @@ export function AddButton({ onFiles }: { onFiles: (files: File[], kind: Attachme
         const files = Array.from(e.target.files ?? [])
         // Reset, so picking the same file again still fires change.
         e.target.value = ''
-        onFiles(files, kind)
+        onPick(files, kind)
       }}
     />
   )

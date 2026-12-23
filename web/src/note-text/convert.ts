@@ -21,7 +21,7 @@ export interface AttachmentRef {
 /** The editor's node names for Attachments and uploads in progress. */
 export const FILE_NODE = 'file'
 export const IMAGE_NODE = 'image'
-export const UPLOAD_NODE = 'fileUpload'
+export const UPLOAD_NODE = 'attachmentUpload'
 
 const node = (type: string, content: JSONContent[]): JSONContent =>
   content.length ? { type, content } : { type }

@@ -164,7 +164,7 @@ describe('File tokens', () => {
   })
 
   it('leaves out an upload still in progress', () => {
-    const uploading = { type: 'fileUpload', attrs: { uploadId: 'u1' } }
+    const uploading = { type: 'attachmentUpload', attrs: { uploadId: 'u1' } }
     expect(documentToText(doc(title(), { type: 'paragraph', content: [{ type: 'text', text: 'a ' }, uploading] }))).toEqual({
       title: null,
       body: 'a ',

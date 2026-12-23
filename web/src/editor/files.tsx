@@ -1,20 +1,19 @@
-// Files in the editor: the inline `file` node (a pill), the `fileUpload`
-// placeholder that stands at the cursor while a file uploads, and paste and
-// drop of files, which also places Images (images.tsx) when their uploads
-// complete. Both nodes are atoms that hold only an id; everything shown comes
+// Uploads and Files in the editor: the inline `file` node (a File's pill),
+// the `attachmentUpload` placeholder that stands at the cursor while an
+// Image or File uploads, and paste and drop of files. A finished upload
+// becomes a File's pill here, or an Image through placeImage (images.tsx). Both nodes are atoms that hold only an id; everything shown comes
 // from the Note's Attachment list or the upload's progress.
 import type { AttachmentKind } from '@fridge-notes/shared'
 import { Extension, Node, type Editor } from '@tiptap/core'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react'
-import { createContext, useContext, useSyncExternalStore } from 'react'
+import { useContext, useSyncExternalStore } from 'react'
 import { openAttachmentProps, uploadAttachment, type Attachment } from '../api/attachments'
-import { FILE_NODE, IMAGE_NODE, UPLOAD_NODE } from '../note-text/convert'
+import { FILE_NODE, UPLOAD_NODE } from '../note-text/convert'
 import { pastedFileKind } from '../note-text/paste'
+import { AttachmentsContext } from './attachments-context'
 import { FilePillLabel, filePillClass } from './FilePill'
-
-/** The Note's complete Attachments, by id, for the node views. */
-export const AttachmentsContext = createContext<ReadonlyMap<number, Attachment>>(new Map())
+import { placeImage } from './images'
 
 // ---- Uploads in progress -------------------------------------------------
 
@@ -53,30 +52,6 @@ function findUpload(editor: Editor, uploadId: string): number | undefined {
   return found
 }
 
-/**
- * Puts an Image in place of the upload placeholder at `pos`. An Image is a
- * block, on its own line, so the placeholder's paragraph is split around it:
- * text before and after stays as paragraphs either side, and an empty one is
- * dropped. A paragraph stays after an Image that ends the Note, so there's
- * somewhere to keep writing.
- */
-function placeImage(editor: Editor, pos: number, attachmentId: number) {
-  editor.commands.command(({ tr, state }) => {
-    const $pos = tr.doc.resolve(pos)
-    const paragraph = $pos.parent
-    const before = paragraph.content.cut(0, $pos.parentOffset)
-    const after = paragraph.content.cut($pos.parentOffset + 1)
-    const isLast = $pos.after() === tr.doc.content.size
-    const blocks = [
-      ...(before.size ? [paragraph.type.create(paragraph.attrs, before)] : []),
-      state.schema.nodes[IMAGE_NODE]!.create({ attachmentId }),
-      ...(after.size || isLast ? [paragraph.type.create(paragraph.attrs, after)] : []),
-    ]
-    tr.replaceWith($pos.before(), $pos.after(), blocks)
-    return true
-  })
-}
-
 export interface UploadTarget {
   /** A promise while ✎ New's Note is still being made: uploads wait for it. */
   noteId: number | Promise<number>
@@ -90,7 +65,7 @@ export interface UploadTarget {
  * progress, which becomes the File's pill or the Image when the upload
  * completes, or shows why it failed.
  */
-export function insertFiles(
+export function insertUploads(
   editor: Editor,
   files: readonly File[],
   { noteId, onUploaded }: UploadTarget,
@@ -223,17 +198,17 @@ export const UploadNode = Node.create({
  * Paste and drop of files, by type: a raster image is an Image, anything else
  * a File (pastedFileKind in the note-text module).
  */
-export const FilePasteAndDrop = Extension.create<{ target: () => UploadTarget }>({
-  name: 'filePasteAndDrop',
+export const UploadPasteAndDrop = Extension.create<{ target: () => UploadTarget }>({
+  name: 'uploadPasteAndDrop',
   // Ahead of paste flattening, so a paste that carries files is ours.
   priority: 1000,
   addOptions: () => ({ target: () => ({ noteId: 0, onUploaded: () => {} }) }),
   addProseMirrorPlugins() {
     const { editor, options } = this
-    const take = (files: File[]) => insertFiles(editor, files, options.target(), pastedFileKind)
+    const take = (files: File[]) => insertUploads(editor, files, options.target(), pastedFileKind)
     return [
       new Plugin({
-        key: new PluginKey('filePasteAndDrop'),
+        key: new PluginKey('uploadPasteAndDrop'),
         props: {
           handlePaste: (_view, event) => {
             const files = Array.from(event.clipboardData?.files ?? [])

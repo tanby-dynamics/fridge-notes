@@ -2,12 +2,12 @@
 // `image` block node. An Image fills the width; its height is capped at 60svh,
 // and a taller one fades out at the bottom with Show all ↓ / Show less ↑.
 // Whether it's expanded is view state only, so every Image starts capped.
-import { Node } from '@tiptap/core'
+import { Node, type Editor } from '@tiptap/core'
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react'
 import { createContext, useContext, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
 import { attachmentUrl } from '../api/attachments'
 import { IMAGE_NODE } from '../note-text/convert'
-import { AttachmentsContext } from './files'
+import { AttachmentsContext } from './attachments-context'
 import { NoteImage } from './NoteImage'
 
 /**
@@ -117,6 +117,30 @@ function ImageView({ node, selected, deleteNode }: NodeViewProps) {
       )}
     </NodeViewWrapper>
   )
+}
+
+/**
+ * Puts an Image in place of the upload placeholder at `pos`. An Image is a
+ * block, on its own line, so the placeholder's paragraph is split around it:
+ * text before and after stays as paragraphs either side, and an empty one is
+ * dropped. A paragraph stays after an Image that ends the Note, so there's
+ * somewhere to keep writing.
+ */
+export function placeImage(editor: Editor, pos: number, attachmentId: number) {
+  editor.commands.command(({ tr, state }) => {
+    const $pos = tr.doc.resolve(pos)
+    const paragraph = $pos.parent
+    const before = paragraph.content.cut(0, $pos.parentOffset)
+    const after = paragraph.content.cut($pos.parentOffset + 1)
+    const isLast = $pos.after() === tr.doc.content.size
+    const blocks = [
+      ...(before.size ? [paragraph.type.create(paragraph.attrs, before)] : []),
+      state.schema.nodes[IMAGE_NODE]!.create({ attachmentId }),
+      ...(after.size || isLast ? [paragraph.type.create(paragraph.attrs, after)] : []),
+    ]
+    tr.replaceWith($pos.before(), $pos.after(), blocks)
+    return true
+  })
 }
 
 /** An Image: a block on a line of its own (ADR 0003). It holds only its Attachment's id. */
