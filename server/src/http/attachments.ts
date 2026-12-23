@@ -1,9 +1,9 @@
 // Attachment routes: one streamed multipart upload per Attachment, and the
 // original's bytes served with Range support.
 import multipart from '@fastify/multipart'
-import type { FastifyPluginAsync } from 'fastify'
+import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import { Readable } from 'node:stream'
-import type { AttachmentStore, ByteRange } from '../attachments/store.js'
+import type { AttachmentStore, ByteRange, Servable } from '../attachments/store.js'
 
 const MiB = 1024 * 1024
 
@@ -64,36 +64,52 @@ export function attachmentRoutes(attachments: AttachmentStore, { maxUploadMb }: 
       },
     )
 
+    // The original, byte for byte.
     app.get<{ Params: { id: number } }>(
       '/api/attachments/:id',
       { schema: { params: idParams } },
       async (req, reply) => {
         const attachment = attachments.get(req.params.id)
         if (!attachment) return reply.code(404).send({ error: 'attachment not found' })
-        const { size } = attachment
+        return serve(req, reply, { ...attachment, read: (range) => attachments.read(attachment.id, range) })
+      },
+    )
 
-        reply
-          .header('accept-ranges', 'bytes')
-          .header('content-type', attachment.mimeType)
-          .header('x-content-type-options', 'nosniff')
-          .header('content-disposition', contentDisposition(attachment.mimeType, attachment.filename))
-
-        const range = parseRange(req.headers.range, size)
-        if (range === 'unsatisfiable') {
-          return reply.code(416).header('content-range', `bytes */${size}`).send()
-        }
-        if (range) {
-          reply
-            .code(206)
-            .header('content-range', `bytes ${range.start}-${range.end}/${size}`)
-            .header('content-length', range.end - range.start + 1)
-        } else {
-          reply.header('content-length', size)
-        }
-        return reply.send(Readable.from(attachments.read(attachment.id, range)))
+    // What the app shows an Image from: its display variant, or the original when it has none.
+    app.get<{ Params: { id: number } }>(
+      '/api/attachments/:id/display',
+      { schema: { params: idParams } },
+      async (req, reply) => {
+        const display = attachments.display(req.params.id)
+        if (!display) return reply.code(404).send({ error: 'attachment not found' })
+        return serve(req, reply, display)
       },
     )
   }
+}
+
+/** Sends bytes with their type and disposition, answering a Range request with 206 or 416. */
+function serve(req: FastifyRequest, reply: FastifyReply, servable: Servable) {
+  const { size } = servable
+  reply
+    .header('accept-ranges', 'bytes')
+    .header('content-type', servable.mimeType)
+    .header('x-content-type-options', 'nosniff')
+    .header('content-disposition', contentDisposition(servable.mimeType, servable.filename))
+
+  const range = parseRange(req.headers.range, size)
+  if (range === 'unsatisfiable') {
+    return reply.code(416).header('content-range', `bytes */${size}`).send()
+  }
+  if (range) {
+    reply
+      .code(206)
+      .header('content-range', `bytes ${range.start}-${range.end}/${size}`)
+      .header('content-length', range.end - range.start + 1)
+  } else {
+    reply.header('content-length', size)
+  }
+  return reply.send(Readable.from(servable.read(range)))
 }
 
 /** Only raster images are shown inline; anything that could run script on our origin downloads. */
