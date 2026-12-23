@@ -6,6 +6,8 @@ import { openDatabase } from './db/database.js'
 import { migrate } from './db/migrator.js'
 import { migrations } from './db/migrations/index.js'
 import { healthRoutes } from './http/health.js'
+import { notesRoutes } from './http/notes.js'
+import { createNotesStore } from './notes/store.js'
 
 export async function buildApp(config: Config) {
   const app = Fastify({ logger: { level: config.logLevel } })
@@ -15,7 +17,10 @@ export async function buildApp(config: Config) {
   const schema = migrate(db, migrations)
   app.log.info({ schema, dataDir: config.dataDir }, 'database ready')
 
+  const notes = createNotesStore(db)
+
   await app.register(healthRoutes(db))
+  await app.register(notesRoutes(notes))
 
   return app
 }
