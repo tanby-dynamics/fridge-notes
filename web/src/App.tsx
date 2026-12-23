@@ -5,9 +5,11 @@ import {
   getNote,
   listNotes,
   saveNote,
+  searchNotes,
   setCurrentNote,
   type Note,
   type NoteSummary,
+  type SearchResult,
 } from './api/notes'
 import type { Attachment } from './api/attachments'
 import { createAutosaver } from './editor/autosave'
@@ -20,6 +22,9 @@ import { Drawer } from './shell/Drawer'
 import { noteMenuItems } from './shell/note-menu-items'
 import { NotesList } from './shell/NotesList'
 import { TopBar } from './shell/TopBar'
+
+/** How long typing in the search box has to pause before it searches. */
+const SEARCH_DEBOUNCE_MS = 150
 
 /** The Note in the editor. */
 interface Shown {
@@ -44,14 +49,42 @@ export function App() {
   // Settles once the server has made the last ✎ New Note, so opening another
   // Note can't be overtaken by that one becoming the Current note.
   const creating = useRef<Promise<unknown>>(Promise.resolve())
-  const [notes, setNotes] = useState<NoteSummary[]>([])
+  // The rows shown and the search they answer ('' for every Note).
+  const [listed, setListed] = useState<{ query: string; notes: Array<NoteSummary | SearchResult> }>({
+    query: '',
+    notes: [],
+  })
+  const [query, setQuery] = useState('')
+  const latestQuery = useRef('')
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
 
+  // Lists every Note, or the search results while something is typed in the
+  // search box. A response for a search that's since changed is dropped.
   const refreshList = useCallback(() => {
-    listNotes().then(setNotes, (err: unknown) => console.error('loading the notes list failed', err))
+    const q = latestQuery.current.trim()
+    const rows: Promise<Array<NoteSummary | SearchResult>> = q ? searchNotes(q) : listNotes()
+    rows.then(
+      (notes) => {
+        if (latestQuery.current.trim() === q) setListed({ query: q, notes })
+      },
+      (err: unknown) => console.error('loading the notes list failed', err),
+    )
   }, [])
+
+  // Searching waits until typing pauses.
+  const searchTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const changeQuery = useCallback(
+    (q: string) => {
+      setQuery(q)
+      latestQuery.current = q
+      clearTimeout(searchTimer.current)
+      searchTimer.current = setTimeout(refreshList, SEARCH_DEBOUNCE_MS)
+    },
+    [refreshList],
+  )
+  useEffect(() => () => clearTimeout(searchTimer.current), [])
 
   useEffect(() => {
     getCurrentNote().then(
@@ -115,7 +148,16 @@ export function App() {
     )
   }
 
-  const list = <NotesList notes={notes} currentId={note?.id ?? null} onOpen={openNote} />
+  const list = (
+    <NotesList
+      notes={listed.notes}
+      currentId={note?.id ?? null}
+      onOpen={openNote}
+      query={query}
+      onQueryChange={changeQuery}
+      noMatches={listed.query !== '' && listed.notes.length === 0}
+    />
+  )
   const menuItems = note ? noteMenuItems({ note, showNote, refreshList }) : []
 
   return (

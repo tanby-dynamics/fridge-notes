@@ -42,7 +42,11 @@ export function notesRoutes(notes: NotesStore, attachments: AttachmentStore): Fa
       async (req, reply) => found(notes.setCurrent(req.body.id)) ?? reply.code(404).send({ error: 'note not found' }),
     )
 
-    app.get('/api/notes', async () => notes.list())
+    app.get<{ Querystring: { q?: string } }>(
+      '/api/notes',
+      { schema: { querystring: { type: 'object', properties: { q: { type: 'string' } } } } },
+      async (req) => (req.query.q?.trim() ? notes.search(req.query.q) : notes.list()),
+    )
 
     app.post('/api/notes', async (_req, reply) => reply.code(201).send(full(notes.create())))
 
