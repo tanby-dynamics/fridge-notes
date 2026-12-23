@@ -6,7 +6,8 @@ import { listTimeLabel, noteLabel } from '../note-label'
 
 export interface NotesListProps {
   notes: NoteSummary[]
-  currentId: number
+  /** `null` while ✎ New's Note is still being made: no row is highlighted. */
+  currentId: number | null
   onOpen: (id: number) => void
 }
 

@@ -51,7 +51,8 @@ function findUpload(editor: Editor, uploadId: string): number | undefined {
 }
 
 export interface UploadTarget {
-  noteId: number
+  /** A promise while ✎ New's Note is still being made: uploads wait for it. */
+  noteId: number | Promise<number>
   /** Called with each Attachment as its upload completes, before its pill goes in. */
   onUploaded: (attachment: Attachment) => void
 }
@@ -69,7 +70,8 @@ export function insertFiles(editor: Editor, files: readonly File[], { noteId, on
     const uploadId = `upload-${nextUpload++}`
     setUpload(uploadId, { filename: file.name, progress: 0 })
     editor.chain().focus().insertContent({ type: UPLOAD_NODE, attrs: { uploadId } }).run()
-    uploadAttachment(noteId, file, 'file', (progress) => setUpload(uploadId, { filename: file.name, progress })).then(
+    const progress = (fraction: number) => setUpload(uploadId, { filename: file.name, progress: fraction })
+    Promise.resolve(noteId).then((id) => uploadAttachment(id, file, 'file', progress)).then(
       (attachment) => {
         onUploaded(attachment)
         setUpload(uploadId, undefined)
