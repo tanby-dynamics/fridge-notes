@@ -5,7 +5,7 @@
 //   IMAGE=fridge-notes:local node --test e2e/container/
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { after, before, describe, it } from 'node:test'
@@ -18,6 +18,10 @@ execFileSync('docker', ['image', 'inspect', IMAGE], { stdio: 'ignore' })
 const PORT = Number(process.env.CONTAINER_TEST_PORT ?? 3919)
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const run = `fridge-notes-check-${process.pid}`
+// The latest schema version, counted from the real migration list (versions run 1, 2, 3… with no gaps).
+const LATEST_SCHEMA = readdirSync(join(root, 'server', 'src', 'db', 'migrations')).filter((f) =>
+  /^\d{4}-.+\.ts$/.test(f),
+).length
 
 function docker(args, { allowFailure = false } = {}) {
   const res = spawnSync('docker', args, { encoding: 'utf8' })
@@ -76,7 +80,7 @@ describe('the README docker-compose example', () => {
     assert.equal(health, 'healthy')
 
     const healthz = await fetch(`http://127.0.0.1:${PORT}/healthz`)
-    assert.deepEqual(await healthz.json(), { status: 'ok', schema: 1 })
+    assert.deepEqual(await healthz.json(), { status: 'ok', schema: LATEST_SCHEMA })
     const page = await fetch(`http://127.0.0.1:${PORT}/`)
     assert.equal(page.status, 200)
     assert.match(await page.text(), /<div id="root">/)
@@ -91,10 +95,42 @@ describe('the README docker-compose example', () => {
     const started = logs.find((l) => l.msg === 'fridge-notes started')
     assert.ok(started, 'a startup line')
     assert.equal(typeof started.version, 'string')
-    assert.equal(started.schema, 1)
+    assert.equal(started.schema, LATEST_SCHEMA)
     assert.equal(started.dataDir, '/data')
     assert.ok(started.freeDiskBytes > 0)
     assert.equal(started.maxUploadMb, 1024)
+  })
+
+  it('ships backup.js, which writes a copy holding the Notes with docker exec', async () => {
+    const created = await fetch(`http://127.0.0.1:${PORT}/api/notes`, { method: 'POST' })
+    const { id } = await created.json()
+    const saved = await fetch(`http://127.0.0.1:${PORT}/api/notes/${id}`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ title: 'Boiler settings', body: 'winter: 65' }),
+    })
+    assert.equal(saved.status, 200)
+
+    // The README's command, run from the image's working directory.
+    const backup = docker(['exec', containerId(), 'node', 'backup.js', '/tmp/nightly.db'])
+    assert.match(backup.stdout, /backed up \/data\/fridge-notes\.db to \/tmp\/nightly\.db/)
+
+    const check = docker([
+      'exec',
+      containerId(),
+      'node',
+      '-e',
+      "const db=new (require('better-sqlite3'))(process.argv[1],{readonly:true});" +
+        "console.log(JSON.stringify([db.pragma('integrity_check',{simple:true}),db.prepare('SELECT title FROM notes').pluck().all()]))",
+      '/tmp/nightly.db',
+    ])
+    const [integrity, titles] = JSON.parse(check.stdout)
+    assert.equal(integrity, 'ok')
+    assert.ok(titles.includes('Boiler settings'), `the copy holds the Note, got ${titles}`)
+
+    const again = docker(['exec', containerId(), 'node', 'backup.js', '/tmp/nightly.db'], { allowFailure: true })
+    assert.notEqual(again.status, 0)
+    assert.match(again.stderr, /backup failed: .*already exists/)
   })
 
   it('exits cleanly within the grace period on docker stop, logging the shutdown', () => {

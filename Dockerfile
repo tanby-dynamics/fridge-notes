@@ -47,6 +47,8 @@ RUN npm ci --omit=dev --workspace server --ignore-scripts --no-audit --no-fund \
 COPY --from=build /app/shared/dist ./shared/dist
 COPY --from=build /app/server/dist ./server/dist
 COPY --from=build /app/web/dist ./web/dist
+# The online backup command: docker exec <container> node backup.js /backups/<name>.db
+COPY backup.js ./
 
 # The image's own node user, by number so runtimes can check it isn't root.
 USER 1000:1000
