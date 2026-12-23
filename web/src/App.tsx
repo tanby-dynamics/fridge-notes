@@ -22,6 +22,7 @@ import { createAutosaver } from './editor/autosave'
 import { ChangedElsewhereBanner } from './editor/ChangedElsewhereBanner'
 import { useChangedElsewhere } from './editor/changed-elsewhere'
 import { NoteEditor } from './editor/NoteEditor'
+import { creatingNote, existingNote, madeNote, type PendingNote } from './pending-note'
 import { Drawer } from './shell/Drawer'
 import { noteMenuItems } from './shell/note-menu-items'
 import { NotesList } from './shell/NotesList'
@@ -36,11 +37,7 @@ const MESSAGE_MS = 4000
 interface EditorSession {
   /** The editor's React key: new whenever a different Note (or a reloaded copy) is shown, so each gets a fresh editor. */
   editorKey: number
-  /** `null` while the server is still making a ✎ New Note. */
-  note: Note | null
-  /** The Note's id, or the promise of it while the server is making it. */
-  noteId: number | Promise<number>
-  createdAt: string
+  pending: PendingNote
   /** Made with ✎ New. */
   isNew: boolean
 }
@@ -109,7 +106,7 @@ export function App() {
 
   useEffect(() => {
     getCurrentNote().then(
-      (note) => setSession({ editorKey: ++editorKeys.current, note, noteId: note.id, createdAt: note.createdAt, isNew: false }),
+      (note) => setSession({ editorKey: ++editorKeys.current, pending: existingNote(note), isNew: false }),
       (err: unknown) => setError(String(err)),
     )
     refreshList()
@@ -118,7 +115,7 @@ export function App() {
   const showNote = useCallback(
     (note: Note) => {
       setActionError(null)
-      setSession({ editorKey: ++editorKeys.current, note, noteId: note.id, createdAt: note.createdAt, isNew: false })
+      setSession({ editorKey: ++editorKeys.current, pending: existingNote(note), isNew: false })
       refreshList()
     },
     [refreshList],
@@ -127,7 +124,7 @@ export function App() {
 
   if (error) return <p className="p-4 text-red-700">Couldn’t load the note: {error}</p>
   if (!session) return null
-  const { note } = session
+  const { note } = session.pending
 
   const openNote = (id: number) => {
     setDrawerOpen(false)
@@ -145,14 +142,11 @@ export function App() {
     // After any ✎ New still being made, so the server makes the last one the Current note.
     const created = creating.current.then(() => createNote())
     creating.current = created.catch(() => undefined)
-    // Uploads started before the Note exists wait for its id (and fail with it).
-    const noteId = created.then((made) => made.id)
-    noteId.catch(() => {})
-    setSession({ editorKey, note: null, noteId, createdAt: new Date().toISOString(), isNew: true })
+    setSession({ editorKey, pending: creatingNote(created), isNew: true })
     created.then(
       (made) => {
         // The same editor, so what's been typed stays.
-        setSession((s) => (s?.editorKey === editorKey ? { ...s, note: made, createdAt: made.createdAt } : s))
+        setSession((s) => (s?.editorKey === editorKey ? { ...s, pending: madeNote(s.pending, made) } : s))
         refreshList()
       },
       (err: unknown) => {
@@ -206,9 +200,7 @@ export function App() {
       <div className="min-w-0 flex-1">
         <CurrentNote
           key={session.editorKey}
-          note={note}
-          noteId={session.noteId}
-          createdAt={session.createdAt}
+          pending={session.pending}
           autofocus={session.isNew}
           onSaved={refreshList}
           onReloaded={showNote}
@@ -253,11 +245,8 @@ export function App() {
 }
 
 interface CurrentNoteProps {
-  /** `null` while the server is still making it: typing is kept, and saved once it's there. */
-  note: Note | null
-  /** The Note's id, or the promise of it while the server is making it. */
-  noteId: number | Promise<number>
-  createdAt: string
+  /** The Note shown. While the server is still making it, typing is kept, and saved once it's there. */
+  pending: PendingNote
   /** Put the cursor in the Title straight away (a Note just made with ✎ New). */
   autofocus: boolean
   /** Called after each autosave, so the notes list can catch up. */
@@ -276,16 +265,8 @@ interface CurrentNoteProps {
 const EMPTY: NoteText = { title: null, body: '' }
 const NO_ATTACHMENTS: readonly Attachment[] = []
 
-function CurrentNote({
-  note,
-  noteId,
-  createdAt,
-  autofocus,
-  onSaved,
-  onReloaded,
-  onDeletedElsewhere,
-  topBar,
-}: CurrentNoteProps) {
+function CurrentNote({ pending, autofocus, onSaved, onReloaded, onDeletedElsewhere, topBar }: CurrentNoteProps) {
+  const { note, createdAt, id: pendingId } = pending
   const [initial] = useState<NoteText>(() => (note ? { title: note.title, body: note.body } : EMPTY))
   const [text, setText] = useState<NoteText>(initial)
   const latest = useRef(text)
@@ -343,11 +324,11 @@ function CurrentNote({
     return () => {
       if (noteRef.current || latest.current === initial) return
       const typed = latest.current
-      Promise.resolve(noteId)
+      pendingId
         .then((id) => saveNote(id, typed))
         .then(onSaved, (err: unknown) => console.error('saving a new note’s typing failed', err))
     }
-  }, [note, noteId, initial, onSaved])
+  }, [note, pendingId, initial, onSaved])
 
   const onChange = (t: NoteText) => {
     latest.current = t
@@ -378,7 +359,7 @@ function CurrentNote({
       )}
       <main className="mx-auto max-w-prose px-4 pb-40 pt-6">
         <NoteEditor
-          noteId={noteId}
+          noteId={pendingId}
           initial={initial}
           attachments={note?.attachments ?? NO_ATTACHMENTS}
           untitledLabel={creationDateLabel(createdAt)}

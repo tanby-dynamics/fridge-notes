@@ -24,8 +24,8 @@ import { PasteFlattening } from './paste'
 import { Title } from './title'
 
 export interface NoteEditorProps {
-  /** A promise while ✎ New's Note is still being made: uploads wait for it. */
-  noteId: number | Promise<number>
+  /** The Note's id, which uploads wait for while ✎ New's Note is still being made (PendingNote's id). */
+  noteId: Promise<number>
   initial: NoteText
   /** The Note's complete Attachments, which its tokens refer to. */
   attachments: readonly Attachment[]

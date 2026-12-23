@@ -56,8 +56,8 @@ function findUpload(editor: Editor, uploadId: string): number | undefined {
 }
 
 export interface UploadTarget {
-  /** A promise while ✎ New's Note is still being made: uploads wait for it. */
-  noteId: number | Promise<number>
+  /** The Note's id, which uploads wait for while ✎ New's Note is still being made (PendingNote's id). */
+  noteId: Promise<number>
   /** Called with each Attachment as its upload completes, before its pill goes in. */
   onUploaded: (attachment: Attachment) => void
 }
@@ -83,7 +83,7 @@ export function insertUploads(
     setUpload(uploadId, { filename: file.name, progress: 0 })
     editor.chain().focus().insertContent({ type: UPLOAD_NODE, attrs: { uploadId } }).run()
     const progress = (fraction: number) => setUpload(uploadId, { filename: file.name, progress: fraction })
-    Promise.resolve(noteId).then((id) => uploadAttachment(id, file, fileKind, progress)).then(
+    noteId.then((id) => uploadAttachment(id, file, fileKind, progress)).then(
       (attachment) => {
         onUploaded(attachment)
         setUpload(uploadId, undefined)
@@ -200,7 +200,7 @@ export const UploadPasteAndDrop = Extension.create<{ target: () => UploadTarget 
   name: 'uploadPasteAndDrop',
   // Ahead of paste flattening, so a paste that carries files is ours.
   priority: 1000,
-  addOptions: () => ({ target: () => ({ noteId: 0, onUploaded: () => {} }) }),
+  addOptions: () => ({ target: () => ({ noteId: Promise.resolve(0), onUploaded: () => {} }) }),
   addProseMirrorPlugins() {
     const { editor, options } = this
     const take = (files: File[]) => insertUploads(editor, files, options.target(), pastedFileKind)
