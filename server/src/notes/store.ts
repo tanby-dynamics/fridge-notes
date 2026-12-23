@@ -1,25 +1,17 @@
 // Notes store: the one module that reads and writes Notes. It owns the Current
 // note invariant: exactly one Current note always exists.
+import { normaliseTitle, type NoteText } from '@fridge-notes/shared'
 import type { Db } from '../db/database.js'
 import { previewOf } from '../note-text/preview.js'
 import { createSearchIndex, type SearchIndex, type SnippetPart } from '../search/index.js'
 
-export interface Note {
+export interface Note extends NoteText {
   id: number
-  /** null when the Note is untitled. */
-  title: string | null
-  /** Plain text, one line per paragraph (ADR 0003). */
-  body: string
   /** ISO 8601, UTC. */
   createdAt: string
   updatedAt: string
   /** Goes up on every save. */
   revision: number
-}
-
-export interface NoteContent {
-  title: string | null
-  body: string
 }
 
 /** One row of the notes list. */
@@ -44,7 +36,7 @@ export interface NotesStore {
   /** undefined when there's no such Note. */
   get(id: number): Note | undefined
   /** Saves the Title and body; the last write wins. undefined when there's no such Note. */
-  save(id: number, content: NoteContent): Note | undefined
+  save(id: number, content: NoteText): Note | undefined
   /**
    * The Notes matching what someone typed (every word must start a word in the
    * Title, body or an Attachment's filename), newest created first.
@@ -82,10 +74,6 @@ const toNote = (row: NoteRow): Note => ({
   updatedAt: row.updated_at,
   revision: row.revision,
 })
-
-/** An empty or blank Title is stored as null. */
-export const normaliseTitle = (title: string | null): string | null =>
-  title === null || title.trim() === '' ? null : title.trim()
 
 export interface NotesStoreOptions {
   /** Shared with the Attachment store, which reindexes a Note when an upload completes. */
@@ -147,7 +135,7 @@ export function createNotesStore(
   })
 
   // The Note and its search row change together, or not at all.
-  const save = db.transaction((id: number, { title, body }: NoteContent): Note | undefined => {
+  const save = db.transaction((id: number, { title, body }: NoteText): Note | undefined => {
     const row = updateNote.get(normaliseTitle(title), body, now().toISOString(), id)
     if (!row) return undefined
     searchIndex.reindex(id)

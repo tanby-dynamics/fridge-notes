@@ -4,14 +4,13 @@
 //
 // A row is an Attachment only once it's complete. While bytes are arriving it
 // is 'uploading', and nothing outside this module ever sees it.
+import type { AttachmentKind } from '@fridge-notes/shared'
 import type { FastifyBaseLogger } from 'fastify'
 import { isDiskFull, type Db } from '../db/database.js'
 import { DISPLAY_MIME_TYPE, prepareImage, type PreparedImage } from '../images/variants.js'
 import { createSearchIndex, type SearchIndex } from '../search/index.js'
 
 export const CHUNK_SIZE = 1024 * 1024
-
-export type AttachmentKind = 'image' | 'file'
 
 export interface Attachment {
   id: number

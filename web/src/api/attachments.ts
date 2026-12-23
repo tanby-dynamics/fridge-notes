@@ -1,9 +1,10 @@
 // The client side of the Attachment API. Shapes mirror server/src/attachments/store.ts.
+import type { AttachmentKind } from '@fridge-notes/shared'
 
 export interface Attachment {
   id: number
   noteId: number
-  kind: 'image' | 'file'
+  kind: AttachmentKind
   filename: string
   /** As the browser sent it. */
   mimeType: string
@@ -43,7 +44,7 @@ export class UploadError extends Error {
 export function uploadAttachment(
   noteId: number,
   file: File,
-  kind: Attachment['kind'],
+  kind: AttachmentKind,
   onProgress: (fraction: number) => void,
 ): Promise<Attachment> {
   return new Promise((resolve, reject) => {

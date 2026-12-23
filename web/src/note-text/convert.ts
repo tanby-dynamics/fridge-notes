@@ -9,19 +9,13 @@
 //
 // Links aren't stored: they're found again with the shared linkify rule each
 // time text becomes a document, and dropped again on the way back.
-import { attachmentToken, findLinks, splitAtTokens } from '@fridge-notes/shared'
+import { attachmentToken, findLinks, normaliseTitle, splitAtTokens, type AttachmentKind, type NoteText } from '@fridge-notes/shared'
 import type { JSONContent } from '@tiptap/core'
-
-export interface NoteText {
-  /** null when the Note is untitled. */
-  title: string | null
-  body: string
-}
 
 /** What the conversion needs to know of a Note's Attachments. */
 export interface AttachmentRef {
   id: number
-  kind: 'image' | 'file'
+  kind: AttachmentKind
 }
 
 /** The editor's node names for Attachments and uploads in progress. */
@@ -96,9 +90,8 @@ const plainText = (n: JSONContent): string => {
 
 export function documentToText(doc: JSONContent): NoteText {
   const [titleNode, ...blocks] = doc.content ?? []
-  const title = titleNode ? plainText(titleNode).trim() : ''
   return {
-    title: title === '' ? null : title,
+    title: normaliseTitle(titleNode ? plainText(titleNode) : null),
     body: blocks.map(plainText).join('\n'),
   }
 }

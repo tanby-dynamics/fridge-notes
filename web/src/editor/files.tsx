@@ -3,7 +3,7 @@
 // drop of files, which also places Images (images.tsx) when their uploads
 // complete. Both nodes are atoms that hold only an id; everything shown comes
 // from the Note's Attachment list or the upload's progress.
-import { opensInBrowser } from '@fridge-notes/shared'
+import { opensInBrowser, type AttachmentKind } from '@fridge-notes/shared'
 import { Extension, Node, type Editor } from '@tiptap/core'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react'
@@ -84,8 +84,6 @@ export interface UploadTarget {
   onUploaded: (attachment: Attachment) => void
 }
 
-type Kind = Attachment['kind']
-
 /**
  * Uploads files at the cursor, each as the kind given (the + button's choice,
  * or by type for paste and drop). Each gets a placeholder showing its
@@ -96,7 +94,7 @@ export function insertFiles(
   editor: Editor,
   files: readonly File[],
   { noteId, onUploaded }: UploadTarget,
-  kind: Kind | ((file: File) => Kind) = 'file',
+  kind: AttachmentKind | ((file: File) => AttachmentKind) = 'file',
 ) {
   if (!files.length) return
   // The Title takes text only: an upload asked for there goes at the end of the body.

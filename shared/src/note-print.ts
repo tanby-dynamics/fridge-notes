@@ -3,11 +3,12 @@
 // renderer draws a Note with the UI's own components (ADR 0002); the server
 // prints its HTML with Chromium.
 import type { LabelZone } from './note-label.js'
+import type { AttachmentKind, NoteText } from './note-text.js'
 
 /** What the renderer needs of an Attachment. */
 export interface PrintAttachment {
   id: number
-  kind: 'image' | 'file'
+  kind: AttachmentKind
   filename: string
   mimeType: string
   /** Bytes. */
@@ -17,9 +18,7 @@ export interface PrintAttachment {
   height?: number | null
 }
 
-export interface PrintableNote {
-  title: string | null
-  body: string
+export interface PrintableNote extends NoteText {
   /** ISO 8601, UTC. */
   createdAt: string
   /** The Note's complete Attachments, which its tokens refer to. */

@@ -1,9 +1,10 @@
 // The floating + (bottom-right): adds an Attachment at the cursor. The item
 // picked decides the kind: anything picked with Image is an Image, and
 // anything picked with File is a File, even an image file.
+import type { AttachmentKind } from '@fridge-notes/shared'
 import { useRef, useState, type MouseEvent } from 'react'
 
-export function AddButton({ onFiles }: { onFiles: (files: File[], kind: 'image' | 'file') => void }) {
+export function AddButton({ onFiles }: { onFiles: (files: File[], kind: AttachmentKind) => void }) {
   const [open, setOpen] = useState(false)
   const imagePicker = useRef<HTMLInputElement>(null)
   const filePicker = useRef<HTMLInputElement>(null)
@@ -25,7 +26,7 @@ export function AddButton({ onFiles }: { onFiles: (files: File[], kind: 'image' 
     </button>
   )
 
-  const picker = (ref: typeof filePicker, kind: 'image' | 'file') => (
+  const picker = (ref: typeof filePicker, kind: AttachmentKind) => (
     <input
       ref={ref}
       type="file"

@@ -1,3 +1,4 @@
+import type { NoteText } from '@fridge-notes/shared'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   createNote,
@@ -18,7 +19,6 @@ import { ChangedElsewhereBanner } from './editor/ChangedElsewhereBanner'
 import { useChangedElsewhere } from './editor/changed-elsewhere'
 import { NoteEditor } from './editor/NoteEditor'
 import { creationDateLabel, noteLabel } from './note-label'
-import type { NoteText } from './note-text/convert'
 import { Drawer } from './shell/Drawer'
 import { noteMenuItems } from './shell/note-menu-items'
 import { NotesList } from './shell/NotesList'

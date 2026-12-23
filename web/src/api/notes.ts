@@ -1,5 +1,5 @@
 // The client side of the HTTP API. Shapes mirror server/src/notes/store.ts.
-import type { NoteText } from '../note-text/convert'
+import type { NoteText } from '@fridge-notes/shared'
 import type { Attachment } from './attachments'
 
 export interface Note extends NoteText {

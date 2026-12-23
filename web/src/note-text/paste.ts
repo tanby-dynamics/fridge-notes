@@ -1,7 +1,7 @@
 // Paste flattening, part of the note-text conversion module: pasted HTML
 // becomes the stored body format (ADR 0003), plain paragraphs one per line.
 // Nothing pasted keeps formatting or hides a URL behind a label.
-import { attachmentToken } from '@fridge-notes/shared'
+import { attachmentToken, type AttachmentKind } from '@fridge-notes/shared'
 
 /** Elements that start and end a paragraph. */
 const BLOCKS = new Set([
@@ -125,7 +125,7 @@ const RASTER = /^image\/(png|jpeg|gif|webp|avif)$/i
  * "Copy image") is an Image; anything else is a File. The + button decides
  * for itself and doesn't ask.
  */
-export const pastedFileKind = (file: { type: string }): 'image' | 'file' => (RASTER.test(file.type) ? 'image' : 'file')
+export const pastedFileKind = (file: { type: string }): AttachmentKind => (RASTER.test(file.type) ? 'image' : 'file')
 
 /**
  * Flattens pasted HTML to stored body text: one line per paragraph. A File
