@@ -4,6 +4,14 @@
 @import '@fontsource/fredoka/latin-600.css';
 @import '@fontsource/fredoka/latin-ext-600.css';
 
+/* Dark mode follows the `dark` class on <html>, which src/theme.ts sets from
+   the theme chosen in the app menu. A PDF export never has it. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+.dark {
+  color-scheme: dark;
+}
+
 @theme {
   --font-heading: 'Fredoka', ui-rounded, system-ui, sans-serif;
 }
@@ -32,6 +40,10 @@
   text-decoration: underline;
 }
 
+.dark .note-text a {
+  color: var(--color-sky-400);
+}
+
 .ProseMirror {
   outline: none;
   min-height: 40vh;
@@ -43,6 +55,10 @@
   height: 0;
   pointer-events: none;
   color: var(--color-stone-400);
+}
+
+.dark .ProseMirror .is-empty::before {
+  color: var(--color-stone-500);
 }
 
 /* The Title is the Note's first line, set like a heading, not a form field. */

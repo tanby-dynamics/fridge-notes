@@ -33,16 +33,16 @@ export function DeleteNoteDialog({ label, onCancel, onDelete }: DeleteNoteDialog
         role="dialog"
         aria-modal="true"
         aria-labelledby={headingId}
-        className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl"
+        className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl dark:bg-stone-900"
       >
         <h2 id={headingId} className="heading mb-1 text-lg">
           Delete this note?
         </h2>
-        <p className="mb-4 text-sm text-stone-600 [overflow-wrap:anywhere]">
+        <p className="mb-4 text-sm text-stone-600 [overflow-wrap:anywhere] dark:text-stone-400">
           “{label}” and its Attachments will be gone for everyone. This can’t be undone.
         </p>
         {error && (
-          <p role="alert" className="mb-4 text-sm text-red-700">
+          <p role="alert" className="mb-4 text-sm text-red-700 dark:text-red-400">
             {error}
           </p>
         )}

@@ -21,7 +21,7 @@ export function useToast(): { toast: ReactNode; showMessage: (message: ReactNode
     <div className="pointer-events-none fixed inset-x-3 top-3 z-[90]">
       <p
         role="status"
-        className="mx-auto max-w-md rounded-xl bg-stone-900 px-4 py-3 text-sm text-white shadow-2xl [overflow-wrap:anywhere]"
+        className="mx-auto max-w-md rounded-xl bg-stone-900 px-4 py-3 text-sm text-white shadow-2xl dark:bg-stone-700 [overflow-wrap:anywhere]"
       >
         {message}
       </p>

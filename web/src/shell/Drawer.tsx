@@ -27,7 +27,7 @@ export function Drawer({ open, onClose, children }: DrawerProps) {
         role="dialog"
         aria-modal="true"
         aria-label="Notes list"
-        className={`absolute inset-y-0 left-0 w-[85%] max-w-sm bg-white shadow-2xl transition-transform duration-200 ${open ? 'translate-x-0' : '-translate-x-full'}`}
+        className={`absolute inset-y-0 left-0 w-[85%] max-w-sm bg-white shadow-2xl dark:bg-stone-900 transition-transform duration-200 ${open ? 'translate-x-0' : '-translate-x-full'}`}
       >
         {children}
       </div>

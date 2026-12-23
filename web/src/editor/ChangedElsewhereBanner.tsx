@@ -5,7 +5,7 @@ export function ChangedElsewhereBanner({ onReload, reloading = false }: { onRelo
   return (
     <div
       role="status"
-      className="flex items-center gap-3 border-b border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900"
+      className="flex items-center gap-3 border-b border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100"
     >
       <span className="min-w-0 flex-1">This note was changed elsewhere. Reload?</span>
       <button

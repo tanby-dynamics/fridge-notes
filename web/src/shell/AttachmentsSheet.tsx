@@ -56,23 +56,23 @@ export function AttachmentsSheet({ noteId, label, flush, onClose }: AttachmentsS
         role="dialog"
         aria-modal="true"
         aria-label={`In “${label}”`}
-        className={`max-h-[85dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-white p-4 shadow-2xl transition-[translate,opacity] duration-200 sm:rounded-2xl ${
+        className={`max-h-[85dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-white p-4 shadow-2xl dark:bg-stone-900 transition-[translate,opacity] duration-200 sm:rounded-2xl ${
           shown ? 'translate-y-0 sm:opacity-100' : 'translate-y-full sm:translate-y-0 sm:opacity-0'
         }`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-3 flex items-center gap-2">
           <h2 className="heading min-w-0 flex-1 truncate">In “{label}”</h2>
-          <button type="button" className="rounded-lg px-2 py-1 text-stone-500" onClick={onClose}>
+          <button type="button" className="rounded-lg px-2 py-1 text-stone-500 dark:text-stone-400" onClick={onClose}>
             Done
           </button>
         </div>
         {failed ? (
-          <p role="alert" className="py-2 text-sm text-red-700">
+          <p role="alert" className="py-2 text-sm text-red-700 dark:text-red-400">
             Couldn’t load the attachments and links. Check the connection and try again.
           </p>
         ) : !note ? (
-          <p className="py-2 text-sm text-stone-400">Loading…</p>
+          <p className="py-2 text-sm text-stone-400 dark:text-stone-500">Loading…</p>
         ) : (
           <>
             {ATTACHMENT_KINDS.map((kind) => {
@@ -85,12 +85,12 @@ export function AttachmentsSheet({ noteId, label, flush, onClose }: AttachmentsS
               )
             })}
             <Section title="Links" count={note.links.length}>
-              <ul className="divide-y divide-stone-100">
+              <ul className="divide-y divide-stone-100 dark:divide-stone-800">
                 {note.links.map((href) => (
                   <li key={href} className="flex min-w-0 items-center gap-2 py-2.5">
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-medium">{new URL(href).host}</span>
-                      <span className="block truncate text-xs text-stone-500">{href}</span>
+                      <span className="block truncate text-xs text-stone-500 dark:text-stone-400">{href}</span>
                     </span>
                     <a href={href} target="_blank" rel="noopener noreferrer" className={OPEN}>
                       Open
@@ -118,7 +118,7 @@ function ImageGrid({ attachments }: { attachments: readonly Attachment[] }) {
             src={imageUrl(image.id)}
             alt={image.filename}
             loading="lazy"
-            className="aspect-square w-full rounded bg-stone-100 object-cover"
+            className="aspect-square w-full rounded bg-stone-100 object-cover dark:bg-stone-800"
           />
         </a>
       ))}
@@ -129,7 +129,7 @@ function ImageGrid({ attachments }: { attachments: readonly Attachment[] }) {
 /** Files as a list of pills, each with Open. */
 function FileList({ attachments }: { attachments: readonly Attachment[] }) {
   return (
-    <ul className="divide-y divide-stone-100">
+    <ul className="divide-y divide-stone-100 dark:divide-stone-800">
       {attachments.map((file) => (
         <li key={file.id} className="flex min-w-0 items-center gap-2 py-2.5">
           <FilePillLabel name={file.filename} size={file.size} fill />
@@ -152,10 +152,10 @@ function Section({ title, count, children }: { title: string; count: number; chi
   const id = `sheet-${title.toLowerCase()}`
   return (
     <section aria-labelledby={id} className="mb-5">
-      <h3 id={id} className="heading mb-2 text-xs uppercase text-stone-500">
+      <h3 id={id} className="heading mb-2 text-xs uppercase text-stone-500 dark:text-stone-400">
         {title} · {count}
       </h3>
-      {count === 0 ? <p className="py-2 text-sm text-stone-400">No {title}</p> : children}
+      {count === 0 ? <p className="py-2 text-sm text-stone-400 dark:text-stone-500">No {title}</p> : children}
     </section>
   )
 }

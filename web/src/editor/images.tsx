@@ -54,7 +54,7 @@ function ImageView({ node, selected, deleteNode }: NodeViewProps) {
       <div aria-hidden ref={probe} className="pointer-events-none invisible absolute top-0 w-0" style={{ height: CAP }} />
       <div
         data-image-frame=""
-        className={`relative overflow-hidden rounded-lg ${selected ? 'ring-4 ring-sky-500' : ''} ${loaded ? '' : `bg-stone-100 ${sized ? '' : 'min-h-24'}`}`}
+        className={`relative overflow-hidden rounded-lg ${selected ? 'ring-4 ring-sky-500' : ''} ${loaded ? '' : `bg-stone-100 dark:bg-stone-800 ${sized ? '' : 'min-h-24'}`}`}
         style={capped ? { maxHeight: CAP } : undefined}
       >
         <NoteImage
@@ -80,7 +80,7 @@ function ImageView({ node, selected, deleteNode }: NodeViewProps) {
           type="button"
           className={`${
             expanded ? 'mx-auto mt-1 block' : 'absolute bottom-2 left-1/2 -translate-x-1/2'
-          } rounded-full bg-white/90 px-4 py-1 text-sm shadow ring-1 ring-stone-300`}
+          } rounded-full bg-white/90 px-4 py-1 text-sm shadow ring-1 ring-stone-300 dark:bg-stone-900/90 dark:ring-stone-700`}
           onMouseDown={keepSelection}
           onClick={() => setExpanded((x) => !x)}
         >
@@ -91,7 +91,7 @@ function ImageView({ node, selected, deleteNode }: NodeViewProps) {
         <div className="absolute right-2 top-2 z-10 flex gap-2">
           <button
             type="button"
-            className="rounded-full bg-white/90 px-3 py-1 text-sm shadow"
+            className="rounded-full bg-white/90 px-3 py-1 text-sm shadow dark:bg-stone-900/90"
             onMouseDown={keepSelection}
             onClick={() => view(id)}
           >
