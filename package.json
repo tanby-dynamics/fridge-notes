@@ -3,18 +3,19 @@
   "private": true,
   "type": "module",
   "workspaces": [
+    "shared",
     "server",
     "web",
     "e2e"
   ],
   "scripts": {
-    "build": "npm run build -w web && npm run build -w server",
+    "build": "npm run build -w shared && npm run build -w web && npm run build -w server",
     "start": "npm run start -w server",
     "dev:server": "npm run dev -w server",
     "dev:web": "npm run dev -w web",
-    "typecheck": "npm run typecheck -w server && npm run typecheck -w web",
-    "test:api": "npm test -w server",
-    "test:text": "npm test -w web",
+    "typecheck": "npm run typecheck -w shared && npm run typecheck -w server && npm run typecheck -w web",
+    "test:api": "npm run build -w shared && npm test -w server",
+    "test:text": "npm run build -w shared && npm test -w shared && npm test -w web",
     "test:e2e": "npm test -w e2e",
     "test": "npm run test:api && npm run test:text && npm run test:e2e"
   }
