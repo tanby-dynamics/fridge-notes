@@ -18,7 +18,8 @@
     "@fridge-notes/shared": "^0.1.0",
     "better-sqlite3": "^13.2.0",
     "fastify": "^5.12.10",
-    "puppeteer-core": "^26.3.0"
+    "puppeteer-core": "^26.3.0",
+    "sharp": "^0.35.6"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^9.6.0",

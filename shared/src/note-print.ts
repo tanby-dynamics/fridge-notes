@@ -12,6 +12,9 @@ export interface PrintAttachment {
   mimeType: string
   /** Bytes. */
   size: number
+  /** An Image's pixel size, when it could be read: it sets the printed aspect ratio before the Image loads. */
+  width?: number | null
+  height?: number | null
 }
 
 export interface PrintableNote {

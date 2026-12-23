@@ -44,11 +44,15 @@ export function PrintedNote({ note, options }: { note: PrintableNote; options: P
   const block = (b: JSONContent, key: number): ReactNode => {
     if (b.type === IMAGE_NODE) {
       const id = Number(b.attrs?.attachmentId)
+      const image = byId.get(id)
       return (
         <figure key={key} className="my-3 break-inside-avoid">
           <NoteImage
             attachmentId={id}
-            name={byId.get(id)?.filename ?? 'Image'}
+            name={image?.filename ?? 'Image'}
+            // An Image the server couldn't read has no size: it prints at its own.
+            width={image?.width ?? undefined}
+            height={image?.height ?? undefined}
             origin={options.origin}
             className="rounded-lg object-contain"
             style={{ maxHeight: PRINTABLE_HEIGHT }}

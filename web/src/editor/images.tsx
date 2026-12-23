@@ -30,6 +30,8 @@ function ImageView({ node, selected, deleteNode }: NodeViewProps) {
   const attachment = useContext(AttachmentsContext).get(id)
   const view = useContext(ImageViewContext)
   const name = attachment?.filename ?? 'Image'
+  // Without a recorded size (the server couldn't read it), a placeholder height stands in.
+  const sized = !!attachment?.width && !!attachment?.height
   const [expanded, setExpanded] = useState(false)
   const [tall, setTall] = useState(false)
   const [loaded, setLoaded] = useState(false)
@@ -58,13 +60,17 @@ function ImageView({ node, selected, deleteNode }: NodeViewProps) {
       <div aria-hidden ref={probe} className="pointer-events-none invisible absolute top-0 w-0" style={{ height: CAP }} />
       <div
         data-image-frame=""
-        className={`relative overflow-hidden rounded-lg ${selected ? 'ring-4 ring-sky-500' : ''} ${loaded ? '' : 'min-h-24 bg-stone-100'}`}
+        className={`relative overflow-hidden rounded-lg ${selected ? 'ring-4 ring-sky-500' : ''} ${loaded ? '' : `bg-stone-100 ${sized ? '' : 'min-h-24'}`}`}
         style={capped ? { maxHeight: CAP } : undefined}
       >
         <NoteImage
           ref={img}
           attachmentId={id}
           name={name}
+          // The recorded size reserves the Image's space (with h-auto, its
+          // aspect ratio) before it loads, so nothing below it jumps.
+          width={attachment?.width ?? undefined}
+          height={attachment?.height ?? undefined}
           loading="lazy"
           decoding="async"
           draggable={false}

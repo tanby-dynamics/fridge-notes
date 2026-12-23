@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { after, before, describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { crc32, deflateSync } from 'node:zlib'
 
 const IMAGE = process.env.IMAGE
 if (!IMAGE) throw new Error('Set IMAGE to the image under test, e.g. IMAGE=fridge-notes:local')
@@ -29,6 +30,30 @@ function docker(args, { allowFailure = false } = {}) {
     throw new Error(`docker ${args.join(' ')} failed (${res.status}):\n${res.stdout}\n${res.stderr}`)
   }
   return res
+}
+
+/** A plain grey PNG of the given size, made without sharp so the test doesn't depend on the host's. */
+function greyPng(width, height) {
+  const chunk = (type, data) => {
+    const head = Buffer.alloc(4)
+    head.writeUInt32BE(data.length)
+    const body = Buffer.concat([Buffer.from(type, 'ascii'), data])
+    const crc = Buffer.alloc(4)
+    crc.writeUInt32BE(crc32(body))
+    return Buffer.concat([head, body, crc])
+  }
+  const header = Buffer.alloc(13)
+  header.writeUInt32BE(width, 0)
+  header.writeUInt32BE(height, 4)
+  header.set([8, 0, 0, 0, 0], 8) // 8-bit greyscale
+  const row = Buffer.alloc(1 + width, 0x80)
+  row[0] = 0 // no filter
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', header),
+    chunk('IDAT', deflateSync(Buffer.concat(Array.from({ length: height }, () => row)))),
+    chunk('IEND', Buffer.alloc(0)),
+  ])
 }
 
 /** The README's compose example, pointed at the image under test. */
@@ -131,6 +156,26 @@ describe('the README docker-compose example', () => {
     const again = docker(['exec', containerId(), 'node', 'backup.js', '/tmp/nightly.db'], { allowFailure: true })
     assert.notEqual(again.status, 0)
     assert.match(again.stderr, /backup failed: .*already exists/)
+  })
+
+  it('makes a display variant of a large Image with sharp, on the image’s own platform', async () => {
+    const { id: noteId } = await (await fetch(`http://127.0.0.1:${PORT}/api/notes`, { method: 'POST' })).json()
+    const form = new FormData()
+    form.append('file', new Blob([greyPng(2400, 1200)], { type: 'image/png' }), 'wide.png')
+
+    const res = await fetch(`http://127.0.0.1:${PORT}/api/notes/${noteId}/attachments?kind=image`, {
+      method: 'POST',
+      body: form,
+    })
+
+    assert.equal(res.status, 201)
+    const image = await res.json()
+    assert.deepEqual([image.width, image.height, image.hasVariant], [2400, 1200, true])
+    const display = await fetch(`http://127.0.0.1:${PORT}/api/attachments/${image.id}/display`)
+    assert.equal(display.status, 200)
+    assert.equal(display.headers.get('content-type'), 'image/webp')
+    const bytes = Buffer.from(await display.arrayBuffer())
+    assert.equal(bytes.subarray(8, 12).toString('ascii'), 'WEBP')
   })
 
   it('exits cleanly within the grace period on docker stop, logging the shutdown', () => {

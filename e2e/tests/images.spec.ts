@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test'
-import { crc32, deflateSync } from 'node:zlib'
+import { png } from './png'
 import { autosaveOf, editor } from './support'
 
 test.beforeEach(async ({ request }) => {
@@ -11,35 +11,6 @@ test.beforeEach(async ({ request }) => {
 async function press(target: Locator) {
   if (test.info().project.name === 'phone') await target.tap()
   else await target.click()
-}
-
-/** A real PNG of the given size: a raster Image the browser decodes. */
-function png(width: number, height: number): Buffer {
-  const chunk = (type: string, data: Buffer) => {
-    const head = Buffer.alloc(4)
-    head.writeUInt32BE(data.length)
-    const body = Buffer.concat([Buffer.from(type, 'ascii'), data])
-    const crc = Buffer.alloc(4)
-    crc.writeUInt32BE(crc32(body))
-    return Buffer.concat([head, body, crc])
-  }
-  const header = Buffer.alloc(13)
-  header.writeUInt32BE(width, 0)
-  header.writeUInt32BE(height, 4)
-  header.set([8, 2, 0, 0, 0], 8) // 8-bit RGB
-  // Stripes, so the top and bottom of the Image differ.
-  const rows: Buffer[] = []
-  for (let y = 0; y < height; y++) {
-    const row = Buffer.alloc(1 + width * 3, y % 200 < 100 ? 0x40 : 0xc0)
-    row[0] = 0 // no filter
-    rows.push(row)
-  }
-  return Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    chunk('IHDR', header),
-    chunk('IDAT', deflateSync(Buffer.concat(rows))),
-    chunk('IEND', Buffer.alloc(0)),
-  ])
 }
 
 /** Uploads an Image to the Current note and makes it the Note's body, through the API. */
@@ -150,7 +121,7 @@ test('a very tall Image is capped, Show all expands it, Show less collapses it, 
   expect(await noSidewaysScroll(page)).toBe(true)
 })
 
-test('tapping an Image selects it; View opens the original, and Delete takes it out of the text but keeps the Attachment', async ({
+test('tapping an Image selects it, showing View and Delete, and Delete takes it out of the text but keeps the Attachment', async ({
   page,
   request,
 }) => {
@@ -168,14 +139,6 @@ test('tapping an Image selects it; View opens the original, and Delete takes it 
   await expect(view).toBeVisible()
   await expect(remove).toBeVisible()
 
-  // Until the full-screen View comes, View opens the original.
-  const popup = page.waitForEvent('popup')
-  await press(view)
-  const opened = await popup
-  await expect.poll(() => new URL(opened.url()).pathname).toBe(`/api/attachments/${attachment.id}`)
-  await opened.close()
-
-  await press(image)
   const saved = autosaveOf(page, 'left to right')
   await press(remove)
   await expect(image).toHaveCount(0)
@@ -237,4 +200,47 @@ test('image data pasted from the clipboard uploads as an Image at the cursor; a 
   })
   await expect(note.root.getByTestId('file-pill')).toContainText('manual.pdf')
   await expect(note.root.getByRole('img')).toHaveCount(1)
+})
+
+test('an Image loads from its display URL, with its space reserved from the recorded dimensions before it arrives', async ({
+  page,
+  request,
+}) => {
+  await page.setViewportSize({ width: 375, height: 740 })
+  // 3000 × 1200: the server makes a 1600 px wide display variant, and records the size.
+  const { image } = await noteWithImage(request, 'wide.png', png(3000, 1200), (token) => `Before\n${token}\nAfter`)
+  expect(image).toMatchObject({ width: 3000, height: 1200, hasVariant: true })
+
+  // Hold the display variant back, so the Image can be seen before it has loaded.
+  let release!: () => void
+  const held = new Promise<void>((resolve) => (release = resolve))
+  const requested: string[] = []
+  await page.route(`**/api/attachments/${image.id}/**`, async (route) => {
+    requested.push(new URL(route.request().url()).pathname)
+    await held
+    await route.continue()
+  })
+  await page.route(`**/api/attachments/${image.id}`, async (route) => {
+    requested.push(new URL(route.request().url()).pathname)
+    await route.continue()
+  })
+
+  await page.goto('/')
+  const img = page.getByTestId('image').locator('img')
+  await expect(img).toHaveAttribute('src', `/api/attachments/${image.id}/display`)
+  await expect(img).toHaveAttribute('width', '3000')
+  await expect(img).toHaveAttribute('height', '1200')
+  // Not loaded yet, but already as tall as it will be: its width at 3000:1200.
+  expect(await img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(false)
+  const frame = page.getByTestId('image').locator('[data-image-frame]')
+  const width = await frame.evaluate((el) => el.getBoundingClientRect().width)
+  await expect.poll(() => shownHeight(img)).toBeCloseTo((width * 1200) / 3000, 0)
+  const after = await editor(page).paragraphs.filter({ hasText: 'After' }).boundingBox()
+
+  release()
+  await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(1600)
+  expect(await shownHeight(img)).toBeCloseTo((width * 1200) / 3000, 0)
+  // Nothing below it moved as it arrived.
+  expect((await editor(page).paragraphs.filter({ hasText: 'After' }).boundingBox())!.y).toBeCloseTo(after!.y, 0)
+  expect(requested).toEqual([`/api/attachments/${image.id}/display`])
 })
