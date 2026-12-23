@@ -194,9 +194,10 @@ export function App() {
           autofocus={shown.isNew}
           onSaved={refreshList}
           onReloaded={showNote}
-          topBar={(label, banner, flush) => (
+          topBar={(label, banner, flush, belowRef) => (
             <TopBar
               label={label}
+              belowRef={belowRef}
               onOpenList={() => setDrawerOpen(true)}
               onNew={newNote}
               menuItems={menuItems(label, flush)}
@@ -244,8 +245,11 @@ interface CurrentNoteProps {
   onSaved: () => void
   /** Called with the server's copy after Reload. */
   onReloaded: (fresh: Note) => void
-  /** Renders the top bar with the live label, the banner (if any) under it, and a way to save now. */
-  topBar: (label: string, banner: ReactNode, flush: () => Promise<void>) => ReactNode
+  /**
+   * Renders the top bar with the live label, the banner (if any) under it, a
+   * way to save now, and the ref of the slot under the header for the Link pill.
+   */
+  topBar: (label: string, banner: ReactNode, flush: () => Promise<void>, belowRef: (el: HTMLDivElement | null) => void) => ReactNode
 }
 
 const EMPTY: NoteText = { title: null, body: '' }
@@ -256,6 +260,7 @@ function CurrentNote({ note, noteId, createdAt, autofocus, onSaved, onReloaded, 
   const [text, setText] = useState<NoteText>(initial)
   const latest = useRef(text)
   const [reloading, setReloading] = useState(false)
+  const [linkPillSlot, setLinkPillSlot] = useState<HTMLElement | null>(null)
   const { stale, watch } = useChangedElsewhere(note)
 
   const id = note?.id
@@ -309,6 +314,7 @@ function CurrentNote({ note, noteId, createdAt, autofocus, onSaved, onReloaded, 
         noteLabel({ title: text.title, createdAt }),
         stale && <ChangedElsewhereBanner onReload={() => void reload()} reloading={reloading} />,
         async () => autosaver?.flush(),
+        setLinkPillSlot,
       )}
       <main className="mx-auto max-w-prose px-4 pb-40 pt-6">
         <NoteEditor
@@ -318,6 +324,7 @@ function CurrentNote({ note, noteId, createdAt, autofocus, onSaved, onReloaded, 
           untitledLabel={creationDateLabel(createdAt)}
           onChange={onChange}
           autofocus={autofocus}
+          linkPillSlot={linkPillSlot}
         />
       </main>
     </div>

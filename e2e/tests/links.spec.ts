@@ -80,3 +80,52 @@ test('a Note with a URL shows it as a Link again after a reload', async ({ page,
   await expect(note.root.getByRole('link')).toHaveCount(1)
   await expect(note.paragraphs).toHaveText([`Manual (${URL_TYPED}).`, 'plain words here'])
 })
+
+test('the pill shows a long URL in full, wrapping rather than cut off', async ({ page, request }) => {
+  const long = `https://example.com/manuals/${'boiler-and-hot-water-system-'.repeat(6)}page-4`
+  const current = await resetCurrentNote(request)
+  await request.put(`/api/notes/${current.id}`, { data: { title: 'Boiler', body: `Manual: ${long}` } })
+  await page.goto('/')
+
+  await press(editor(page).root.getByRole('link', { name: long }))
+  const pill = page.getByTestId('link-pill')
+  await expect(pill).toBeVisible()
+  const url = pill.getByTestId('link-pill-url')
+  await expect(url).toHaveText(long)
+  const fit = await url.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth, height: el.clientHeight, line: parseFloat(getComputedStyle(el).lineHeight) }))
+  expect(fit.scroll).toBeLessThanOrEqual(fit.client)
+  expect(fit.height).toBeGreaterThan(fit.line * 1.5) // it wrapped onto more lines
+  const box = (await pill.boundingBox())!
+  expect(box.x).toBeGreaterThanOrEqual(0)
+  expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width)
+})
+
+test('the pill sits below the whole sticky header, banner included, over the note column', async ({ page, request }) => {
+  const current = await resetCurrentNote(request)
+  await request.put(`/api/notes/${current.id}`, { data: { title: 'Boiler', body: `Manual: ${URL_TYPED}` } })
+  await page.goto('/')
+  const note = editor(page)
+  await expect(note.title).toHaveText('Boiler')
+
+  // Someone else saves: the changed-elsewhere banner shows in the header.
+  await request.put(`/api/notes/${current.id}`, { data: { title: 'Boiler', body: `Manual: ${URL_TYPED}` } })
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(page.getByRole('status').filter({ hasText: /changed elsewhere/i })).toBeVisible()
+
+  await press(note.root.getByRole('link', { name: URL_TYPED }))
+  const pill = page.getByTestId('link-pill')
+  await expect(pill).toBeVisible()
+  const header = (await page.locator('header').boundingBox())!
+  const column = (await page.locator('main').boundingBox())!
+  const box = (await pill.boundingBox())!
+  expect(box.y).toBeGreaterThanOrEqual(header.y + header.height)
+  // Centred on the note column, within it: on a wide screen that's right of the sidebar.
+  expect(Math.abs(box.x + box.width / 2 - (column.x + column.width / 2))).toBeLessThanOrEqual(2)
+  expect(box.x).toBeGreaterThanOrEqual(column.x)
+  expect(box.x + box.width).toBeLessThanOrEqual(column.x + column.width)
+
+  // It stays there while the Note scrolls under the header.
+  await page.mouse.wheel(0, 300)
+  const scrolled = (await pill.boundingBox())!
+  expect(scrolled.y).toBeGreaterThanOrEqual((await page.locator('header').boundingBox())!.y + header.height)
+})

@@ -8,6 +8,7 @@ import { Placeholder, UndoRedo } from '@tiptap/extensions'
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react'
 import { Selection } from '@tiptap/pm/state'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { Attachment } from '../api/attachments'
 import { documentToText, IMAGE_NODE, textToDocument, type NoteText } from '../note-text/convert'
 import { AddButton } from './AddButton'
@@ -31,9 +32,19 @@ export interface NoteEditorProps {
   onChange: (text: NoteText) => void
   /** Puts the cursor in the Title as soon as the editor mounts (for a new Note). */
   autofocus?: boolean
+  /** Where the Link pill shows: the slot under the top bar. Without one there's no pill. */
+  linkPillSlot?: HTMLElement | null
 }
 
-export function NoteEditor({ noteId, initial, attachments: loaded, untitledLabel, onChange, autofocus = false }: NoteEditorProps) {
+export function NoteEditor({
+  noteId,
+  initial,
+  attachments: loaded,
+  untitledLabel,
+  onChange,
+  autofocus = false,
+  linkPillSlot,
+}: NoteEditorProps) {
   // The Note's Attachments, including those uploaded since it loaded. The
   // ref lets the editor's plugins, made once, see the latest list.
   const [attachments, setAttachments] = useState<readonly Attachment[]>(loaded)
@@ -106,7 +117,7 @@ export function NoteEditor({ noteId, initial, attachments: loaded, untitledLabel
   return (
     <AttachmentsContext.Provider value={byId}>
       <ImageViewContext.Provider value={view}>
-        {href && <LinkPill href={href} />}
+        {href && linkPillSlot && createPortal(<LinkPill href={href} />, linkPillSlot)}
         <EditorContent editor={editor} />
         <AddButton onFiles={(files, kind) => insertFiles(editor, files, target.current, kind)} />
         {strip}

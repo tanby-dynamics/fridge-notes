@@ -1,5 +1,5 @@
 // The top bar: ☰ (phones only), the Current note's label, ✎ New and ⋯.
-import type { ReactNode } from 'react'
+import type { ReactNode, Ref } from 'react'
 import { NoteMenu } from './NoteMenu'
 import type { NoteMenuItem } from './note-menu-items'
 
@@ -11,9 +11,11 @@ export interface TopBarProps {
   menuItems: NoteMenuItem[]
   /** Shown under the bar, inside the sticky header: the "changed elsewhere" banner. */
   children?: ReactNode
+  /** A slot just under the whole header, over the note column, for what floats there (the Link pill). */
+  belowRef?: Ref<HTMLDivElement>
 }
 
-export function TopBar({ label, onOpenList, onNew, menuItems, children }: TopBarProps) {
+export function TopBar({ label, onOpenList, onNew, menuItems, children, belowRef }: TopBarProps) {
   return (
     <header className="sticky top-0 z-40 border-b border-stone-200 bg-stone-50/95 backdrop-blur">
       <div className="flex items-center gap-1 px-2 py-1.5">
@@ -35,6 +37,8 @@ export function TopBar({ label, onOpenList, onNew, menuItems, children }: TopBar
         <NoteMenu items={menuItems} />
       </div>
       {children}
+      {/* The header is the slot's containing block: it spans the note column and moves with the banner. */}
+      <div ref={belowRef} className="pointer-events-none absolute inset-x-0 top-full px-3 pt-2" />
     </header>
   )
 }
