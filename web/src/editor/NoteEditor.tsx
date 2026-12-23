@@ -9,6 +9,7 @@ import { documentToText, textToDocument, type NoteText } from '../note-text/conv
 import { EnterOnly } from './enter'
 import { LinkPill } from './LinkPill'
 import { Links } from './links'
+import { PasteFlattening } from './paste'
 import { Title } from './title'
 
 export interface NoteEditorProps {
@@ -28,6 +29,7 @@ export function NoteEditor({ initial, untitledLabel, onChange }: NoteEditorProps
       Links,
       UndoRedo,
       EnterOnly,
+      PasteFlattening,
       Placeholder.configure({
         placeholder: ({ node }) => (node.type.name === 'title' ? untitledLabel : ''),
         showOnlyCurrent: false,
