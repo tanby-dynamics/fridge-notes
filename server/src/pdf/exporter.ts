@@ -53,14 +53,10 @@ export function createPdfExporter({
   executablePath,
   log,
   clock = { setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (h) => clearTimeout(h as NodeJS.Timeout) },
-  idleMs = IDLE_CLOSE_MS,
-  timeoutMs = EXPORT_TIMEOUT_MS,
 }: {
   executablePath: string
   log: FastifyBaseLogger
   clock?: Clock
-  idleMs?: number
-  timeoutMs?: number
 }): PdfExporter {
   let browser: Browser | undefined
   let idleTimer: unknown
@@ -77,7 +73,7 @@ export function createPdfExporter({
       // No sandbox: the container runs unprivileged without the capabilities
       // Chromium's sandbox needs. The page runs no script and has no network.
       args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu', '--font-render-hinting=none'],
-      timeout: timeoutMs,
+      timeout: EXPORT_TIMEOUT_MS,
     })
     const pid = launched.process()?.pid
     launched.on('disconnected', () => {
@@ -103,14 +99,14 @@ export function createPdfExporter({
   async function render({ html, timeZone, serve }: PrintJob): Promise<Uint8Array> {
     const page = await (await openBrowser()).newPage()
     try {
-      page.setDefaultTimeout(timeoutMs)
+      page.setDefaultTimeout(EXPORT_TIMEOUT_MS)
       await page.setJavaScriptEnabled(false)
       await page.emulateTimezone(timeZone)
       await page.emulateMediaType('print')
       await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'light' }])
       await page.setRequestInterception(true)
       page.on('request', (req) => void answer(req, serve))
-      await page.setContent(html, { waitUntil: 'load', timeout: timeoutMs })
+      await page.setContent(html, { waitUntil: 'load', timeout: EXPORT_TIMEOUT_MS })
       return await page.pdf({
         format: 'A4',
         margin: { top: MARGIN, right: MARGIN, bottom: MARGIN, left: MARGIN },
@@ -118,7 +114,7 @@ export function createPdfExporter({
         displayHeaderFooter: true,
         headerTemplate: '<span></span>',
         footerTemplate: FOOTER,
-        timeout: timeoutMs,
+        timeout: EXPORT_TIMEOUT_MS,
       })
     } finally {
       await page.close().catch(() => {})
@@ -137,7 +133,7 @@ export function createPdfExporter({
           return pdf
         } finally {
           clock.clearTimeout(idleTimer)
-          idleTimer = clock.setTimeout(() => void serially(() => closeBrowser('idle')), idleMs)
+          idleTimer = clock.setTimeout(() => void serially(() => closeBrowser('idle')), IDLE_CLOSE_MS)
         }
       })
     },

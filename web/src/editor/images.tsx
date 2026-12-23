@@ -5,7 +5,6 @@
 import { Node, type Editor } from '@tiptap/core'
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react'
 import { createContext, useContext, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
-import { attachmentUrl } from '../api/attachments'
 import { IMAGE_NODE } from '../note-text/convert'
 import { AttachmentsContext } from './attachments-context'
 import { NoteImage } from './NoteImage'
@@ -17,13 +16,8 @@ import { NoteImage } from './NoteImage'
  */
 const CAP = '60svh'
 
-/**
- * What View does with an Image. The full-screen strip (#29) provides its own;
- * until then View opens the original in a new tab.
- */
-export const ImageViewContext = createContext<(attachmentId: number) => void>((id) => {
-  window.open(attachmentUrl(id), '_blank', 'noopener')
-})
+/** What View does with an Image: the editor provides the full-screen strip (#29). */
+export const ImageViewContext = createContext<(attachmentId: number) => void>(() => {})
 
 function ImageView({ node, selected, deleteNode }: NodeViewProps) {
   const id = Number(node.attrs.attachmentId)

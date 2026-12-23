@@ -192,7 +192,7 @@ export function App() {
   )
   // A ✎ New Note the server hasn't made yet has no actions: there's nothing to delete or export.
   const menuItems = (label: string, flush: () => Promise<void>) =>
-    note ? noteMenuItems({ note, label, flush, showNote, refreshList, openDialog, showMessage }) : []
+    note ? noteMenuItems({ note, label, flush, showNote, openDialog, showMessage }) : []
 
   return (
     <div className="flex min-h-dvh">

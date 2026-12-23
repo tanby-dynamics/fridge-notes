@@ -29,18 +29,13 @@ export interface NoteMenuContext {
   flush: () => Promise<void>
   /** Shows another Note as the Current note (for example after a delete). */
   showNote: (note: Note) => void
-  /** Reloads the notes list. */
-  refreshList: () => void
   /** Shows a modal; it stays until the render's `close` is called. */
   openDialog: (render: (close: () => void) => ReactNode) => void
   /** Shows a short message at the top of the screen for a few seconds. */
   showMessage: (message: ReactNode) => void
 }
 
-/**
- * The items, in the order shown. Planned, in this order:
- * 📎 Attachments and links, 📄 Export PDF, 🗑 Delete note (danger).
- */
+/** The items, in the order shown: 📎 Attachments and links, 📄 Export PDF, 🗑 Delete note (danger). */
 export function noteMenuItems(context: NoteMenuContext): NoteMenuItem[] {
   return [attachmentsItem(context), exportPdfItem(context), deleteNoteItem(context)]
 }
