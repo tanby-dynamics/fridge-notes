@@ -33,10 +33,30 @@ export function migrate(db: Db, migrations: readonly Migration[]): number {
   const pending = migrations.filter((m) => m.version > current)
   if (pending.length === 0) return current
 
-  for (const m of pending) m.beforeTransaction?.(db)
+  for (const m of pending) step(m, () => m.beforeTransaction?.(db))
   db.transaction(() => {
-    for (const m of pending) m.up(db)
+    for (const m of pending) step(m, () => m.up(db))
     db.pragma(`user_version = ${pending.at(-1)!.version}`)
   })()
   return schemaVersion(db)
+}
+
+/** A migration threw. The transaction was rolled back, so nothing changed. */
+export class MigrationError extends Error {
+  override name = 'MigrationError'
+  constructor(
+    readonly migration: Migration,
+    readonly reason: unknown,
+  ) {
+    const why = reason instanceof Error ? reason.message : String(reason)
+    super(`migration ${migration.version} (${migration.name}) failed: ${why}`, { cause: reason })
+  }
+}
+
+function step(m: Migration, run: () => void): void {
+  try {
+    run()
+  } catch (err) {
+    throw err instanceof MigrationError ? err : new MigrationError(m, err)
+  }
 }

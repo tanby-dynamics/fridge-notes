@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { afterEach } from 'vitest'
 import { buildApp } from '../src/app.js'
 import { loadConfig } from '../src/config.js'
+import type { Migration } from '../src/db/migrator.js'
 
 type App = Awaited<ReturnType<typeof buildApp>>
 
@@ -28,11 +29,16 @@ export function tempDataDir(): string {
  * The app is closed after the test.
  */
 export async function startApp(
-  options: { dataDir?: string; env?: Record<string, string> } = {},
+  options: {
+    dataDir?: string
+    env?: Record<string, string>
+    /** Fault injection: replaces the real migration list. */
+    migrations?: readonly Migration[]
+  } = {},
 ): Promise<{ app: App; dataDir: string; close: () => Promise<void> }> {
   const dataDir = options.dataDir ?? tempDataDir()
   const config = loadConfig({ LOG_LEVEL: 'silent', ...options.env, DATA_DIR: dataDir })
-  const app = await buildApp(config)
+  const app = await buildApp(config, { migrations: options.migrations })
   let closed = false
   const close = async () => {
     if (closed) return
