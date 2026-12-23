@@ -238,3 +238,46 @@ test('image data pasted from the clipboard uploads as an Image at the cursor; a 
   await expect(note.root.getByTestId('file-pill')).toContainText('manual.pdf')
   await expect(note.root.getByRole('img')).toHaveCount(1)
 })
+
+test('an Image loads from its display URL, with its space reserved from the recorded dimensions before it arrives', async ({
+  page,
+  request,
+}) => {
+  await page.setViewportSize({ width: 375, height: 740 })
+  // 3000 × 1200: the server makes a 1600 px wide display variant, and records the size.
+  const { image } = await noteWithImage(request, 'wide.png', png(3000, 1200), (token) => `Before\n${token}\nAfter`)
+  expect(image).toMatchObject({ width: 3000, height: 1200, hasVariant: true })
+
+  // Hold the display variant back, so the Image can be seen before it has loaded.
+  let release!: () => void
+  const held = new Promise<void>((resolve) => (release = resolve))
+  const requested: string[] = []
+  await page.route(`**/api/attachments/${image.id}/**`, async (route) => {
+    requested.push(new URL(route.request().url()).pathname)
+    await held
+    await route.continue()
+  })
+  await page.route(`**/api/attachments/${image.id}`, async (route) => {
+    requested.push(new URL(route.request().url()).pathname)
+    await route.continue()
+  })
+
+  await page.goto('/')
+  const img = page.getByTestId('image').locator('img')
+  await expect(img).toHaveAttribute('src', `/api/attachments/${image.id}/display`)
+  await expect(img).toHaveAttribute('width', '3000')
+  await expect(img).toHaveAttribute('height', '1200')
+  // Not loaded yet, but already as tall as it will be: its width at 3000:1200.
+  expect(await img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(false)
+  const frame = page.getByTestId('image').locator('[data-image-frame]')
+  const width = await frame.evaluate((el) => el.getBoundingClientRect().width)
+  await expect.poll(() => shownHeight(img)).toBeCloseTo((width * 1200) / 3000, 0)
+  const after = await editor(page).paragraphs.filter({ hasText: 'After' }).boundingBox()
+
+  release()
+  await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(1600)
+  expect(await shownHeight(img)).toBeCloseTo((width * 1200) / 3000, 0)
+  // Nothing below it moved as it arrived.
+  expect((await editor(page).paragraphs.filter({ hasText: 'After' }).boundingBox())!.y).toBeCloseTo(after!.y, 0)
+  expect(requested).toEqual([`/api/attachments/${image.id}/display`])
+})
