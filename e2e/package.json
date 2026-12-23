@@ -1,0 +1,16 @@
+{
+  "name": "@fridge-notes/e2e",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "test:container": "node --test --test-concurrency=1 container/container.test.mjs container/pdf-export.test.mjs",
+    "test:container:pdf": "node --test container/pdf-export.test.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
+    "pdfjs-dist": "^6.5.438"
+  }
+}

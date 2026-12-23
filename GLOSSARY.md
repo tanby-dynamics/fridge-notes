@@ -29,5 +29,5 @@ An **Attachment** displayed as a clickable reference within the **Note**, not in
 _Avoid_: Document, binary
 
 **Link**:
-A URL that appears in a **Note**'s text and is made clickable. It is not stored by the app beyond the text itself.
+A URL that appears in a **Note**'s text and is made clickable. It is not stored by the app beyond the text itself. Only addresses that start with `http://`, `https://` or `www.` count as Links.
 _Avoid_: URL, hyperlink, bookmark

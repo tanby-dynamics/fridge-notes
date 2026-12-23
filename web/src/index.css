@@ -1,0 +1,54 @@
+@import 'tailwindcss';
+/* Fredoka 600 for headings, matching the logo (docs/design.md). Bundled, so
+   the app and its PDF exports both have it without a font server. */
+@import '@fontsource/fredoka/latin-600.css';
+@import '@fontsource/fredoka/latin-ext-600.css';
+
+@theme {
+  --font-heading: 'Fredoka', ui-rounded, system-ui, sans-serif;
+}
+
+/* An app heading: Fredoka 600, spaced like the logo (docs/design.md). */
+@utility heading {
+  font-family: var(--font-heading);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+/* A Note's text, in the editor and in a PDF export alike. */
+.note-text {
+  white-space: pre-wrap;
+  /* Long URLs and unbroken text wrap rather than scroll sideways. */
+  overflow-wrap: anywhere;
+}
+
+.note-text p {
+  margin: 0.5rem 0;
+  line-height: 1.6;
+}
+
+.note-text a {
+  color: var(--color-sky-700);
+  text-decoration: underline;
+}
+
+.ProseMirror {
+  outline: none;
+  min-height: 40vh;
+}
+
+.ProseMirror .is-empty::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  pointer-events: none;
+  color: var(--color-stone-400);
+}
+
+/* The Title is the Note's first line, set like a heading, not a form field. */
+.note-title {
+  @apply heading;
+  font-size: 1.75rem;
+  line-height: 1.2;
+  margin: 0.25rem 0 0.75rem;
+}

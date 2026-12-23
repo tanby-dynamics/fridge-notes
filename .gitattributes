@@ -1,0 +1,5 @@
+# The node-gyp shim runs through its shebang on Linux, where CRLF breaks it.
+tools/node-gyp-prebuilt/*.cjs text eol=lf
+
+# Compared byte-for-byte by the schema snapshot test.
+server/test/schema.snapshot.sql text eol=lf

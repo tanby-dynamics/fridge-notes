@@ -1,0 +1,175 @@
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createNote, getCurrentNote, setCurrentNote, type Note } from './api/notes'
+import { CurrentNote } from './CurrentNote'
+import { creatingNote, existingNote, madeNote, type PendingNote } from './pending-note'
+import { Drawer } from './shell/Drawer'
+import { noteMenuItems } from './shell/note-menu-items'
+import { NotesList } from './shell/NotesList'
+import { TopBar } from './shell/TopBar'
+import { useNotesList } from './use-notes-list'
+import { useSearch } from './use-search'
+import { useToast } from './use-toast'
+
+/** The Note in the editor, and the editor showing it. */
+interface EditorSession {
+  /** The editor's React key: new whenever a different Note (or a reloaded copy) is shown, so each gets a fresh editor. */
+  editorKey: number
+  pending: PendingNote
+  /** Made with ✎ New. */
+  isNew: boolean
+}
+
+/**
+ * The app shell (prototype variant A, "Drawer"): the top bar and the Current
+ * note, with the notes list as a drawer on phones and a sidebar on wide screens.
+ */
+export function App() {
+  const [session, setSession] = useState<EditorSession | null>(null)
+  const editorKeys = useRef(0)
+  // Settles once the server has made the last ✎ New Note, so opening another
+  // Note can't be overtaken by that one becoming the Current note.
+  const creating = useRef<Promise<unknown>>(Promise.resolve())
+  const list = useNotesList()
+  const { refresh: refreshList } = list
+  const { query, changeQuery } = useSearch(list)
+  const { toast, showMessage } = useToast()
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
+  // A modal opened from the ⋯ menu, such as "Delete this note?".
+  const [dialog, setDialog] = useState<ReactNode>(null)
+  const openDialog = useCallback(
+    (render: (close: () => void) => ReactNode) => setDialog(render(() => setDialog(null))),
+    [],
+  )
+
+  useEffect(() => {
+    getCurrentNote().then(
+      (note) => setSession({ editorKey: ++editorKeys.current, pending: existingNote(note), isNew: false }),
+      (err: unknown) => setError(String(err)),
+    )
+    refreshList()
+  }, [refreshList])
+
+  const showNote = useCallback(
+    (note: Note) => {
+      setActionError(null)
+      setSession({ editorKey: ++editorKeys.current, pending: existingNote(note), isNew: false })
+      refreshList()
+    },
+    [refreshList],
+  )
+  const closeDrawer = useCallback(() => setDrawerOpen(false), [])
+
+  if (error) return <p className="p-4 text-red-700">Couldn’t load the note: {error}</p>
+  if (!session) return null
+  const { note } = session.pending
+
+  const openNote = (id: number) => {
+    setDrawerOpen(false)
+    if (id === note?.id) return
+    creating.current
+      .then(() => setCurrentNote(id))
+      .then(showNote, (err: unknown) => setActionError(`Couldn’t open that note: ${String(err)}`))
+  }
+  // The new Note's editor opens at once, with the cursor in it, so typing
+  // straight after the tap is kept. It saves once the server has made the Note.
+  const newNote = () => {
+    setDrawerOpen(false)
+    setActionError(null)
+    const editorKey = ++editorKeys.current
+    // After any ✎ New still being made, so the server makes the last one the Current note.
+    const created = creating.current.then(() => createNote())
+    creating.current = created.catch(() => undefined)
+    setSession({ editorKey, pending: creatingNote(created), isNew: true })
+    created.then(
+      (made) => {
+        // The same editor, so what's been typed stays.
+        setSession((s) => (s?.editorKey === editorKey ? { ...s, pending: madeNote(s.pending, made) } : s))
+        refreshList()
+      },
+      (err: unknown) => {
+        const message = `Couldn’t create a note: ${String(err)}`
+        if (editorKeys.current !== editorKey) return setActionError(message)
+        // Back to the Current note, fetched afresh: the one we left may have saved since.
+        getCurrentNote().then(
+          (current) => {
+            showNote(current)
+            setActionError(message)
+          },
+          (e: unknown) => setError(String(e)),
+        )
+      },
+    )
+  }
+
+  // A save found the Note in the editor `editorKey` deleted elsewhere: say so, and show
+  // the server's Current note instead, unless another Note is showing by now.
+  const deletedElsewhere = (editorKey: number) => {
+    getCurrentNote().then(
+      (current) => {
+        if (editorKeys.current !== editorKey) return
+        showNote(current)
+        showMessage('This note was deleted elsewhere, so what you typed in it couldn’t be saved.')
+      },
+      (err: unknown) => setActionError(`This note was deleted elsewhere, and loading the Current note failed: ${String(err)}`),
+    )
+  }
+
+  const notesList = (
+    <NotesList
+      notes={list.notes}
+      currentId={note?.id ?? null}
+      onOpen={openNote}
+      query={query}
+      onQueryChange={changeQuery}
+      noMatches={list.noMatches}
+    />
+  )
+  // A ✎ New Note the server hasn't made yet has no actions: there's nothing to delete or export.
+  const menuItems = (label: string, flush: () => Promise<void>) =>
+    note ? noteMenuItems({ note, label, flush, showNote, openDialog, showMessage }) : []
+
+  return (
+    <div className="flex min-h-dvh">
+      <aside className="sticky top-0 hidden h-dvh w-80 shrink-0 border-r border-stone-200 bg-white lg:block">
+        {notesList}
+      </aside>
+      {/* min-w-0 stops long content forcing sideways scroll. */}
+      <div className="min-w-0 flex-1">
+        <CurrentNote
+          key={session.editorKey}
+          pending={session.pending}
+          autofocus={session.isNew}
+          onSaved={refreshList}
+          onReloaded={showNote}
+          onDeletedElsewhere={() => deletedElsewhere(session.editorKey)}
+          topBar={(label, banner, flush, belowRef) => (
+            <TopBar
+              label={label}
+              belowRef={belowRef}
+              onOpenList={() => setDrawerOpen(true)}
+              onNew={newNote}
+              menuItems={menuItems(label, flush)}
+            >
+              {banner}
+            </TopBar>
+          )}
+        />
+        {actionError && (
+          <p
+            role="alert"
+            className="fixed inset-x-3 bottom-3 z-[90] mx-auto max-w-md rounded-xl bg-red-700 px-4 py-3 text-sm text-white"
+          >
+            {actionError}
+          </p>
+        )}
+      </div>
+      <Drawer open={drawerOpen} onClose={closeDrawer}>
+        {notesList}
+      </Drawer>
+      {dialog}
+      {toast}
+    </div>
+  )
+}

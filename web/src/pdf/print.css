@@ -1,0 +1,20 @@
+/* What a PDF export adds to the app's own CSS: always the light theme. The
+   page itself (A4, 18 mm margins, the "2 / 3" footer) is set by the exporter
+   in server/src/pdf/exporter.ts. */
+
+:root {
+  color-scheme: light;
+}
+
+body {
+  margin: 0;
+  background: white;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+/* A File pill is a link to its download, but looks like the pill, not a Link. */
+.note-text a.file-pill {
+  color: inherit;
+  text-decoration: none;
+}
