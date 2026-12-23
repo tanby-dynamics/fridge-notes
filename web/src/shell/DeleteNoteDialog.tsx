@@ -40,7 +40,7 @@ export function DeleteNoteDialog({ label, onCancel, onDelete }: DeleteNoteDialog
         aria-labelledby={headingId}
         className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl"
       >
-        <h2 id={headingId} className="mb-1 text-lg font-semibold">
+        <h2 id={headingId} className="heading mb-1 text-lg">
           Delete this note?
         </h2>
         <p className="mb-4 text-sm text-stone-600 [overflow-wrap:anywhere]">

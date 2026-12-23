@@ -68,7 +68,7 @@ export function AttachmentsSheet({ noteId, label, flush, onClose }: AttachmentsS
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-3 flex items-center gap-2">
-          <h2 className="min-w-0 flex-1 truncate font-semibold">In “{label}”</h2>
+          <h2 className="heading min-w-0 flex-1 truncate">In “{label}”</h2>
           <button type="button" className="rounded-lg px-2 py-1 text-stone-500" onClick={onClose}>
             Done
           </button>
@@ -157,7 +157,7 @@ function Section({ title, count, children }: { title: string; count: number; chi
   const id = `sheet-${title.toLowerCase()}`
   return (
     <section aria-labelledby={id} className="mb-5">
-      <h3 id={id} className="mb-2 text-xs font-semibold uppercase tracking-wide text-stone-500">
+      <h3 id={id} className="heading mb-2 text-xs uppercase text-stone-500">
         {title} · {count}
       </h3>
       {count === 0 ? <p className="py-2 text-sm text-stone-400">No {title}</p> : children}

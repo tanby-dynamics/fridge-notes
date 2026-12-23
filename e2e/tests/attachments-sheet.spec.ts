@@ -179,3 +179,28 @@ test('the sheet slides up from the bottom on a phone, and is centred on a wide s
       .toBe(true)
   }
 })
+
+/** Whether a heading is set like the logo: Fredoka 600, letter spacing -0.01em (docs/design.md). */
+async function expectAppHeading(heading: Locator) {
+  const style = await heading.evaluate((el) => {
+    const s = getComputedStyle(el)
+    return { family: s.fontFamily, weight: s.fontWeight, spacing: parseFloat(s.letterSpacing) / parseFloat(s.fontSize) }
+  })
+  expect(style.family).toMatch(/^"?Fredoka/)
+  expect(style.weight).toBe('600')
+  expect(style.spacing).toBeCloseTo(-0.01, 3)
+}
+
+test('the sheet’s and the delete dialog’s headings are set in Fredoka 600', async ({ page, request }) => {
+  await seedNote(request)
+  await page.goto('/')
+  const sheet = await openSheet(page)
+  for (const heading of await sheet.getByRole('heading').all()) await expectAppHeading(heading)
+  await page.keyboard.press('Escape')
+  await expect(sheet).toBeHidden()
+
+  await press(shell(page).moreButton)
+  await press(page.getByRole('menuitem', { name: /Delete note/ }))
+  const dialog = page.getByRole('dialog', { name: 'Delete this note?' })
+  await expectAppHeading(dialog.getByRole('heading'))
+})
