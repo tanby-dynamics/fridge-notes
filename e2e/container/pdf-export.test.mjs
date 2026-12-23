@@ -108,7 +108,9 @@ describe(`PDF export in ${IMAGE}${PLATFORM ? ` (${PLATFORM})` : ''}`, { timeout:
 
     const res = await fetch(`${base}/api/notes/${id}/pdf?tz=Australia%2FSydney`)
 
-    assert.equal(res.status, 200, await res.clone().text())
+    // On failure, show the server's logged error: the 500 page says only that it failed.
+    const failed = res.status === 200 ? undefined : logLines().find((l) => l.msg === 'pdf export failed')
+    assert.equal(res.status, 200, JSON.stringify(failed?.err ?? (await res.clone().text()), null, 2))
     assert.equal(res.headers.get('content-type'), 'application/pdf')
     assert.match(res.headers.get('content-disposition'), /^inline; filename="Boiler_ settings\.pdf"/)
     const pdf = await readPdf(Buffer.from(await res.arrayBuffer()))

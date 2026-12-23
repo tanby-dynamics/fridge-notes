@@ -72,7 +72,10 @@ export function createPdfExporter({
       headless: /headless[-_]shell/i.test(basename(executablePath)) ? 'shell' : true,
       // No sandbox: the container runs unprivileged without the capabilities
       // Chromium's sandbox needs. The page runs no script and has no network.
-      args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu', '--font-render-hinting=none'],
+      // No zygote: without the sandbox it buys nothing, and under QEMU (CI's
+      // arm64 smoke test) its forked children die with SIGTRAP, taking the
+      // GPU process and then the browser with them.
+      args: ['--no-sandbox', '--no-zygote', '--disable-dev-shm-usage', '--disable-gpu', '--font-render-hinting=none'],
       timeout: EXPORT_TIMEOUT_MS,
     })
     const pid = launched.process()?.pid
