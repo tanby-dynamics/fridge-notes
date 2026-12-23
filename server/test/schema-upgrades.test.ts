@@ -11,6 +11,8 @@ import { migrations as realMigrations } from '../src/db/migrations/index.js'
 import { startApp, tempDataDir } from './harness.js'
 
 const DB = 'fridge-notes.db'
+/** The latest real schema version; injected migrations come after it. */
+const N = realMigrations.length
 
 function migration(version: number, up: Migration['up']): Migration {
   return { version, name: `${String(version).padStart(4, '0')}-test`, up }
@@ -39,8 +41,8 @@ describe('a failing migration', () => {
     const dataDir = tempDataDir()
 
     await expect(
-      startApp({ dataDir, migrations: [...realMigrations, failing(2)] }),
-    ).rejects.toThrow(/migration 2 .*boom from the test migration/)
+      startApp({ dataDir, migrations: [...realMigrations, failing(N + 1)] }),
+    ).rejects.toThrow(new RegExp(`migration ${N + 1} .*boom from the test migration`))
 
     expect(inspect(dataDir)).toEqual({ version: 0, schema: [] })
   })
@@ -50,10 +52,10 @@ describe('a failing migration', () => {
     await first.close()
     const before = inspect(first.dataDir)
 
-    const extra = migration(2, (db) => db.exec('CREATE TABLE extra (id INTEGER PRIMARY KEY)'))
+    const extra = migration(N + 1, (db) => db.exec('CREATE TABLE extra (id INTEGER PRIMARY KEY)'))
     await expect(
-      startApp({ dataDir: first.dataDir, migrations: [...realMigrations, extra, failing(3)] }),
-    ).rejects.toThrow(/migration 3 /)
+      startApp({ dataDir: first.dataDir, migrations: [...realMigrations, extra, failing(N + 2)] }),
+    ).rejects.toThrow(`migration ${N + 2} `)
 
     expect(inspect(first.dataDir)).toEqual(before)
   })
@@ -76,8 +78,8 @@ describe('a database newer than the build', () => {
 })
 
 describe('the pre-migration copy', () => {
-  const v2 = migration(2, (db) => db.exec('CREATE TABLE v2 (id INTEGER PRIMARY KEY)'))
-  const v3 = migration(3, (db) => db.exec('CREATE TABLE v3 (id INTEGER PRIMARY KEY)'))
+  const v2 = migration(N + 1, (db) => db.exec('CREATE TABLE v2 (id INTEGER PRIMARY KEY)'))
+  const v3 = migration(N + 2, (db) => db.exec('CREATE TABLE v3 (id INTEGER PRIMARY KEY)'))
 
   it('is not made for a fresh database', async () => {
     const { dataDir } = await startApp({ migrations: [...realMigrations, v2] })
@@ -91,9 +93,9 @@ describe('the pre-migration copy', () => {
 
     const { app } = await startApp({ dataDir, migrations: [...realMigrations, v2] })
 
-    expect(preMigrationCopies(dataDir)).toEqual(['fridge-notes.pre-v2.db'])
-    expect(inspect(dataDir, 'fridge-notes.pre-v2.db')).toEqual(before)
-    expect(inspect(dataDir).version).toBe(2)
+    expect(preMigrationCopies(dataDir)).toEqual([`fridge-notes.pre-v${N + 1}.db`])
+    expect(inspect(dataDir, `fridge-notes.pre-v${N + 1}.db`)).toEqual(before)
+    expect(inspect(dataDir).version).toBe(N + 1)
     expect((await app.inject({ method: 'GET', url: '/api/current' })).json().title).toBe('Milk')
   })
 
@@ -104,8 +106,8 @@ describe('the pre-migration copy', () => {
 
     await startApp({ dataDir, migrations: [...realMigrations, v2, v3] })
 
-    expect(preMigrationCopies(dataDir)).toEqual(['fridge-notes.pre-v3.db'])
-    expect(inspect(dataDir, 'fridge-notes.pre-v3.db').version).toBe(2)
+    expect(preMigrationCopies(dataDir)).toEqual([`fridge-notes.pre-v${N + 2}.db`])
+    expect(inspect(dataDir, `fridge-notes.pre-v${N + 2}.db`).version).toBe(N + 1)
   })
 
   it('is not made, and nothing is touched, when nothing is pending', async () => {
@@ -120,11 +122,11 @@ describe('the pre-migration copy', () => {
     const dataDir = await databaseWithANote()
     const before = inspect(dataDir)
     // Something the copy can't be written over stands where it would go.
-    mkdirSync(join(dataDir, 'fridge-notes.pre-v2.db', 'in-the-way'), { recursive: true })
+    mkdirSync(join(dataDir, `fridge-notes.pre-v${N + 1}.db`, 'in-the-way'), { recursive: true })
 
     await expect(
       startApp({ dataDir, migrations: [...realMigrations, v2] }),
-    ).rejects.toThrow(/pre-migration copy fridge-notes\.pre-v2\.db failed/)
+    ).rejects.toThrow(`pre-migration copy fridge-notes.pre-v${N + 1}.db failed`)
 
     expect(inspect(dataDir)).toEqual(before)
   })

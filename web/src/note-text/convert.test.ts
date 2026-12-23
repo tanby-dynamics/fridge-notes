@@ -105,3 +105,68 @@ describe('round trip from text to document and back', () => {
     expect(documentToText(textToDocument(text))).toEqual(text)
   })
 })
+
+describe('File tokens', () => {
+  const file = (attachmentId: number) => ({ type: 'file', attrs: { attachmentId } })
+  const attachments = [
+    { id: 7, kind: 'file' as const },
+    { id: 8, kind: 'file' as const },
+  ]
+  const tokenCases: Array<{ name: string; text: NoteText; document: object }> = [
+    {
+      name: 'a File token in the middle of a line, as an inline File',
+      text: { title: 'Boiler', body: 'manual [[attachment:7]] page 4' },
+      document: doc(title('Boiler'), {
+        type: 'paragraph',
+        content: [{ type: 'text', text: 'manual ' }, file(7), { type: 'text', text: ' page 4' }],
+      }),
+    },
+    {
+      name: 'File tokens at the ends of lines and side by side',
+      text: { title: null, body: '[[attachment:7]][[attachment:8]]\nsee [[attachment:8]]' },
+      document: doc(title(), { type: 'paragraph', content: [file(7), file(8)] }, {
+        type: 'paragraph',
+        content: [{ type: 'text', text: 'see ' }, file(8)],
+      }),
+    },
+    {
+      name: 'a URL right up against a File token, which stays out of the Link',
+      text: { title: null, body: 'https://example.com/x[[attachment:7]]' },
+      document: doc(title(), {
+        type: 'paragraph',
+        content: [
+          { type: 'text', text: 'https://example.com/x', marks: [link('https://example.com/x')] },
+          file(7),
+        ],
+      }),
+    },
+    {
+      name: 'a token for another Note’s Attachment, as literal text',
+      text: { title: null, body: 'not ours: [[attachment:99]]' },
+      document: doc(title(), p('not ours: [[attachment:99]]')),
+    },
+    {
+      name: 'something token-like that isn’t a token, as literal text',
+      text: { title: null, body: '[[attachment:x]] [[attachment:]] [attachment:7]' },
+      document: doc(title(), p('[[attachment:x]] [[attachment:]] [attachment:7]')),
+    },
+  ]
+
+  it.each(tokenCases)('converts $name', ({ text, document }) => {
+    expect(textToDocument(text, attachments)).toEqual(document)
+    expect(documentToText(document)).toEqual(text)
+    expect(documentToText(textToDocument(text, attachments))).toEqual(text)
+  })
+
+  it('leaves every token as literal text when the Note has no Attachments', () => {
+    expect(textToDocument({ title: null, body: 'a [[attachment:7]]' })).toEqual(doc(title(), p('a [[attachment:7]]')))
+  })
+
+  it('leaves out an upload still in progress', () => {
+    const uploading = { type: 'fileUpload', attrs: { uploadId: 'u1' } }
+    expect(documentToText(doc(title(), { type: 'paragraph', content: [{ type: 'text', text: 'a ' }, uploading] }))).toEqual({
+      title: null,
+      body: 'a ',
+    })
+  })
+})

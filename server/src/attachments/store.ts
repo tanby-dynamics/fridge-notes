@@ -1,0 +1,213 @@
+// Attachment store: the one module that reads and writes Attachments and their
+// bytes (ADR 0001). Bytes stream in and out as fixed 1 MiB chunk rows, so a
+// transfer holds about one chunk in memory whatever the file's size.
+//
+// A row is an Attachment only once it's complete. While bytes are arriving it
+// is 'uploading', and nothing outside this module ever sees it.
+import type { FastifyBaseLogger } from 'fastify'
+import { isDiskFull, type Db } from '../db/database.js'
+
+export const CHUNK_SIZE = 1024 * 1024
+
+export type AttachmentKind = 'image' | 'file'
+
+export interface Attachment {
+  id: number
+  noteId: number
+  kind: AttachmentKind
+  filename: string
+  /** As the client sent it. */
+  mimeType: string
+  /** Bytes. */
+  size: number
+  /** ISO 8601, UTC. */
+  createdAt: string
+}
+
+export interface NewAttachment {
+  noteId: number
+  kind: AttachmentKind
+  filename: string
+  mimeType: string
+}
+
+/** A byte range, both ends inclusive, within the Attachment's size. */
+export interface ByteRange {
+  start: number
+  end: number
+}
+
+export interface AttachmentStore {
+  /**
+   * Streams `bytes` in and resolves with the complete Attachment, or undefined
+   * when there's no such Note. If anything goes wrong (the stream throws, the
+   * disk fills up) the partial upload is deleted before the error is rethrown.
+   */
+  upload(attachment: NewAttachment, bytes: AsyncIterable<Buffer>): Promise<Attachment | undefined>
+  /** A complete Attachment; undefined while it's uploading or when there's none. */
+  get(id: number): Attachment | undefined
+  /** A Note's complete Attachments, oldest first. */
+  list(noteId: number): Attachment[]
+  /** The bytes of a complete Attachment (all of them, or a range), read one chunk at a time. */
+  read(id: number, range?: ByteRange): AsyncGenerator<Buffer>
+  /**
+   * Deletes uploads still in progress more than an hour after they started,
+   * now and every 15 minutes, and gives their space back. Returns a function
+   * that stops it.
+   */
+  startSweeping(): () => void
+}
+
+/** The upload was swept (abandoned for over an hour) before it finished. */
+export class UploadAbandonedError extends Error {
+  override name = 'UploadAbandonedError'
+  readonly statusCode = 410
+  constructor() {
+    super('the upload took over an hour and was abandoned')
+  }
+}
+
+/** An upload still 'uploading' this long after it started is abandoned. */
+export const ABANDONED_AFTER_MS = 60 * 60_000
+export const SWEEP_EVERY_MS = 15 * 60_000
+
+interface AttachmentRow {
+  id: number
+  note_id: number
+  kind: AttachmentKind
+  filename: string
+  mime_type: string
+  size: number
+  created_at: string
+}
+
+const toAttachment = (row: AttachmentRow): Attachment => ({
+  id: row.id,
+  noteId: row.note_id,
+  kind: row.kind,
+  filename: row.filename,
+  mimeType: row.mime_type,
+  size: row.size,
+  createdAt: row.created_at,
+})
+
+const COLUMNS = 'id, note_id, kind, filename, mime_type, size, created_at'
+
+export interface AttachmentStoreOptions {
+  log: Pick<FastifyBaseLogger, 'info' | 'warn'>
+  /** The clock. Only tests replace it. */
+  now?: () => Date
+}
+
+export function createAttachmentStore(db: Db, { log, now = () => new Date() }: AttachmentStoreOptions): AttachmentStore {
+  const noteExists = db.prepare<[number], 1>('SELECT 1 FROM notes WHERE id = ?').pluck()
+  const insertAttachment = db.prepare<[number, AttachmentKind, string, string, string], { id: number }>(
+    `INSERT INTO attachments (note_id, kind, filename, mime_type, created_at, status)
+     VALUES (?, ?, ?, ?, ?, 'uploading') RETURNING id`,
+  )
+  const insertChunk = db.prepare<[number, number, Buffer]>(
+    'INSERT INTO attachment_chunks (attachment_id, seq, data) VALUES (?, ?, ?)',
+  )
+  const complete = db.prepare<[number, number], AttachmentRow>(
+    `UPDATE attachments SET size = ?, status = 'complete' WHERE id = ? AND status = 'uploading'
+     RETURNING ${COLUMNS}`,
+  )
+  const deleteAttachment = db.prepare<[number]>('DELETE FROM attachments WHERE id = ?')
+  const isUploading = db.prepare<[number], 1>("SELECT 1 FROM attachments WHERE id = ? AND status = 'uploading'").pluck()
+  const deleteAbandoned = db.prepare<[string]>("DELETE FROM attachments WHERE status = 'uploading' AND created_at < ?")
+  const selectComplete = db.prepare<[number], AttachmentRow>(
+    `SELECT ${COLUMNS} FROM attachments WHERE id = ? AND status = 'complete'`,
+  )
+  const selectForNote = db.prepare<[number], AttachmentRow>(
+    `SELECT ${COLUMNS} FROM attachments WHERE note_id = ? AND status = 'complete' ORDER BY id`,
+  )
+  const selectChunk = db
+    .prepare<[number, number], Buffer>('SELECT data FROM attachment_chunks WHERE attachment_id = ? AND seq = ?')
+    .pluck()
+
+  async function upload(attachment: NewAttachment, bytes: AsyncIterable<Buffer>) {
+    if (!noteExists.get(attachment.noteId)) return undefined
+    const { noteId, kind, filename, mimeType } = attachment
+    const { id } = insertAttachment.get(noteId, kind, filename, mimeType, now().toISOString())!
+    try {
+      let seq = 0
+      let size = 0
+      let pending: Buffer[] = []
+      let pendingBytes = 0
+      // One INSERT per chunk, each its own short transaction: never one
+      // transaction for the whole upload (it can't span an await, and the WAL
+      // would grow to the file's size).
+      const writeChunk = (chunk: Buffer) => {
+        insertChunk.run(id, seq++, chunk)
+        size += chunk.length
+      }
+      for await (const buf of bytes) {
+        pending.push(buf)
+        pendingBytes += buf.length
+        while (pendingBytes >= CHUNK_SIZE) {
+          const all = Buffer.concat(pending)
+          writeChunk(all.subarray(0, CHUNK_SIZE))
+          const rest = all.subarray(CHUNK_SIZE)
+          pending = rest.length ? [rest] : []
+          pendingBytes = rest.length
+        }
+      }
+      if (pendingBytes > 0) writeChunk(Buffer.concat(pending))
+      const done = complete.get(size, id)
+      if (!done) throw new UploadAbandonedError()
+      return toAttachment(done)
+    } catch (err) {
+      // Swept while it was arriving: its row (and so its next chunk's parent) is gone.
+      if (!isUploading.get(id)) throw err instanceof UploadAbandonedError ? err : new UploadAbandonedError()
+      deleteAttachment.run(id) // its chunks go with it
+      if (isDiskFull(err)) {
+        // Give the space straight back, so the next write can use it.
+        reclaimSpace()
+        log.warn({ attachmentId: id, noteId }, 'the disk is full: an upload failed and its chunks were deleted')
+      }
+      throw err
+    }
+  }
+
+  /** Returns freed pages to the filesystem (auto_vacuum is INCREMENTAL, ADR 0001). */
+  const reclaimSpace = () => db.pragma('incremental_vacuum')
+
+  async function* read(id: number, range?: ByteRange): AsyncGenerator<Buffer> {
+    const row = selectComplete.get(id)
+    if (!row || row.size === 0) return
+    const { start, end } = range ?? { start: 0, end: row.size - 1 }
+    // One .get() per chunk, never .iterate(): an open iterator would block
+    // every other statement on the connection for as long as the client reads.
+    for (let seq = Math.floor(start / CHUNK_SIZE); seq <= Math.floor(end / CHUNK_SIZE); seq++) {
+      const chunk = selectChunk.get(id, seq)
+      if (!chunk) return // deleted while it was being read
+      const from = seq * CHUNK_SIZE
+      yield chunk.subarray(Math.max(0, start - from), Math.min(chunk.length, end - from + 1))
+    }
+  }
+
+  return {
+    upload,
+    get(id) {
+      const row = selectComplete.get(id)
+      return row && toAttachment(row)
+    },
+    list: (noteId) => selectForNote.all(noteId).map(toAttachment),
+    read,
+    startSweeping() {
+      sweep()
+      const timer = setInterval(sweep, SWEEP_EVERY_MS)
+      timer.unref()
+      return () => clearInterval(timer)
+    },
+  }
+
+  function sweep() {
+    const cutoff = new Date(now().getTime() - ABANDONED_AFTER_MS).toISOString()
+    const { changes } = deleteAbandoned.run(cutoff)
+    if (changes > 0) {
+      reclaimSpace()
+      log.info({ deleted: changes }, 'swept abandoned uploads')
+    }
+  }
+}
