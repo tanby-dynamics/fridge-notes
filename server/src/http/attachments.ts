@@ -1,6 +1,7 @@
 // Attachment routes: one streamed multipart upload per Attachment, and the
 // original's bytes served with Range support.
 import multipart from '@fastify/multipart'
+import { opensInBrowser } from '@fridge-notes/shared'
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import { Readable } from 'node:stream'
 import type { AttachmentStore, ByteRange, Servable } from '../attachments/store.js'
@@ -112,11 +113,9 @@ function serve(req: FastifyRequest, reply: FastifyReply, servable: Servable) {
   return reply.send(Readable.from(servable.read(range)))
 }
 
-/** Only raster images are shown inline; anything that could run script on our origin downloads. */
-const INLINE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif'])
-
+/** Shown inline only when the browser can show it without running script on our origin (opensInBrowser); else a download. */
 function contentDisposition(mimeType: string, filename: string): string {
-  const type = INLINE_TYPES.has(mimeType.toLowerCase().split(';')[0]!.trim()) ? 'inline' : 'attachment'
+  const type = opensInBrowser(mimeType) ? 'inline' : 'attachment'
   const fallback = filename.replace(/[^\x20-\x7e]|["\\]/g, '_')
   return `${type}; filename="${fallback}"; filename*=UTF-8''${encodeURIComponent(filename)}`
 }

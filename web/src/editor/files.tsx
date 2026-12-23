@@ -3,6 +3,7 @@
 // drop of files, which also places Images (images.tsx) when their uploads
 // complete. Both nodes are atoms that hold only an id; everything shown comes
 // from the Note's Attachment list or the upload's progress.
+import { opensInBrowser } from '@fridge-notes/shared'
 import { Extension, Node, type Editor } from '@tiptap/core'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react'
@@ -10,7 +11,6 @@ import { createContext, useContext, useSyncExternalStore } from 'react'
 import { attachmentUrl, uploadAttachment, type Attachment } from '../api/attachments'
 import { FILE_NODE, IMAGE_NODE, UPLOAD_NODE } from '../note-text/convert'
 import { pastedFileKind } from '../note-text/paste'
-import { opensInBrowser } from './file-labels'
 import { FilePillLabel, filePillClass } from './FilePill'
 
 /** The Note's complete Attachments, by id, for the node views. */

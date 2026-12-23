@@ -10,7 +10,3 @@ export function formatSize(bytes: number): string {
   if (bytes < 1024 ** 3) return `${(bytes / 1024 ** 2).toFixed(1)} MB`
   return `${(bytes / 1024 ** 3).toFixed(2)} GB`
 }
-
-/** Types a browser can show, which Open puts in a new tab; anything else downloads. */
-export const opensInBrowser = (mimeType: string): boolean =>
-  mimeType.startsWith('image/') || mimeType === 'application/pdf' || mimeType.startsWith('text/')

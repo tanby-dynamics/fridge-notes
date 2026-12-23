@@ -91,25 +91,21 @@ test('tapping an Image opens its original, and Open opens a File and a Link', as
   expect(new URL(original.url()).pathname).toBe(`/api/attachments/${image.id}`)
   await original.close()
 
-  // As on a File's pill: a type the browser can show goes to a new tab (where
-  // the server's Content-Disposition still makes non-images download), anything
-  // else downloads here.
+  // As on a File's pill: a type the browser can show (here plain text) opens
+  // in a new tab, which shows it; anything else downloads here.
   const files = sheet.getByRole('region', { name: /Files/ }).getByRole('listitem')
   const download = async (from: Promise<Download>) => {
     const got = await from
     const { readFileSync } = await import('node:fs')
     return { name: got.suggestedFilename(), bytes: readFileSync(await got.path()) }
   }
-  // The new tab downloads as soon as it opens, so listen from the moment it
-  // exists. Chromium may report that download on the opener instead.
-  const inNewTab = Promise.race([
-    new Promise<Download>((resolve) => page.once('popup', (tab) => tab.once('download', resolve))),
-    page.waitForEvent('download'),
-  ])
+  const manualPopup = page.waitForEvent('popup')
   await press(files.nth(0).getByRole('link', { name: 'Open' }))
-  const manual = await download(inNewTab)
-  expect(manual.name).toBe('manual.txt')
-  expect(manual.bytes.toString()).toBe('the manual')
+  const manual = await manualPopup
+  await manual.waitForLoadState()
+  expect(new URL(manual.url()).pathname).toMatch(/^\/api\/attachments\/\d+$/)
+  await expect(manual.locator('body')).toHaveText('the manual')
+  await manual.close()
   const zip = await download(
     Promise.all([page.waitForEvent('download'), press(files.nth(1).getByRole('link', { name: 'Open' }))]).then(([d]) => d),
   )

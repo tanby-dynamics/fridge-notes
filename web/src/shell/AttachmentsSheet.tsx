@@ -2,10 +2,11 @@
 // Attachment of the Note (referenced in the text or not) and its Links. It
 // slides up on a phone and is centred from `sm` up. Tapping the backdrop, Done
 // or Escape closes it.
+import { opensInBrowser } from '@fridge-notes/shared'
 import { useEffect, useState, type ReactNode } from 'react'
 import { attachmentUrl, imageUrl, type Attachment } from '../api/attachments'
 import { getNote, type Note } from '../api/notes'
-import { extLabel, formatSize, opensInBrowser } from '../editor/file-labels'
+import { extLabel, formatSize } from '../editor/file-labels'
 
 export interface AttachmentsSheetProps {
   noteId: number
