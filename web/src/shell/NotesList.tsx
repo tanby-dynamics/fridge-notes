@@ -3,7 +3,8 @@
 // note's row is highlighted. The search box above them filters the rows in
 // place, and a matching row shows why it matched instead of its preview.
 import type { NoteSummary, SearchResult, SnippetPart } from '../api/notes'
-import { listTimeLabel, noteLabel } from '../note-label'
+import { noteLabel } from '@fridge-notes/shared'
+import { listTimeLabel } from '../note-label'
 
 export interface NotesListProps {
   /** Every Note, or the search results while something is typed. */

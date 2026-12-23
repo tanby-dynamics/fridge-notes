@@ -2,7 +2,7 @@
 // append an item to the list below, and widen NoteMenuContext if it needs more.
 import type { ReactNode } from 'react'
 import { deleteNote, type Note } from '../api/notes'
-import { noteLabel } from '../note-label'
+import { noteLabel } from '@fridge-notes/shared'
 import { exportPdf } from '../pdf/export'
 import { AttachmentsSheet } from './AttachmentsSheet'
 import { DeleteNoteDialog } from './DeleteNoteDialog'
