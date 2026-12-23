@@ -105,11 +105,13 @@ function ImageView({ node, selected, deleteNode }: NodeViewProps) {
           </button>
           <button
             type="button"
+            aria-label={`Remove ${name} from the note`}
+            // Only the reference goes: the Attachment stays until its Note is deleted.
             className="rounded-full bg-red-600 px-3 py-1 text-sm text-white shadow"
             onMouseDown={keepSelection}
             onClick={deleteNode}
           >
-            Delete
+            Remove
           </button>
         </div>
       )}

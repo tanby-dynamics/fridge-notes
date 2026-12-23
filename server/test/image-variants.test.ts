@@ -58,7 +58,7 @@ async function colourAt(image: Buffer, x: number, y: number) {
   return [...data].join(',')
 }
 
-describe('a large photo', () => {
+describe('a large Image', () => {
   it('gets a WebP display variant at most 1600 px wide, and the original is served byte for byte', async () => {
     const { app } = await startApp()
     const jpeg = await (await twoTone(4000, 3000)).jpeg({ quality: 95 }).toBuffer()

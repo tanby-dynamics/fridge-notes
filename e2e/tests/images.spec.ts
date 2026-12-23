@@ -33,7 +33,7 @@ const noSidewaysScroll = (page: Page) =>
 const shownHeight = (image: Locator) =>
   image.evaluate((img) => img.closest('[data-testid="image"]')!.querySelector('[data-image-frame]')!.getBoundingClientRect().height)
 
-test('a photo added through + shows at the full width with no sideways scroll, and is still there after a reload', async ({
+test('an Image added through + shows at the full width with no sideways scroll, and is still there after a reload', async ({
   page,
   request,
 }) => {
@@ -49,7 +49,7 @@ test('a photo added through + shows at the full width with no sideways scroll, a
   const saved = autosaveOf(page, '[[attachment:')
   await press(page.getByRole('button', { name: 'Add' }))
   const chooser = page.waitForEvent('filechooser')
-  await press(page.getByRole('menuitem', { name: /Photo/ }))
+  await press(page.getByRole('menuitem', { name: /Image/ }))
   const picker = await chooser
   expect(picker.isMultiple()).toBe(true)
   expect(await picker.element().getAttribute('accept')).toBe('image/*')
@@ -78,7 +78,7 @@ test('a photo added through + shows at the full width with no sideways scroll, a
   expect(imageBox.x).toBeGreaterThanOrEqual(0)
   expect(imageBox.x + imageBox.width).toBeLessThanOrEqual(375)
   expect(await noSidewaysScroll(page)).toBe(true)
-  // A photo shorter than the cap shows whole, with nothing to expand.
+  // An Image shorter than the cap shows whole, with nothing to expand.
   expect(Math.round(await shownHeight(reloaded))).toBe(Math.round(imageBox.height))
   await expect(page.getByRole('button', { name: 'Show all ↓' })).toHaveCount(0)
 })
@@ -121,7 +121,7 @@ test('a very tall Image is capped, Show all expands it, Show less collapses it, 
   expect(await noSidewaysScroll(page)).toBe(true)
 })
 
-test('tapping an Image selects it, showing View and Delete, and Delete takes it out of the text but keeps the Attachment', async ({
+test('tapping an Image selects it, showing View and Remove, and Remove takes it out of the text but keeps the Attachment', async ({
   page,
   request,
 }) => {
@@ -131,13 +131,14 @@ test('tapping an Image selects it, showing View and Delete, and Delete takes it 
   const image = note.root.getByRole('img', { name: 'fuse-box.png' })
   await expect(image).toBeVisible()
   const view = page.getByRole('button', { name: 'View' })
-  const remove = page.getByRole('button', { name: 'Delete' })
+  const remove = page.getByRole('button', { name: 'Remove fuse-box.png from the note' })
   await expect(view).toHaveCount(0)
 
   await press(image)
   await expect(note.root.getByTestId('image')).toHaveAttribute('data-selected', 'true')
   await expect(view).toBeVisible()
   await expect(remove).toBeVisible()
+  await expect(remove).toHaveText('Remove')
 
   const saved = autosaveOf(page, 'left to right')
   await press(remove)
@@ -150,13 +151,13 @@ test('tapping an Image selects it, showing View and Delete, and Delete takes it 
   expect(after.attachments.map((a: { id: number }) => a.id)).toEqual([attachment.id])
 })
 
-test('Delete on a Note’s only Image leaves an empty Note', async ({ page, request }) => {
+test('Remove on a Note’s only Image leaves an empty Note', async ({ page, request }) => {
   const { noteId } = await noteWithImage(request, 'only.png', png(300, 200))
   await page.goto('/')
   const image = editor(page).root.getByRole('img', { name: 'only.png' })
   await press(image)
   const saved = autosaveOf(page, '"body":""')
-  await press(page.getByRole('button', { name: 'Delete' }))
+  await press(page.getByRole('button', { name: 'Remove only.png from the note' }))
   await expect(image).toHaveCount(0)
   await saved
   expect((await (await request.get(`/api/notes/${noteId}`)).json()).body).toBe('')
