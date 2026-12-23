@@ -111,6 +111,14 @@ describe('the README docker-compose example', () => {
     assert.match(await page.text(), /<div id="root">/)
   })
 
+  it('ships the licence of the bundled Fredoka font with the app', async () => {
+    const licence = await fetch(`http://127.0.0.1:${PORT}/fonts/Fredoka-OFL.txt`)
+    assert.equal(licence.status, 200)
+    const text = await licence.text()
+    assert.match(text, /The Fredoka Project Authors/)
+    assert.match(text, /SIL OPEN FONT LICENSE Version 1\.1/)
+  })
+
   it('runs as uid 1000', () => {
     assert.equal(docker(['exec', containerId(), 'id', '-u']).stdout.trim(), '1000')
   })
