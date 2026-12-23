@@ -5,9 +5,10 @@
 import { Node } from '@tiptap/core'
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react'
 import { createContext, useContext, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
-import { attachmentUrl, imageUrl } from '../api/attachments'
+import { attachmentUrl } from '../api/attachments'
 import { IMAGE_NODE } from '../note-text/convert'
 import { AttachmentsContext } from './files'
+import { NoteImage } from './NoteImage'
 
 /**
  * The cap on an Image's height. The frame's max-height and the probe that
@@ -60,14 +61,13 @@ function ImageView({ node, selected, deleteNode }: NodeViewProps) {
         className={`relative overflow-hidden rounded-lg ${selected ? 'ring-4 ring-sky-500' : ''} ${loaded ? '' : 'min-h-24 bg-stone-100'}`}
         style={capped ? { maxHeight: CAP } : undefined}
       >
-        <img
+        <NoteImage
           ref={img}
-          src={imageUrl(id)}
-          alt={name}
+          attachmentId={id}
+          name={name}
           loading="lazy"
           decoding="async"
           draggable={false}
-          className="block h-auto w-full"
           onLoad={() => setLoaded(true)}
           onError={() => setLoaded(true)}
         />

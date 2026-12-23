@@ -1,27 +1,33 @@
 @import 'tailwindcss';
+/* Fredoka 600 for headings, matching the logo (docs/design.md). Bundled, so
+   the app and its PDF exports both have it without a font server. */
+@import '@fontsource/fredoka/latin-600.css';
+@import '@fontsource/fredoka/latin-ext-600.css';
 
-/* Fredoka 600 for headings, matching the logo (docs/design.md). The font isn't
-   bundled yet, so this falls back to the system font at the same weight. */
 @theme {
   --font-heading: 'Fredoka', ui-rounded, system-ui, sans-serif;
 }
 
-.ProseMirror {
-  outline: none;
+/* A Note's text, in the editor and in a PDF export alike. */
+.note-text {
   white-space: pre-wrap;
   /* Long URLs and unbroken text wrap rather than scroll sideways. */
   overflow-wrap: anywhere;
-  min-height: 40vh;
 }
 
-.ProseMirror p {
+.note-text p {
   margin: 0.5rem 0;
   line-height: 1.6;
 }
 
-.ProseMirror a {
+.note-text a {
   color: var(--color-sky-700);
   text-decoration: underline;
+}
+
+.ProseMirror {
+  outline: none;
+  min-height: 40vh;
 }
 
 .ProseMirror .is-empty::before {

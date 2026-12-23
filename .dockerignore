@@ -10,3 +10,4 @@
 branding
 docs
 *.md
+**/dist-pdf
