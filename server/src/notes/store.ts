@@ -1,6 +1,7 @@
 // Notes store: the one module that reads and writes Notes. It owns the Current
 // note invariant: exactly one Current note always exists.
 import type { Db } from '../db/database.js'
+import { previewOf } from '../note-text/preview.js'
 
 export interface Note {
   id: number
@@ -20,9 +21,25 @@ export interface NoteContent {
   body: string
 }
 
+/** One row of the notes list. */
+export interface NoteSummary {
+  id: number
+  title: string | null
+  /** One line of the body's text; empty when there's none. */
+  preview: string
+  /** ISO 8601, UTC. */
+  createdAt: string
+}
+
 export interface NotesStore {
   /** The Current note, creating an empty Note first if there are none. */
   current(): Note
+  /** Makes a Note the Current note. undefined (and no change) when there's no such Note. */
+  setCurrent(id: number): Note | undefined
+  /** Creates an empty, untitled Note and makes it the Current note. */
+  create(): Note
+  /** Every Note, newest created first. Editing a Note never moves it. */
+  list(): NoteSummary[]
   /** undefined when there's no such Note. */
   get(id: number): Note | undefined
   /** Saves the Title and body; the last write wins. undefined when there's no such Note. */
@@ -66,18 +83,41 @@ export function createNotesStore(db: Db, now: () => Date = () => new Date()): No
      WHERE id = ? RETURNING *`,
   )
 
-  const current = db.transaction((): Note => {
-    const pointer = selectCurrentId.get()
-    const existing = pointer && selectNote.get(pointer.note_id)
-    if (existing) return toNote(existing)
+  const selectList = db.prepare<[], { id: number; title: string | null; head: string; created_at: string }>(
+    // The head of the body is plenty for a one-line preview.
+    `SELECT id, title, substr(body, 1, 2000) AS head, created_at FROM notes
+     ORDER BY created_at DESC, id DESC`,
+  )
+
+  const create = db.transaction((): Note => {
     const stamp = now().toISOString()
     const created = insertNote.get(stamp, stamp)!
     setCurrent.run(created.id)
     return toNote(created)
   })
 
+  const current = db.transaction((): Note => {
+    const pointer = selectCurrentId.get()
+    const existing = pointer && selectNote.get(pointer.note_id)
+    return existing ? toNote(existing) : create()
+  })
+
   return {
     current: () => current(),
+    create: () => create(),
+    setCurrent(id) {
+      const row = selectNote.get(id)
+      if (!row) return undefined
+      setCurrent.run(id)
+      return toNote(row)
+    },
+    list: () =>
+      selectList.all().map((row) => ({
+        id: row.id,
+        title: row.title,
+        preview: previewOf(row.head),
+        createdAt: row.created_at,
+      })),
     get(id) {
       const row = selectNote.get(id)
       return row && toNote(row)

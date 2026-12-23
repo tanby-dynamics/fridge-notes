@@ -21,6 +21,25 @@ export function notesRoutes(notes: NotesStore): FastifyPluginAsync {
   return async (app) => {
     app.get('/api/current', async () => notes.current())
 
+    app.put<{ Body: { id: number } }>(
+      '/api/current',
+      {
+        schema: {
+          body: {
+            type: 'object',
+            required: ['id'],
+            additionalProperties: false,
+            properties: { id: { type: 'integer', minimum: 1 } },
+          },
+        },
+      },
+      async (req, reply) => notes.setCurrent(req.body.id) ?? reply.code(404).send({ error: 'note not found' }),
+    )
+
+    app.get('/api/notes', async () => notes.list())
+
+    app.post('/api/notes', async (_req, reply) => reply.code(201).send(notes.create()))
+
     app.get<{ Params: { id: number } }>(
       '/api/notes/:id',
       { schema: { params: idParams } },
