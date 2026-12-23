@@ -14,8 +14,19 @@ export interface Note extends NoteText {
   links: string[]
 }
 
+/** A response that wasn't 2xx. */
+export class HttpError extends Error {
+  override name = 'HttpError'
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message)
+  }
+}
+
 async function json<T>(res: Response): Promise<T> {
-  if (!res.ok) throw new Error(`${res.status} ${res.statusText} from ${res.url}`)
+  if (!res.ok) throw new HttpError(res.status, `${res.status} ${res.statusText} from ${res.url}`)
   return res.json() as Promise<T>
 }
 

@@ -7,6 +7,7 @@ import {
   saveNote,
   searchNotes,
   setCurrentNote,
+  HttpError,
   type Note,
   type NoteSummary,
   type SearchResult,
@@ -166,6 +167,19 @@ export function App() {
     )
   }
 
+  // A save found the Note shown in `view` deleted elsewhere: say so, and show
+  // the server's Current note instead, unless another Note is showing by now.
+  const deletedElsewhere = (view: number) => {
+    getCurrentNote().then(
+      (current) => {
+        if (views.current !== view) return
+        showNote(current)
+        showMessage('This note was deleted elsewhere, so what you typed in it couldn’t be saved.')
+      },
+      (err: unknown) => setActionError(`This note was deleted elsewhere, and loading the Current note failed: ${String(err)}`),
+    )
+  }
+
   const list = (
     <NotesList
       notes={listed.notes}
@@ -195,6 +209,7 @@ export function App() {
           autofocus={shown.isNew}
           onSaved={refreshList}
           onReloaded={showNote}
+          onDeletedElsewhere={() => deletedElsewhere(shown.view)}
           topBar={(label, banner, flush, belowRef) => (
             <TopBar
               label={label}
@@ -246,6 +261,8 @@ interface CurrentNoteProps {
   onSaved: () => void
   /** Called with the server's copy after Reload. */
   onReloaded: (fresh: Note) => void
+  /** Called once when a save finds the Note deleted elsewhere; saving stops then. */
+  onDeletedElsewhere: () => void
   /**
    * Renders the top bar with the live label, the banner (if any) under it, a
    * way to save now, and the ref of the slot under the header for the Link pill.
@@ -256,7 +273,16 @@ interface CurrentNoteProps {
 const EMPTY: NoteText = { title: null, body: '' }
 const NO_ATTACHMENTS: readonly Attachment[] = []
 
-function CurrentNote({ note, noteId, createdAt, autofocus, onSaved, onReloaded, topBar }: CurrentNoteProps) {
+function CurrentNote({
+  note,
+  noteId,
+  createdAt,
+  autofocus,
+  onSaved,
+  onReloaded,
+  onDeletedElsewhere,
+  topBar,
+}: CurrentNoteProps) {
   const [initial] = useState<NoteText>(() => (note ? { title: note.title, body: note.body } : EMPTY))
   const [text, setText] = useState<NoteText>(initial)
   const latest = useRef(text)
@@ -264,12 +290,26 @@ function CurrentNote({ note, noteId, createdAt, autofocus, onSaved, onReloaded, 
   const [linkPillSlot, setLinkPillSlot] = useState<HTMLElement | null>(null)
   const { stale, watch } = useChangedElsewhere(note)
 
+  const deletedElsewhere = useRef(onDeletedElsewhere)
+  deletedElsewhere.current = onDeletedElsewhere
   const id = note?.id
-  const autosaver = useMemo(
-    () =>
-      id === undefined ? null : createAutosaver((t: NoteText, options) => watch.save(() => saveNote(id, t, options)).then(onSaved)),
-    [id, watch, onSaved],
-  )
+  const autosaver = useMemo(() => {
+    if (id === undefined) return null
+    // Once a save finds the Note deleted elsewhere, nothing more is sent: retrying can't succeed.
+    let gone = false
+    return createAutosaver(async (t: NoteText, options) => {
+      if (gone) return
+      try {
+        await watch.save(() => saveNote(id, t, options))
+      } catch (err) {
+        if (!(err instanceof HttpError && err.status === 404)) throw err
+        gone = true
+        deletedElsewhere.current()
+        return
+      }
+      onSaved()
+    })
+  }, [id, watch, onSaved])
 
   useEffect(() => {
     if (!autosaver) return
