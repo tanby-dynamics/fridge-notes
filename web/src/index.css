@@ -1,0 +1,38 @@
+@import 'tailwindcss';
+
+/* Fredoka 600 for headings, matching the logo (docs/design.md). The font isn't
+   bundled yet, so this falls back to the system font at the same weight. */
+@theme {
+  --font-heading: 'Fredoka', ui-rounded, system-ui, sans-serif;
+}
+
+.ProseMirror {
+  outline: none;
+  white-space: pre-wrap;
+  /* Long URLs and unbroken text wrap rather than scroll sideways. */
+  overflow-wrap: anywhere;
+  min-height: 40vh;
+}
+
+.ProseMirror p {
+  margin: 0.5rem 0;
+  line-height: 1.6;
+}
+
+.ProseMirror .is-empty::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  pointer-events: none;
+  color: var(--color-stone-400);
+}
+
+/* The Title is the Note's first line, set like a heading, not a form field. */
+.note-title {
+  font-family: var(--font-heading);
+  font-size: 1.75rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  margin: 0.25rem 0 0.75rem;
+}
