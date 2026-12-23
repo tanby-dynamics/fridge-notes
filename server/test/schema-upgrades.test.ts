@@ -3,7 +3,7 @@
 // Failing and extra migrations are injected through buildApp's `migrations`
 // option (fault injection), on top of the real ones.
 import Database from 'better-sqlite3'
-import { readdirSync, readFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { Migration } from '../src/db/migrator.js'
@@ -74,6 +74,75 @@ describe('a database newer than the build', () => {
     expect(preMigrationCopies(dataDir)).toEqual([])
   })
 })
+
+describe('the pre-migration copy', () => {
+  const v2 = migration(2, (db) => db.exec('CREATE TABLE v2 (id INTEGER PRIMARY KEY)'))
+  const v3 = migration(3, (db) => db.exec('CREATE TABLE v3 (id INTEGER PRIMARY KEY)'))
+
+  it('is not made for a fresh database', async () => {
+    const { dataDir } = await startApp({ migrations: [...realMigrations, v2] })
+
+    expect(preMigrationCopies(dataDir)).toEqual([])
+  })
+
+  it('is made as fridge-notes.pre-v<N>.db, holding the database as it was', async () => {
+    const dataDir = await databaseWithANote()
+    const before = inspect(dataDir)
+
+    const { app } = await startApp({ dataDir, migrations: [...realMigrations, v2] })
+
+    expect(preMigrationCopies(dataDir)).toEqual(['fridge-notes.pre-v2.db'])
+    expect(inspect(dataDir, 'fridge-notes.pre-v2.db')).toEqual(before)
+    expect(inspect(dataDir).version).toBe(2)
+    expect((await app.inject({ method: 'GET', url: '/api/current' })).json().title).toBe('Milk')
+  })
+
+  it('keeps only the latest copy', async () => {
+    const dataDir = await databaseWithANote()
+    const once = await startApp({ dataDir, migrations: [...realMigrations, v2] })
+    await once.close()
+
+    await startApp({ dataDir, migrations: [...realMigrations, v2, v3] })
+
+    expect(preMigrationCopies(dataDir)).toEqual(['fridge-notes.pre-v3.db'])
+    expect(inspect(dataDir, 'fridge-notes.pre-v3.db').version).toBe(2)
+  })
+
+  it('is not made, and nothing is touched, when nothing is pending', async () => {
+    const dataDir = await databaseWithANote()
+
+    await startApp({ dataDir })
+
+    expect(preMigrationCopies(dataDir)).toEqual([])
+  })
+
+  it('blocks the upgrade when it fails: no migration runs', async () => {
+    const dataDir = await databaseWithANote()
+    const before = inspect(dataDir)
+    // Something the copy can't be written over stands where it would go.
+    mkdirSync(join(dataDir, 'fridge-notes.pre-v2.db', 'in-the-way'), { recursive: true })
+
+    await expect(
+      startApp({ dataDir, migrations: [...realMigrations, v2] }),
+    ).rejects.toThrow(/pre-migration copy fridge-notes\.pre-v2\.db failed/)
+
+    expect(inspect(dataDir)).toEqual(before)
+  })
+})
+
+/** A data directory at the latest schema, holding one Note titled "Milk". */
+async function databaseWithANote(): Promise<string> {
+  const { app, dataDir, close } = await startApp()
+  const { id } = (await app.inject({ method: 'GET', url: '/api/current' })).json()
+  const res = await app.inject({
+    method: 'PUT',
+    url: `/api/notes/${id}`,
+    payload: { title: 'Milk', body: 'and eggs' },
+  })
+  expect(res.statusCode).toBe(200)
+  await close()
+  return dataDir
+}
 
 /** A data directory whose database is at the latest schema, then relabelled `version`. */
 async function databaseAtVersion(version: number): Promise<string> {
