@@ -76,7 +76,10 @@ describe('the README docker-compose example', () => {
     assert.equal(health, 'healthy')
 
     const healthz = await fetch(`http://127.0.0.1:${PORT}/healthz`)
-    assert.deepEqual(await healthz.json(), { status: 'ok', schema: 1 })
+    const status = await healthz.json()
+    assert.equal(status.status, 'ok')
+    // The latest schema version, which every new migration raises.
+    assert.ok(Number.isInteger(status.schema) && status.schema >= 1, `schema ${status.schema}`)
     const page = await fetch(`http://127.0.0.1:${PORT}/`)
     assert.equal(page.status, 200)
     assert.match(await page.text(), /<div id="root">/)
@@ -91,7 +94,7 @@ describe('the README docker-compose example', () => {
     const started = logs.find((l) => l.msg === 'fridge-notes started')
     assert.ok(started, 'a startup line')
     assert.equal(typeof started.version, 'string')
-    assert.equal(started.schema, 1)
+    assert.ok(Number.isInteger(started.schema) && started.schema >= 1, `schema ${started.schema}`)
     assert.equal(started.dataDir, '/data')
     assert.ok(started.freeDiskBytes > 0)
     assert.equal(started.maxUploadMb, 1024)
