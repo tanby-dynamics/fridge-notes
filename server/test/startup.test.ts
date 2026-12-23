@@ -18,7 +18,8 @@ function runServer(dataDir: string) {
     encoding: 'utf8',
     timeout: 30_000,
   })
-  return { status: result.status, stderr: result.stderr }
+  // Every log line, the fatal one included, is JSON on stdout (#18).
+  return { status: result.status, stdout: result.stdout }
 }
 
 describe('starting the server', () => {
@@ -30,10 +31,10 @@ describe('starting the server', () => {
     db.close()
     const before = readFileSync(join(dataDir, 'fridge-notes.db'))
 
-    const { status, stderr } = runServer(dataDir)
+    const { status, stdout } = runServer(dataDir)
 
     expect(status).not.toBe(0)
-    expect(stderr).toContain(
+    expect(stdout).toContain(
       `database is at schema version ${migrations.length + 1}, this build knows up to ${migrations.length}: ` +
         'run a newer image, or restore the pre-migration copy',
     )
@@ -47,10 +48,10 @@ describe('starting the server', () => {
     db.exec('CREATE TABLE notes (anything TEXT)')
     db.close()
 
-    const { status, stderr } = runServer(dataDir)
+    const { status, stdout } = runServer(dataDir)
 
     expect(status).not.toBe(0)
-    expect(stderr).toMatch(/migration 1 \(0001-notes\) failed: .*notes already exists/)
+    expect(stdout).toMatch(/migration 1 \(0001-notes\) failed: .*notes already exists/)
     const after = new Database(join(dataDir, 'fridge-notes.db'), { readonly: true })
     try {
       expect(after.pragma('user_version', { simple: true })).toBe(0)
