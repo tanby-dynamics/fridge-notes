@@ -5,11 +5,13 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && npm run build:pdf",
+    "build:pdf": "vite build --ssr src/pdf/render.tsx --outDir dist-pdf --emptyOutDir",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
   "dependencies": {
+    "@fontsource/fredoka": "^5.3.1",
     "@fridge-notes/shared": "^0.1.0",
     "@tiptap/core": "^3.35.3",
     "@tiptap/extension-document": "^3.35.3",

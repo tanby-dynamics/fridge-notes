@@ -25,13 +25,27 @@ describe('config defaults', () => {
       dataDir: '/data',
       maxUploadMb: 1024,
       logLevel: 'info',
+      chromiumPath: '/usr/bin/chromium-headless-shell',
     })
   })
 
   it('reads every variable when set', () => {
     expect(
-      loadConfig({ PORT: '8080', DATA_DIR: '/srv/notes', MAX_UPLOAD_MB: '50', LOG_LEVEL: 'debug' }),
-    ).toEqual({ port: 8080, host: '0.0.0.0', dataDir: '/srv/notes', maxUploadMb: 50, logLevel: 'debug' })
+      loadConfig({
+        PORT: '8080',
+        DATA_DIR: '/srv/notes',
+        MAX_UPLOAD_MB: '50',
+        LOG_LEVEL: 'debug',
+        CHROMIUM_PATH: '/opt/chromium/headless_shell',
+      }),
+    ).toEqual({
+      port: 8080,
+      host: '0.0.0.0',
+      dataDir: '/srv/notes',
+      maxUploadMb: 50,
+      logLevel: 'debug',
+      chromiumPath: '/opt/chromium/headless_shell',
+    })
   })
 })
 

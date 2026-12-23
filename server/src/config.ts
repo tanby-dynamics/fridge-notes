@@ -11,7 +11,12 @@ export interface Config {
   dataDir: string
   maxUploadMb: number
   logLevel: LogLevel
+  /** The Chromium that prints PDF exports. Debian's headless shell in the image. */
+  chromiumPath: string
 }
+
+/** Where the image's chromium-headless-shell package installs it. */
+export const DEFAULT_CHROMIUM_PATH = '/usr/bin/chromium-headless-shell'
 
 export class ConfigError extends Error {
   override name = 'ConfigError'
@@ -26,6 +31,8 @@ export function loadConfig(env: Env = process.env): Config {
     dataDir: nonEmpty(env, 'DATA_DIR', '/data'),
     maxUploadMb: wholeNumber(env, 'MAX_UPLOAD_MB', 1024, { min: 1 }),
     logLevel: oneOf(env, 'LOG_LEVEL', 'info', LOG_LEVELS),
+    // Not for operators: lets tests and development point exports at another Chromium.
+    chromiumPath: nonEmpty(env, 'CHROMIUM_PATH', DEFAULT_CHROMIUM_PATH),
   }
 }
 

@@ -10,7 +10,8 @@ import { createContext, useContext, useSyncExternalStore } from 'react'
 import { attachmentUrl, uploadAttachment, type Attachment } from '../api/attachments'
 import { FILE_NODE, IMAGE_NODE, UPLOAD_NODE } from '../note-text/convert'
 import { pastedFileKind } from '../note-text/paste'
-import { extLabel, formatSize, opensInBrowser } from './file-labels'
+import { opensInBrowser } from './file-labels'
+import { FilePillLabel, filePillClass } from './FilePill'
 
 /** The Note's complete Attachments, by id, for the node views. */
 export const AttachmentsContext = createContext<ReadonlyMap<number, Attachment>>(new Map())
@@ -147,13 +148,9 @@ function FileView({ node, selected, deleteNode }: NodeViewProps) {
     <NodeViewWrapper
       as="span"
       data-testid="file-pill"
-      className={`mx-0.5 inline-flex max-w-full items-center gap-1.5 rounded-full border px-2 py-0.5 align-baseline text-sm ${
-        selected ? 'border-sky-500 bg-sky-50 ring-2 ring-sky-500' : 'border-stone-300 bg-stone-100'
-      }`}
+      className={filePillClass(selected)}
     >
-      <span className="rounded bg-stone-700 px-1 text-[9px] font-bold text-white">{extLabel(name)}</span>
-      <span className="truncate">{name}</span>
-      {attachment && <span className="whitespace-nowrap text-stone-500">{formatSize(attachment.size)}</span>}
+      <FilePillLabel name={name} size={attachment?.size} />
       {selected && (
         <>
           <button type="button" className="rounded-full bg-sky-600 px-2 text-white" onClick={open}>

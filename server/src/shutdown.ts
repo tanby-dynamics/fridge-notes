@@ -1,6 +1,7 @@
 // Graceful shutdown: stop accepting connections, let in-flight requests finish
 // for up to `graceMs`, then cut what's left. Fastify runs the onClose hooks
-// (closing the database) only once the HTTP server has closed.
+// only once the HTTP server has closed: app.ts's closes the PDF browser
+// (Chromium) after any export in progress, and then the database.
 import type { FastifyInstance } from 'fastify'
 
 /** How long SIGTERM waits for in-flight requests. Compose's stop_grace_period is 15 s. */

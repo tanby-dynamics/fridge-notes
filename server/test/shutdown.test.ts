@@ -4,6 +4,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { describe, expect, it } from 'vitest'
 import { closeGracefully } from '../src/shutdown.js'
 import { startApp } from './harness.js'
+import { chromiumPath, NO_CHROMIUM } from './pdf-support.js'
 
 async function listeningApp(slowRoute: (release: Promise<void>) => Promise<unknown>) {
   const started = await startApp({ env: { LOG_LEVEL: 'info' } })
@@ -37,6 +38,20 @@ describe('closeGracefully', () => {
     expect(Date.now() - releasedAt).toBeLessThan(1000)
     await expect(fetch(`${url}/healthz`)).rejects.toThrow()
     expect(logs.map((l) => l.msg)).toEqual(expect.arrayContaining(['shutting down', 'shutdown complete']))
+  })
+
+  it.skipIf(!chromiumPath)(`closes the PDF browser (${chromiumPath ? 'with Chromium' : NO_CHROMIUM})`, async () => {
+    const { app, logs } = await startApp({ env: { CHROMIUM_PATH: chromiumPath!, LOG_LEVEL: 'info' } })
+    const { id } = (await app.inject({ method: 'GET', url: '/api/current' })).json()
+    expect((await app.inject({ method: 'GET', url: `/api/notes/${id}/pdf?tz=UTC` })).statusCode).toBe(200)
+    const pid = Number(logs.find((l) => l.msg === 'pdf browser started')!.pid)
+
+    await closeGracefully(app, { graceMs: 5000 })
+
+    const msgs = logs.map((l) => l.msg)
+    expect(logs.find((l) => l.msg === 'pdf browser closed')).toMatchObject({ reason: 'shutdown', pid })
+    expect(msgs.indexOf('pdf browser closed')).toBeLessThan(msgs.indexOf('shutdown complete'))
+    expect(() => process.kill(pid, 0)).toThrow()
   })
 
   it('gives up on requests still running after the grace period', async () => {

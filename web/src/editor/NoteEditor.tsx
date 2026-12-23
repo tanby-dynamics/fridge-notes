@@ -70,7 +70,7 @@ export function NoteEditor({ noteId, initial, attachments: loaded, untitledLabel
     content: textToDocument(initial, loaded),
     immediatelyRender: true,
     editorProps: {
-      attributes: { role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Note', class: 'note-editor' },
+      attributes: { role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Note', class: 'note-editor note-text' },
     },
     onUpdate: ({ editor }) => onChange(documentToText(editor.getJSON())),
   })
