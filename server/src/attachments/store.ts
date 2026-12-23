@@ -67,6 +67,8 @@ export interface AttachmentStore {
   list(noteId: number): Attachment[]
   /** The bytes of a complete Attachment (all of them, or a range), read one chunk at a time. */
   read(id: number, range?: ByteRange): AsyncGenerator<Buffer>
+  /** What a complete Attachment's own URL serves: the original, byte for byte. */
+  original(id: number): Servable | undefined
   /**
    * What a complete Attachment's display URL serves: an Image's display
    * variant, or the original when it has none.
@@ -259,6 +261,13 @@ export function createAttachmentStore(
     if (row) yield* readChunks(selectChunk, id, row.size, range)
   }
 
+  const originalOf = (row: AttachmentRow): Servable => ({
+    mimeType: row.mime_type,
+    filename: row.filename,
+    size: row.size,
+    read: (range) => readChunks(selectChunk, row.id, row.size, range),
+  })
+
   /** Bytes from chunk rows (an original's or a variant's), one chunk at a time. */
   async function* readChunks(
     select: typeof selectChunk,
@@ -286,6 +295,10 @@ export function createAttachmentStore(
     },
     list: (noteId) => selectForNote.all(noteId).map(toAttachment),
     read,
+    original(id) {
+      const row = selectComplete.get(id)
+      return row && originalOf(row)
+    },
     display(id) {
       const row = selectComplete.get(id)
       if (!row) return undefined
@@ -298,7 +311,7 @@ export function createAttachmentStore(
           read: (range) => readChunks(selectVariantChunk, id, variant.size, range),
         }
       }
-      return { mimeType: row.mime_type, filename: row.filename, size: row.size, read: (range) => read(id, range) }
+      return originalOf(row)
     },
     startSweeping() {
       sweep()

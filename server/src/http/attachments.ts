@@ -65,9 +65,9 @@ export function attachmentRoutes(attachments: AttachmentStore, { maxUploadMb }: 
       '/api/attachments/:id',
       { schema: { params: idParams } },
       async (req, reply) => {
-        const attachment = attachments.get(req.params.id)
-        if (!attachment) return reply.code(404).send({ error: 'attachment not found' })
-        return serve(req, reply, { ...attachment, read: (range) => attachments.read(attachment.id, range) })
+        const original = attachments.original(req.params.id)
+        if (!original) return reply.code(404).send({ error: 'attachment not found' })
+        return serve(req, reply, original)
       },
     )
 
