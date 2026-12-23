@@ -3,6 +3,7 @@
 // URLs in them, so a pasted link is a visible, clickable URL. A File pill or an
 // Image copied from this Note comes back as the same Attachment; one from another
 // Note is dropped.
+import { ownAttachments } from '@fridge-notes/shared'
 import { Extension } from '@tiptap/core'
 import { Fragment, Slice } from '@tiptap/pm/model'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
@@ -23,8 +24,7 @@ export const PasteFlattening = Extension.create<{ attachments: () => readonly At
             if (!html) return false // plain text pastes as plain text already
             const { schema } = view.state
             const attachments = options.attachments()
-            const own = new Set(attachments.map((a) => a.id))
-            const blocks = pastedHtmlToText(html, (id) => own.has(id))
+            const blocks = pastedHtmlToText(html, ownAttachments(attachments))
               .split('\n')
               .filter((line) => line !== '')
               .flatMap((line) => lineToBlocks(line, attachments))

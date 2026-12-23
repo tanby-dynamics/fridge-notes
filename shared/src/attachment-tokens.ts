@@ -2,7 +2,23 @@
 // body as `[[attachment:<id>]]`. A token counts only if its id is an Attachment
 // of the same Note; anything else is literal text, so there's no escaping.
 
+import type { AttachmentKind } from './note-text.js'
+
 const TOKEN = /\[\[attachment:(\d+)\]\]/g
+
+/**
+ * The isOwnAttachment test for a Note's Attachments: which token ids count.
+ * With a kind, only that kind's tokens do (an Image's token is a block, a
+ * File's sits inline).
+ */
+export function ownAttachments(
+  attachments: Iterable<{ id: number; kind?: AttachmentKind }>,
+  kind?: AttachmentKind,
+): (id: number) => boolean {
+  const ids = new Set<number>()
+  for (const a of attachments) if (kind === undefined || a.kind === kind) ids.add(a.id)
+  return (id) => ids.has(id)
+}
 
 /** The token for an Attachment, as it's stored in the body. */
 export const attachmentToken = (id: number): string => `[[attachment:${id}]]`

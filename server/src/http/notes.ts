@@ -1,4 +1,4 @@
-import { noteLinks } from '@fridge-notes/shared'
+import { noteLinks, ownAttachments } from '@fridge-notes/shared'
 import type { FastifyPluginAsync } from 'fastify'
 import type { AttachmentStore } from '../attachments/store.js'
 import type { Note, NotesStore } from '../notes/store.js'
@@ -25,8 +25,7 @@ export function notesRoutes(notes: NotesStore, attachments: AttachmentStore): Fa
   // The Links come with it too, for the Attachments and links sheet.
   const full = (note: Note) => {
     const own = attachments.list(note.id)
-    const ids = new Set(own.map((a) => a.id))
-    return { ...note, attachments: own, links: noteLinks(note.body, (id) => ids.has(id)) }
+    return { ...note, attachments: own, links: noteLinks(note.body, ownAttachments(own)) }
   }
   const found = (note: Note | undefined) => note && full(note)
 

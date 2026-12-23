@@ -8,6 +8,7 @@
 // it can't change a Note's revision.
 import { stripTokens } from '@fridge-notes/shared'
 import type { Db } from '../db/database.js'
+import { OWN_ATTACHMENT_IDS, ownAttachmentIds } from '../note-text/own-attachments.js'
 
 export interface SearchIndex {
   /**
@@ -71,14 +72,13 @@ interface Source {
 
 const SOURCE = `
   SELECT id, title, body,
-    (SELECT group_concat(id) FROM attachments WHERE note_id = notes.id AND status = 'complete') AS attachment_ids,
+    ${OWN_ATTACHMENT_IDS} AS attachment_ids,
     (SELECT group_concat(filename, char(10)) FROM
        (SELECT filename FROM attachments WHERE note_id = notes.id AND status = 'complete' ORDER BY id)) AS filenames
   FROM notes`
 
 function rowFrom(source: Source): [string, string, string] {
-  const own = new Set(source.attachment_ids?.split(',').map(Number))
-  return [source.title ?? '', stripTokens(source.body, (id) => own.has(id)), source.filenames ?? '']
+  return [source.title ?? '', stripTokens(source.body, ownAttachmentIds(source.attachment_ids)), source.filenames ?? '']
 }
 
 /**

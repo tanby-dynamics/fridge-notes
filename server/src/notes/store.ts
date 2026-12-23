@@ -2,6 +2,7 @@
 // note invariant: exactly one Current note always exists.
 import { normaliseTitle, type NoteText } from '@fridge-notes/shared'
 import type { Db } from '../db/database.js'
+import { OWN_ATTACHMENT_IDS, ownAttachmentIds } from '../note-text/own-attachments.js'
 import { previewOf } from '../note-text/preview.js'
 import { createSearchIndex, type SearchIndex, type SnippetPart } from '../search/index.js'
 
@@ -113,7 +114,7 @@ export function createNotesStore(
     // The head of the body is plenty for a one-line preview. The Note's
     // complete Attachments decide which of its tokens count.
     `SELECT id, title, substr(body, 1, 2000) AS head, created_at,
-       (SELECT group_concat(a.id) FROM attachments a WHERE a.note_id = notes.id AND a.status = 'complete') AS attachment_ids
+       ${OWN_ATTACHMENT_IDS} AS attachment_ids
      FROM notes
      ORDER BY created_at DESC, id DESC`,
   )
@@ -122,7 +123,7 @@ export function createNotesStore(
     selectList.all().map((row) => ({
       id: row.id,
       title: row.title,
-      preview: previewOf(row.head, new Set(row.attachment_ids?.split(',').map(Number))),
+      preview: previewOf(row.head, ownAttachmentIds(row.attachment_ids)),
       createdAt: row.created_at,
     }))
 

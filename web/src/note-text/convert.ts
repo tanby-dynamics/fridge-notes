@@ -9,7 +9,7 @@
 //
 // Links aren't stored: they're found again with the shared linkify rule each
 // time text becomes a document, and dropped again on the way back.
-import { attachmentToken, findLinks, normaliseTitle, splitAtTokens, type AttachmentKind, type NoteText } from '@fridge-notes/shared'
+import { attachmentToken, findLinks, normaliseTitle, ownAttachments, splitAtTokens, type AttachmentKind, type NoteText } from '@fridge-notes/shared'
 import type { JSONContent } from '@tiptap/core'
 
 /** What the conversion needs to know of a Note's Attachments. */
@@ -47,8 +47,7 @@ function linkified(text: string): JSONContent[] {
  * URL never runs into a token.
  */
 export function lineToContent(line: string, attachments: readonly AttachmentRef[] = []): JSONContent[] {
-  const files = new Set(attachments.filter((a) => a.kind === 'file').map((a) => a.id))
-  return splitAtTokens(line, (id) => files.has(id)).flatMap((segment) =>
+  return splitAtTokens(line, ownAttachments(attachments, 'file')).flatMap((segment) =>
     'text' in segment ? linkified(segment.text) : [{ type: FILE_NODE, attrs: { attachmentId: segment.attachmentId } }],
   )
 }
@@ -60,8 +59,7 @@ export function lineToContent(line: string, attachments: readonly AttachmentRef[
  * becomes a paragraph.
  */
 export function lineToBlocks(line: string, attachments: readonly AttachmentRef[] = []): JSONContent[] {
-  const images = new Set(attachments.filter((a) => a.kind === 'image').map((a) => a.id))
-  const segments = splitAtTokens(line, (id) => images.has(id))
+  const segments = splitAtTokens(line, ownAttachments(attachments, 'image'))
   if (segments.length === 0) return [node('paragraph', [])]
   return segments.map((segment) =>
     'text' in segment
