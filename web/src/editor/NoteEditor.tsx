@@ -9,23 +9,25 @@ import { EditorContent, useEditor, useEditorState } from '@tiptap/react'
 import { Selection } from '@tiptap/pm/state'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import type { Attachment } from '../api/attachments'
-import type { NoteText } from '@fridge-notes/shared'
-import { documentToText, IMAGE_NODE, textToDocument, TITLE_NODE } from '../note-text/convert'
+import type { Attachment, NoteText } from '@fridge-notes/shared'
+import { KINDS, kindOfNode } from '../attachment-kinds'
+import { documentToText, textToDocument, TITLE_NODE } from '../note-text/convert'
 import { AddButton } from './AddButton'
 import { EnterOnly } from './enter'
 import { AttachmentsContext } from './attachments-context'
-import { FileNode, insertUploads, UploadNode, UploadPasteAndDrop, type UploadTarget } from './files'
+import { FileNode } from './files'
 import { useImageStrip } from './ImageStrip'
 import { ImageNode, ImageViewContext } from './images'
 import { LinkPill } from './LinkPill'
 import { Links } from './links'
 import { PasteFlattening } from './paste'
 import { Title } from './title'
+import { UploadPasteAndDrop } from './upload-paste-drop'
+import { insertUploads, UploadNode, type UploadTarget } from './uploads'
 
 export interface NoteEditorProps {
-  /** A promise while ✎ New's Note is still being made: uploads wait for it. */
-  noteId: number | Promise<number>
+  /** The Note's id, which uploads wait for while ✎ New's Note is still being made (PendingNote's id). */
+  noteId: Promise<number>
   initial: NoteText
   /** The Note's complete Attachments, which its tokens refer to. */
   attachments: readonly Attachment[]
@@ -105,15 +107,16 @@ export function NoteEditor({
 
   const byId = useMemo(() => new Map(attachments.map((a) => [a.id, a])), [attachments])
 
-  // The full-screen View: every Image in the document, in order, opened at the tapped one.
+  // The full-screen View: every viewable Attachment (Image) in the document, in order, opened at the tapped one.
   const { open: openStrip, strip } = useImageStrip()
   const view = (id: number) => {
-    const images: Attachment[] = []
+    const shown: Attachment[] = []
     editor.state.doc.descendants((node) => {
-      const image = node.type.name === IMAGE_NODE ? byId.get(Number(node.attrs.attachmentId)) : undefined
-      if (image) images.push(image)
+      const kind = kindOfNode(node.type.name)
+      const attachment = kind && KINDS[kind].viewable ? byId.get(Number(node.attrs.attachmentId)) : undefined
+      if (attachment) shown.push(attachment)
     })
-    openStrip(images, Math.max(0, images.findIndex((a) => a.id === id)))
+    openStrip(shown, Math.max(0, shown.findIndex((a) => a.id === id)))
   }
 
   return (

@@ -4,9 +4,10 @@
 //
 // Opening the strip pushes a history entry, so the phone's Back closes it;
 // Done goes back too, taking that entry off again.
+import type { Attachment } from '@fridge-notes/shared'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { attachmentUrl, imageUrl, type Attachment } from '../api/attachments'
+import { attachmentUrl, imageUrl } from '../api/attachments'
 import { useEscape } from '../use-escape'
 
 /** Marks the history entry the open strip pushed. */

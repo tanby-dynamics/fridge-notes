@@ -1,27 +1,5 @@
-// The client side of the Attachment API. Shapes mirror server/src/attachments/store.ts.
-import { opensInBrowser, type AttachmentKind } from '@fridge-notes/shared'
-
-export interface Attachment {
-  id: number
-  noteId: number
-  kind: AttachmentKind
-  filename: string
-  /** As the browser sent it. */
-  mimeType: string
-  /** Bytes. */
-  size: number
-  /** ISO 8601, UTC. */
-  createdAt: string
-  /**
-   * An Image's upright pixel size, as the server read it at upload; null when
-   * it couldn't (a HEIC, a corrupt file) and always null for a File. The
-   * display variant has the same aspect ratio, so these reserve its space.
-   */
-  width: number | null
-  height: number | null
-  /** Whether imageUrl serves a display variant (WebP, at most 1600 px wide) rather than the original. */
-  hasVariant: boolean
-}
+// The client side of the Attachment API. Its shapes are shared/src/api.ts.
+import { opensInBrowser, type Attachment, type AttachmentKind } from '@fridge-notes/shared'
 
 /** Where an Attachment's original is served, byte for byte. */
 export const attachmentUrl = (id: number) => `/api/attachments/${id}`

@@ -1,10 +1,10 @@
 // Notes store: the one module that reads and writes Notes. It owns the Current
 // note invariant: exactly one Current note always exists.
-import { normaliseTitle, type NoteText } from '@fridge-notes/shared'
+import { normaliseTitle, type NoteSummary, type NoteText, type SearchResult } from '@fridge-notes/shared'
 import { reclaimSpace, type Db } from '../db/database.js'
 import { OWN_ATTACHMENT_IDS, ownAttachmentIds } from '../note-text/own-attachments.js'
 import { previewOf } from '../note-text/preview.js'
-import { createSearchIndex, type SearchIndex, type SnippetPart } from '../search/index.js'
+import { createSearchIndex, type SearchIndex } from '../search/index.js'
 
 export interface Note extends NoteText {
   id: number
@@ -13,16 +13,6 @@ export interface Note extends NoteText {
   updatedAt: string
   /** Goes up on every save. */
   revision: number
-}
-
-/** One row of the notes list. */
-export interface NoteSummary {
-  id: number
-  title: string | null
-  /** One line of the body's text; empty when there's none. */
-  preview: string
-  /** ISO 8601, UTC. */
-  createdAt: string
 }
 
 export interface NotesStore {
@@ -50,12 +40,6 @@ export interface NotesStore {
    * empty Note when none remain. undefined (and no change) when there's no such Note.
    */
   delete(id: number): Note | undefined
-}
-
-/** A row of the notes list that matched a search. */
-export interface SearchResult extends NoteSummary {
-  /** Why it matched, with the matching words marked. */
-  snippet: SnippetPart[]
 }
 
 interface NoteRow {

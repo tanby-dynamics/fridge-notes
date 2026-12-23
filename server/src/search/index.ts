@@ -6,7 +6,7 @@
 // same transaction as the change that made it stale (a save, an Attachment
 // completing, a Note being created or deleted). It never touches `notes`, so
 // it can't change a Note's revision.
-import { stripTokens } from '@fridge-notes/shared'
+import { stripTokens, type SnippetPart } from '@fridge-notes/shared'
 import type { Db } from '../db/database.js'
 import { OWN_ATTACHMENT_IDS, ownAttachmentIds } from '../note-text/own-attachments.js'
 
@@ -26,12 +26,6 @@ export interface SearchHit {
   /** The Note's id. */
   id: number
   snippet: SnippetPart[]
-}
-
-/** A run of a snippet's text; `match` when it's a word that matched. */
-export interface SnippetPart {
-  text: string
-  match?: true
 }
 
 /** How many words a snippet shows, at most. */

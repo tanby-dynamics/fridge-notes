@@ -4,7 +4,7 @@
 //
 // A row is an Attachment only once it's complete. While bytes are arriving it
 // is 'uploading', and nothing outside this module ever sees it.
-import type { AttachmentKind } from '@fridge-notes/shared'
+import type { Attachment, AttachmentKind } from '@fridge-notes/shared'
 import type { FastifyBaseLogger } from 'fastify'
 import { isDiskFull, reclaimSpace, type Db } from '../db/database.js'
 import { DISPLAY_MIME_TYPE, prepareImage, type PreparedImage } from '../images/variants.js'
@@ -12,24 +12,6 @@ import { createSearchIndex, type SearchIndex } from '../search/index.js'
 import { createSerialQueue } from '../serial-queue.js'
 
 export const CHUNK_SIZE = 1024 * 1024
-
-export interface Attachment {
-  id: number
-  noteId: number
-  kind: AttachmentKind
-  filename: string
-  /** As the client sent it. */
-  mimeType: string
-  /** Bytes. */
-  size: number
-  /** ISO 8601, UTC. */
-  createdAt: string
-  /** An Image's upright pixel size, when it could be read; always null for a File. */
-  width: number | null
-  height: number | null
-  /** Whether the display URL serves a display variant rather than the original. */
-  hasVariant: boolean
-}
 
 /** Bytes to serve: an Attachment's original, or what its display URL shows. */
 export interface Servable {

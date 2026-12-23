@@ -2,8 +2,7 @@
 // sidebar. Rows are newest created first (the server's order); the Current
 // note's row is highlighted. The search box above them filters the rows in
 // place, and a matching row shows why it matched instead of its preview.
-import type { NoteSummary, SearchResult, SnippetPart } from '../api/notes'
-import { noteLabel } from '@fridge-notes/shared'
+import { noteLabel, type NoteSummary, type SearchResult, type SnippetPart } from '@fridge-notes/shared'
 import { listTimeLabel } from '../note-label'
 
 export interface NotesListProps {

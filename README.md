@@ -123,7 +123,7 @@ Anything else: allow request bodies a little over `MAX_UPLOAD_MB`, don't buffer 
 
 ## Development
 
-Needs Node 22 or later. `npm install` or `npm ci` at the root installs every workspace (`shared`, `server`, `web`, `e2e`) and builds `shared`, the pure functions that the server and the web client both import, such as Link extraction. After changing `shared`, rebuild it with `npm run build -w shared`. No C++ build tools are needed: `tools/node-gyp-prebuilt` makes npm use better-sqlite3's prebuilt binary instead of compiling it, so keep `install-links=true` in `.npmrc` and run npm from the root.
+Needs Node 22 or later. `npm install` or `npm ci` at the root installs every workspace (`shared`, `server`, `web`, `e2e`) and builds `shared`, which both the server and the web client import: the contract between them (the HTTP API's wire types and the print renderer's) and the pure rules for a Note's text, such as Link extraction. After changing `shared`, rebuild it with `npm run build -w shared`. No C++ build tools are needed: `tools/node-gyp-prebuilt` makes npm use better-sqlite3's prebuilt binary instead of compiling it, so keep `install-links=true` in `.npmrc` and run npm from the root.
 
 - `npm run dev:server` and `npm run dev:web` run the API on port 3000 and the Vite dev server, which proxies `/api` to it. Set `DATA_DIR` to somewhere writable, such as `DATA_DIR=.data`.
 - `npm run build` then `npm start` runs the built app as one process.
