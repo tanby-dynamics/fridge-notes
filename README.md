@@ -9,7 +9,7 @@ An easy way to share notes on your homelab. No security, no users.
 
 ## Development
 
-Needs Node 22 or later. `npm install` at the root installs every workspace (`server`, `web`, `e2e`).
+Needs Node 22 or later. `npm install` or `npm ci` at the root installs every workspace (`server`, `web`, `e2e`). No C++ build tools are needed: `tools/node-gyp-prebuilt` makes npm use better-sqlite3's prebuilt binary instead of compiling it, so keep `install-links=true` in `.npmrc` and run npm from the root.
 
 - `npm run dev:server` and `npm run dev:web` run the API on port 3000 and the Vite dev server, which proxies `/api` to it. Set `DATA_DIR` to somewhere writable, such as `DATA_DIR=.data`.
 - `npm run build` then `npm start` runs the built app as one process.
