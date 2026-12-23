@@ -1,6 +1,8 @@
-// What the server and the web client share: the domain's words for a Note's
-// text, pure functions over it (Links, Attachment tokens, labels, which types
-// open in the browser) and the print renderer's contract.
+// What the server and the web client share, so neither restates the other:
+// the contract between them (the HTTP API's wire types and the print
+// renderer's), and the pure rules for a Note's text (its Title, Links,
+// Attachment tokens, labels, which types open in the browser).
+export type { Attachment, NoteSummary, SearchResult, SnippetPart } from './api.js'
 export { extractLinks, findLinks, noteLinks, type LinkMatch } from './links.js'
 export { ATTACHMENT_KINDS, normaliseTitle, type AttachmentKind, type NoteText } from './note-text.js'
 export { opensInBrowser } from './attachment-serving.js'

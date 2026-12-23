@@ -1,4 +1,11 @@
-import { creationDateLabel, noteLabel, type NoteText } from '@fridge-notes/shared'
+import {
+  creationDateLabel,
+  noteLabel,
+  type Attachment,
+  type NoteSummary,
+  type NoteText,
+  type SearchResult,
+} from '@fridge-notes/shared'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   createNote,
@@ -10,10 +17,7 @@ import {
   setCurrentNote,
   HttpError,
   type Note,
-  type NoteSummary,
-  type SearchResult,
 } from './api/notes'
-import type { Attachment } from './api/attachments'
 import { createAutosaver } from './editor/autosave'
 import { ChangedElsewhereBanner } from './editor/ChangedElsewhereBanner'
 import { useChangedElsewhere } from './editor/changed-elsewhere'

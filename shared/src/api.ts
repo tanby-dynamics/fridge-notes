@@ -1,0 +1,48 @@
+// The HTTP API's wire types: the JSON shapes the server sends and the web
+// client reads. Both sides import them from here, so neither restates the other.
+import type { AttachmentKind } from './note-text.js'
+
+/** A complete Attachment of a Note. An upload in progress isn't one yet. */
+export interface Attachment {
+  id: number
+  noteId: number
+  kind: AttachmentKind
+  filename: string
+  /** As the client sent it. */
+  mimeType: string
+  /** Bytes. */
+  size: number
+  /** ISO 8601, UTC. */
+  createdAt: string
+  /**
+   * An Image's upright pixel size, as the server read it at upload; null when
+   * it couldn't (a HEIC, a corrupt file) and always null for a File. The
+   * display variant has the same aspect ratio, so these reserve its space.
+   */
+  width: number | null
+  height: number | null
+  /** Whether the display URL serves a display variant (WebP, at most 1600 px wide) rather than the original. */
+  hasVariant: boolean
+}
+
+/** One row of the notes list. */
+export interface NoteSummary {
+  id: number
+  title: string | null
+  /** One line of the body's text; empty when there's none. */
+  preview: string
+  /** ISO 8601, UTC. */
+  createdAt: string
+}
+
+/** A run of a snippet's text; `match` when it's a word that matched. */
+export interface SnippetPart {
+  text: string
+  match?: true
+}
+
+/** A row of the notes list that matched a search. */
+export interface SearchResult extends NoteSummary {
+  /** Why it matched: a line of the body or Title, or the matching filename, with the matching words marked. */
+  snippet: SnippetPart[]
+}

@@ -1,6 +1,5 @@
-// The client side of the HTTP API. Shapes mirror server/src/notes/store.ts.
-import type { NoteText } from '@fridge-notes/shared'
-import type { Attachment } from './attachments'
+// The client side of the HTTP API. Its list and search shapes are shared/src/api.ts.
+import type { Attachment, NoteSummary, NoteText, SearchResult } from '@fridge-notes/shared'
 
 export interface Note extends NoteText {
   id: number
@@ -48,30 +47,8 @@ export function saveNote(id: number, text: NoteText, options: { keepalive?: bool
   }).then((r) => json<Note>(r))
 }
 
-/** One row of the notes list. Mirrors NoteSummary in server/src/notes/store.ts. */
-export interface NoteSummary {
-  id: number
-  title: string | null
-  /** One line of the body's text; empty when there's none. */
-  preview: string
-  /** ISO 8601, UTC. */
-  createdAt: string
-}
-
 /** Every Note, newest created first. */
 export const listNotes = (): Promise<NoteSummary[]> => fetch('/api/notes').then((r) => json<NoteSummary[]>(r))
-
-/** A run of a snippet's text; `match` when it's a word that matched. Mirrors server/src/search/index.ts. */
-export interface SnippetPart {
-  text: string
-  match?: true
-}
-
-/** A row of the notes list that matched a search. */
-export interface SearchResult extends NoteSummary {
-  /** Why it matched: a line of the body or Title, or the matching filename. */
-  snippet: SnippetPart[]
-}
 
 /** The Notes matching `q` (every word must start a word), newest created first. */
 export const searchNotes = (q: string): Promise<SearchResult[]> =>

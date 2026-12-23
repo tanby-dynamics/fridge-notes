@@ -2,7 +2,7 @@
   "name": "@fridge-notes/shared",
   "version": "0.1.0",
   "private": true,
-  "description": "Pure functions shared by the server and the web client.",
+  "description": "The contract between the server and the web client (the HTTP API's wire types, the print renderer's), and the pure rules for a Note's text.",
   "type": "module",
   "exports": {
     ".": {

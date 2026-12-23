@@ -3,12 +3,12 @@
 // Image or File uploads, and paste and drop of files. A finished upload
 // becomes a File's pill here, or an Image through placeImage (images.tsx). Both nodes are atoms that hold only an id; everything shown comes
 // from the Note's Attachment list or the upload's progress.
-import type { AttachmentKind } from '@fridge-notes/shared'
+import type { Attachment, AttachmentKind } from '@fridge-notes/shared'
 import { Extension, Node, type Editor } from '@tiptap/core'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react'
 import { useContext, useSyncExternalStore } from 'react'
-import { openAttachmentProps, uploadAttachment, type Attachment } from '../api/attachments'
+import { openAttachmentProps, uploadAttachment } from '../api/attachments'
 import { FILE_NODE, UPLOAD_NODE } from '../note-text/convert'
 import { pastedFileKind } from '../note-text/paste'
 import { AttachmentsContext } from './attachments-context'
