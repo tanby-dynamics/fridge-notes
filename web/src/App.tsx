@@ -174,7 +174,9 @@ function CurrentNote({ note, autofocus, onSaved, onReloaded, topBar }: CurrentNo
       )}
       <main className="mx-auto max-w-prose px-4 pb-40 pt-6">
         <NoteEditor
+          noteId={note.id}
           initial={{ title: note.title, body: note.body }}
+          attachments={note.attachments}
           untitledLabel={creationDateLabel(note.createdAt)}
           onChange={onChange}
           autofocus={autofocus}

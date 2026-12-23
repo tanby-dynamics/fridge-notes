@@ -127,3 +127,23 @@ describe('a whole page', () => {
     ['leaves out empty paragraphs', '<p>a</p><p><br></p><p> </p><p>b</p>', 'a\nb'],
   ])
 })
+
+describe('File pills copied from a Note', () => {
+  const own = (id: number) => id === 7
+
+  it('paste back as their token when they are the Note’s own', () => {
+    expect(pastedHtmlToText('<p>see <span data-file="" data-attachment-id="7"></span> page 4</p>', own)).toBe(
+      'see [[attachment:7]] page 4',
+    )
+  })
+
+  it('are dropped when they belong to another Note', () => {
+    expect(pastedHtmlToText('<p>see <span data-file="" data-attachment-id="8"></span> page 4</p>', own)).toBe(
+      'see page 4',
+    )
+  })
+
+  it('are dropped when nothing says which Attachments are the Note’s', () => {
+    expect(pastedHtmlToText('<p>a <span data-file="" data-attachment-id="7"></span></p>')).toBe('a')
+  })
+})

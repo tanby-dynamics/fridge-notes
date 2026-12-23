@@ -83,9 +83,15 @@ export function createNotesStore(db: Db, now: () => Date = () => new Date()): No
      WHERE id = ? RETURNING *`,
   )
 
-  const selectList = db.prepare<[], { id: number; title: string | null; head: string; created_at: string }>(
-    // The head of the body is plenty for a one-line preview.
-    `SELECT id, title, substr(body, 1, 2000) AS head, created_at FROM notes
+  const selectList = db.prepare<
+    [],
+    { id: number; title: string | null; head: string; created_at: string; attachment_ids: string | null }
+  >(
+    // The head of the body is plenty for a one-line preview. The Note's
+    // complete Attachments decide which of its tokens count.
+    `SELECT id, title, substr(body, 1, 2000) AS head, created_at,
+       (SELECT group_concat(a.id) FROM attachments a WHERE a.note_id = notes.id AND a.status = 'complete') AS attachment_ids
+     FROM notes
      ORDER BY created_at DESC, id DESC`,
   )
 
@@ -115,7 +121,7 @@ export function createNotesStore(db: Db, now: () => Date = () => new Date()): No
       selectList.all().map((row) => ({
         id: row.id,
         title: row.title,
-        preview: previewOf(row.head),
+        preview: previewOf(row.head, new Set(row.attachment_ids?.split(',').map(Number))),
         createdAt: row.created_at,
       })),
     get(id) {

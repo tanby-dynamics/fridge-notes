@@ -47,3 +47,7 @@ function assertWritable(dataDir: string) {
     )
   }
 }
+
+/** SQLite's SQLITE_FULL: the disk (or the database's size limit) is full. better-sqlite3 names its result codes. */
+export const isDiskFull = (err: unknown): boolean =>
+  typeof err === 'object' && err !== null && 'code' in err && err.code === 'SQLITE_FULL'

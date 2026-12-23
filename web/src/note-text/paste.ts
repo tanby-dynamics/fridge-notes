@@ -1,6 +1,7 @@
 // Paste flattening, part of the note-text conversion module: pasted HTML
 // becomes the stored body format (ADR 0003), plain paragraphs one per line.
 // Nothing pasted keeps formatting or hides a URL behind a label.
+import { attachmentToken } from '@fridge-notes/shared'
 
 /** Elements that start and end a paragraph. */
 const BLOCKS = new Set([
@@ -32,7 +33,7 @@ function linkText(label: string, href: string): string {
 }
 
 /** The paragraphs the nodes flatten to, with empty ones left out. */
-function flatten(nodes: Iterable<Node>): string[] {
+function flatten(nodes: Iterable<Node>, isOwnAttachment: (id: number) => boolean): string[] {
   const lines: string[] = []
   let line = ''
   /** How many lists the walk is inside. */
@@ -77,18 +78,24 @@ function flatten(nodes: Iterable<Node>): string[] {
     const el = node as Element
     const tag = el.tagName.toUpperCase()
     if (DROPPED.has(tag)) return
+    if (el.hasAttribute('data-attachment-id')) {
+      // A File pill copied from a Note: its token again, if it's this Note's own.
+      const id = Number(el.getAttribute('data-attachment-id'))
+      if (Number.isInteger(id) && id > 0 && isOwnAttachment(id)) line += attachmentToken(id)
+      return
+    }
     if (tag === 'BR') return end()
     if (tag === 'UL' || tag === 'OL') return list(el)
     if (tag === 'TR') {
       // One paragraph per row; header rows are rows like any other.
       end()
       const cells = Array.from(el.children).filter((cell) => cell.tagName === 'TD' || cell.tagName === 'TH')
-      const row = cells.map((cell) => flatten(cell.childNodes).join(' '))
+      const row = cells.map((cell) => flatten(cell.childNodes, isOwnAttachment).join(' '))
       if (row.some((cell) => cell !== '')) lines.push(row.join(' | '))
       return
     }
     if (tag === 'A') {
-      line += linkText(flatten(el.childNodes).join(' '), el.getAttribute('href') ?? '')
+      line += linkText(flatten(el.childNodes, isOwnAttachment).join(' '), el.getAttribute('href') ?? '')
       return
     }
     const block = BLOCKS.has(tag)
@@ -102,8 +109,12 @@ function flatten(nodes: Iterable<Node>): string[] {
   return lines
 }
 
-/** Flattens pasted HTML to stored body text: one line per paragraph. */
-export function pastedHtmlToText(html: string): string {
+/**
+ * Flattens pasted HTML to stored body text: one line per paragraph. A File
+ * pill copied from a Note becomes its token when the id is one of this Note's
+ * Attachments, and is dropped otherwise (ADR 0003).
+ */
+export function pastedHtmlToText(html: string, isOwnAttachment: (id: number) => boolean = () => false): string {
   const doc = new DOMParser().parseFromString(html, 'text/html')
-  return flatten(doc.body.childNodes).join('\n')
+  return flatten(doc.body.childNodes, isOwnAttachment).join('\n')
 }
