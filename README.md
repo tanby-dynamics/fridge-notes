@@ -38,4 +38,5 @@ Needs Node 22 or later. `npm install` or `npm ci` at the root installs every wor
 - `npm run dev:server` and `npm run dev:web` run the API on port 3000 and the Vite dev server, which proxies `/api` to it. Set `DATA_DIR` to somewhere writable, such as `DATA_DIR=.data`.
 - `npm run build` then `npm start` runs the built app as one process.
 - `npm test` runs every test seam: `npm run test:api` (the HTTP API, in process), `npm run test:text` (the note-text conversion module) and `npm run test:e2e` (Playwright against the built app; run `npx -w e2e playwright install chromium` once first).
+- After adding or changing a migration, run `npm run schema:snapshot` and commit `server/test/schema.snapshot.sql`. `npm run test:api` fails while the migrated schema differs from it.
 - `npm run image:build` builds the image as `fridge-notes:local`. With Docker, `IMAGE=fridge-notes:local npm run test:container` checks it: it runs the compose example above, a read-only `DATA_DIR` and `docker stop`. To run the Playwright suite against a running image, set `E2E_BASE_URL` (for example `http://127.0.0.1:3000`) and start the container on an empty data volume.

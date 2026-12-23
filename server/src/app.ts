@@ -3,9 +3,9 @@
 import Fastify, { LogController } from 'fastify'
 import { readFileSync, statfsSync } from 'node:fs'
 import type { Config } from './config.js'
-import { openDatabase } from './db/database.js'
-import { migrate } from './db/migrator.js'
-import { migrations } from './db/migrations/index.js'
+import type { Migration } from './db/migrator.js'
+import { migrations as allMigrations } from './db/migrations/index.js'
+import { openUpgradedDatabase } from './db/upgrade.js'
 import { healthRoutes } from './http/health.js'
 import { notesRoutes } from './http/notes.js'
 import { DEFAULT_WEB_ROOT, webRoutes } from './http/web.js'
@@ -14,6 +14,8 @@ import { createNotesStore } from './notes/store.js'
 export interface BuildOptions {
   /** The built web package to serve. Skipped when it hasn't been built. */
   webRoot?: string
+  /** The migration list. Only tests replace it, to inject faults. */
+  migrations?: readonly Migration[]
   /** Where JSON log lines go. Stdout by default. */
   logStream?: { write(line: string): void }
 }
@@ -25,7 +27,7 @@ export const VERSION: string = JSON.parse(
 
 export async function buildApp(
   config: Config,
-  { webRoot = DEFAULT_WEB_ROOT, logStream }: BuildOptions = {},
+  { webRoot = DEFAULT_WEB_ROOT, migrations = allMigrations, logStream }: BuildOptions = {},
 ) {
   const app = Fastify({
     logger: { level: config.logLevel, ...(logStream && { stream: logStream }) },
@@ -44,9 +46,10 @@ export async function buildApp(
     )
   })
 
-  const db = openDatabase(config.dataDir)
+  // Throws (and leaves the database as it was) when the upgrade can't be done
+  // safely; main.ts turns that into a non-zero exit.
+  const { db, schema } = openUpgradedDatabase(config.dataDir, migrations, app.log)
   app.addHook('onClose', async () => db.close())
-  const schema = migrate(db, migrations)
 
   const notes = createNotesStore(db)
 

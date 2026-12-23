@@ -10,6 +10,8 @@ export interface Autosaver<T> {
   flush(): Promise<void>
   /** True while a change is waiting to be saved. */
   readonly pending: boolean
+  /** Drops any pending change unsaved. Resolves once a save already under way has finished. */
+  discard(): Promise<void>
   dispose(): void
 }
 
@@ -48,6 +50,12 @@ export function createAutosaver<T>(
     flush: run,
     get pending() {
       return pending !== undefined
+    },
+    discard() {
+      clearTimeout(timer)
+      timer = undefined
+      pending = undefined
+      return inFlight
     },
     dispose() {
       clearTimeout(timer)

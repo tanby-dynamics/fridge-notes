@@ -16,6 +16,7 @@
     "test:api": "npm test -w server",
     "test:text": "npm test -w web",
     "test:e2e": "npm test -w e2e",
+    "schema:snapshot": "npm run schema:snapshot -w server",
     "test": "npm run test:api && npm run test:text && npm run test:e2e",
     "test:container": "npm run test:container -w e2e",
     "image:build": "docker build -t fridge-notes:local ."
