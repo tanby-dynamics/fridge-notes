@@ -39,10 +39,9 @@ function assertWritable(dataDir: string) {
     writeFileSync(probe, '')
     rmSync(probe)
   } catch (err) {
-    const uid = process.getuid?.()
     const reason = err instanceof Error && 'code' in err ? String(err.code) : String(err)
     throw new DataDirError(
-      `DATA_DIR ${dataDir} is not writable${uid === undefined ? '' : ` by uid ${uid}`} (${reason}). ` +
+      `DATA_DIR ${dataDir} is not ${writableByUs()} (${reason}). ` +
         'Make it writable: for a bind mount, chown 1000:1000 the host directory or set the container\'s user: to its owner.',
     )
   }
@@ -51,3 +50,32 @@ function assertWritable(dataDir: string) {
 /** SQLite's SQLITE_FULL: the disk (or the database's size limit) is full. better-sqlite3 names its result codes. */
 export const isDiskFull = (err: unknown): boolean =>
   typeof err === 'object' && err !== null && 'code' in err && err.code === 'SQLITE_FULL'
+
+/** "writable", and by whom when the platform says: the image runs as uid 1000. */
+export function writableByUs(): string {
+  const uid = process.getuid?.()
+  return uid === undefined ? 'writable' : `writable by uid ${uid}`
+}
+
+/**
+ * Writes a consistent, compacted copy of the database to `path` with VACUUM
+ * INTO, while other connections keep writing. On failure (a full disk, say)
+ * the partial copy is removed before the error is rethrown.
+ */
+export function vacuumInto(db: Db, path: string): void {
+  try {
+    db.prepare('VACUUM INTO ?').run(path)
+  } catch (err) {
+    try {
+      rmSync(path, { force: true })
+    } catch {
+      // Whatever stands there isn't ours to remove.
+    }
+    throw err
+  }
+}
+
+/** Returns freed pages to the filesystem (auto_vacuum is INCREMENTAL, ADR 0001). */
+export const reclaimSpace = (db: Db): void => {
+  db.pragma('incremental_vacuum')
+}

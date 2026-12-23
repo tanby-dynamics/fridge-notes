@@ -6,7 +6,7 @@
 // is 'uploading', and nothing outside this module ever sees it.
 import type { AttachmentKind } from '@fridge-notes/shared'
 import type { FastifyBaseLogger } from 'fastify'
-import { isDiskFull, type Db } from '../db/database.js'
+import { isDiskFull, reclaimSpace, type Db } from '../db/database.js'
 import { DISPLAY_MIME_TYPE, prepareImage, type PreparedImage } from '../images/variants.js'
 import { createSearchIndex, type SearchIndex } from '../search/index.js'
 import { createSerialQueue } from '../serial-queue.js'
@@ -247,15 +247,12 @@ export function createAttachmentStore(
       deleteAttachment.run(id) // its chunks go with it
       if (isDiskFull(err)) {
         // Give the space straight back, so the next write can use it.
-        reclaimSpace()
+        reclaimSpace(db)
         log.warn({ attachmentId: id, noteId }, 'the disk is full: an upload failed and its chunks were deleted')
       }
       throw err
     }
   }
-
-  /** Returns freed pages to the filesystem (auto_vacuum is INCREMENTAL, ADR 0001). */
-  const reclaimSpace = () => db.pragma('incremental_vacuum')
 
   async function* read(id: number, range?: ByteRange): AsyncGenerator<Buffer> {
     const row = selectComplete.get(id)
@@ -315,7 +312,7 @@ export function createAttachmentStore(
     const cutoff = new Date(now().getTime() - ABANDONED_AFTER_MS).toISOString()
     const { changes } = deleteAbandoned.run(cutoff)
     if (changes > 0) {
-      reclaimSpace()
+      reclaimSpace(db)
       log.info({ deleted: changes }, 'swept abandoned uploads')
     }
   }

@@ -1,7 +1,7 @@
 // Notes store: the one module that reads and writes Notes. It owns the Current
 // note invariant: exactly one Current note always exists.
 import { normaliseTitle, type NoteText } from '@fridge-notes/shared'
-import type { Db } from '../db/database.js'
+import { reclaimSpace, type Db } from '../db/database.js'
 import { OWN_ATTACHMENT_IDS, ownAttachmentIds } from '../note-text/own-attachments.js'
 import { previewOf } from '../note-text/preview.js'
 import { createSearchIndex, type SearchIndex, type SnippetPart } from '../search/index.js'
@@ -184,9 +184,8 @@ export function createNotesStore(
     save: (id, content) => save(id, content),
     delete(id) {
       const after = remove(id)
-      // Freed pages go back to the filesystem (auto_vacuum is INCREMENTAL,
-      // ADR 0001). It runs after the transaction has committed.
-      if (after) db.pragma('incremental_vacuum')
+      // Freed pages go back to the filesystem, after the transaction has committed.
+      if (after) reclaimSpace(db)
       return after
     },
     search(q) {

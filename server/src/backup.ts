@@ -4,10 +4,10 @@
 // a line on stdout on success, a line on stderr and a non-zero exit on failure.
 // It never overwrites, rotates or deletes backups; that's the operator's cron.
 import Database from 'better-sqlite3'
-import { existsSync, rmSync, statSync } from 'node:fs'
+import { existsSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { ConfigError, loadConfig } from './config.js'
-import { DB_FILENAME } from './db/database.js'
+import { DB_FILENAME, vacuumInto, writableByUs } from './db/database.js'
 
 function fail(message: string, status = 1): never {
   process.stderr.write(`backup failed: ${message}\n`)
@@ -42,17 +42,11 @@ try {
 }
 
 try {
-  db.prepare('VACUUM INTO ?').run(target)
+  vacuumInto(db, target)
 } catch (err) {
-  try {
-    rmSync(target, { force: true }) // a partial copy, e.g. on a full disk
-  } catch {
-    // Nothing we wrote is there to remove.
-  }
-  const uid = process.getuid?.()
   fail(
     `could not write ${target}: ${reason(err)}. ` +
-      `Check that its directory exists, is writable${uid === undefined ? '' : ` by uid ${uid}`} ` +
+      `Check that its directory exists, is ${writableByUs()} ` +
       'and has free space about the size of the database.',
   )
 } finally {
