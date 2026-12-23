@@ -6,6 +6,7 @@
 // is 'uploading', and nothing outside this module ever sees it.
 import type { FastifyBaseLogger } from 'fastify'
 import { isDiskFull, type Db } from '../db/database.js'
+import { createSearchIndex, type SearchIndex } from '../search/index.js'
 
 export const CHUNK_SIZE = 1024 * 1024
 
@@ -97,9 +98,14 @@ export interface AttachmentStoreOptions {
   log: Pick<FastifyBaseLogger, 'info' | 'warn'>
   /** The clock. Only tests replace it. */
   now?: () => Date
+  /** Reindexed when an upload completes, so its filename becomes searchable. */
+  searchIndex?: SearchIndex
 }
 
-export function createAttachmentStore(db: Db, { log, now = () => new Date() }: AttachmentStoreOptions): AttachmentStore {
+export function createAttachmentStore(
+  db: Db,
+  { log, now = () => new Date(), searchIndex = createSearchIndex(db) }: AttachmentStoreOptions,
+): AttachmentStore {
   const noteExists = db.prepare<[number], 1>('SELECT 1 FROM notes WHERE id = ?').pluck()
   const insertAttachment = db.prepare<[number, AttachmentKind, string, string, string], { id: number }>(
     `INSERT INTO attachments (note_id, kind, filename, mime_type, created_at, status)
@@ -124,6 +130,13 @@ export function createAttachmentStore(db: Db, { log, now = () => new Date() }: A
   const selectChunk = db
     .prepare<[number, number], Buffer>('SELECT data FROM attachment_chunks WHERE attachment_id = ? AND seq = ?')
     .pluck()
+
+  // Becoming an Attachment and its filename becoming searchable happen together.
+  const completeAndIndex = db.transaction((size: number, id: number) => {
+    const done = complete.get(size, id)
+    if (done) searchIndex.reindex(done.note_id)
+    return done
+  })
 
   async function upload(attachment: NewAttachment, bytes: AsyncIterable<Buffer>) {
     if (!noteExists.get(attachment.noteId)) return undefined
@@ -153,7 +166,7 @@ export function createAttachmentStore(db: Db, { log, now = () => new Date() }: A
         }
       }
       if (pendingBytes > 0) writeChunk(Buffer.concat(pending))
-      const done = complete.get(size, id)
+      const done = completeAndIndex(size, id)
       if (!done) throw new UploadAbandonedError()
       return toAttachment(done)
     } catch (err) {

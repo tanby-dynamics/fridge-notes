@@ -43,6 +43,22 @@ export interface NoteSummary {
 /** Every Note, newest created first. */
 export const listNotes = (): Promise<NoteSummary[]> => fetch('/api/notes').then((r) => json<NoteSummary[]>(r))
 
+/** A run of a snippet's text; `match` when it's a word that matched. Mirrors server/src/search/index.ts. */
+export interface SnippetPart {
+  text: string
+  match?: true
+}
+
+/** A row of the notes list that matched a search. */
+export interface SearchResult extends NoteSummary {
+  /** Why it matched: a line of the body or Title, or the matching filename. */
+  snippet: SnippetPart[]
+}
+
+/** The Notes matching `q` (every word must start a word), newest created first. */
+export const searchNotes = (q: string): Promise<SearchResult[]> =>
+  fetch(`/api/notes?${new URLSearchParams({ q })}`).then((r) => json<SearchResult[]>(r))
+
 /** Creates an empty Note, which the server makes the Current note. */
 export const createNote = (): Promise<Note> => fetch('/api/notes', { method: 'POST' }).then((r) => json<Note>(r))
 
