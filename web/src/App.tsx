@@ -29,10 +29,10 @@ const SEARCH_DEBOUNCE_MS = 150
 /** How long a message (such as "Deleted …") stays up. */
 const MESSAGE_MS = 4000
 
-/** The Note in the editor. */
-interface Shown {
-  /** Changes whenever a different Note (or a reloaded copy) is shown, so each gets a fresh editor. */
-  view: number
+/** The Note in the editor, and the editor showing it. */
+interface EditorSession {
+  /** The editor's React key: new whenever a different Note (or a reloaded copy) is shown, so each gets a fresh editor. */
+  editorKey: number
   /** `null` while the server is still making a ✎ New Note. */
   note: Note | null
   /** The Note's id, or the promise of it while the server is making it. */
@@ -47,8 +47,8 @@ interface Shown {
  * note, with the notes list as a drawer on phones and a sidebar on wide screens.
  */
 export function App() {
-  const [shown, setShown] = useState<Shown | null>(null)
-  const views = useRef(0)
+  const [session, setSession] = useState<EditorSession | null>(null)
+  const editorKeys = useRef(0)
   // Settles once the server has made the last ✎ New Note, so opening another
   // Note can't be overtaken by that one becoming the Current note.
   const creating = useRef<Promise<unknown>>(Promise.resolve())
@@ -106,7 +106,7 @@ export function App() {
 
   useEffect(() => {
     getCurrentNote().then(
-      (note) => setShown({ view: ++views.current, note, noteId: note.id, createdAt: note.createdAt, isNew: false }),
+      (note) => setSession({ editorKey: ++editorKeys.current, note, noteId: note.id, createdAt: note.createdAt, isNew: false }),
       (err: unknown) => setError(String(err)),
     )
     refreshList()
@@ -115,7 +115,7 @@ export function App() {
   const showNote = useCallback(
     (note: Note) => {
       setActionError(null)
-      setShown({ view: ++views.current, note, noteId: note.id, createdAt: note.createdAt, isNew: false })
+      setSession({ editorKey: ++editorKeys.current, note, noteId: note.id, createdAt: note.createdAt, isNew: false })
       refreshList()
     },
     [refreshList],
@@ -123,8 +123,8 @@ export function App() {
   const closeDrawer = useCallback(() => setDrawerOpen(false), [])
 
   if (error) return <p className="p-4 text-red-700">Couldn’t load the note: {error}</p>
-  if (!shown) return null
-  const { note } = shown
+  if (!session) return null
+  const { note } = session
 
   const openNote = (id: number) => {
     setDrawerOpen(false)
@@ -138,23 +138,23 @@ export function App() {
   const newNote = () => {
     setDrawerOpen(false)
     setActionError(null)
-    const view = ++views.current
+    const editorKey = ++editorKeys.current
     // After any ✎ New still being made, so the server makes the last one the Current note.
     const created = creating.current.then(() => createNote())
     creating.current = created.catch(() => undefined)
     // Uploads started before the Note exists wait for its id (and fail with it).
     const noteId = created.then((made) => made.id)
     noteId.catch(() => {})
-    setShown({ view, note: null, noteId, createdAt: new Date().toISOString(), isNew: true })
+    setSession({ editorKey, note: null, noteId, createdAt: new Date().toISOString(), isNew: true })
     created.then(
       (made) => {
-        // The same view, so the editor (and what's been typed) stays.
-        setShown((s) => (s?.view === view ? { ...s, note: made, createdAt: made.createdAt } : s))
+        // The same editor, so what's been typed stays.
+        setSession((s) => (s?.editorKey === editorKey ? { ...s, note: made, createdAt: made.createdAt } : s))
         refreshList()
       },
       (err: unknown) => {
         const message = `Couldn’t create a note: ${String(err)}`
-        if (views.current !== view) return setActionError(message)
+        if (editorKeys.current !== editorKey) return setActionError(message)
         // Back to the Current note, fetched afresh: the one we left may have saved since.
         getCurrentNote().then(
           (current) => {
@@ -167,12 +167,12 @@ export function App() {
     )
   }
 
-  // A save found the Note shown in `view` deleted elsewhere: say so, and show
+  // A save found the Note in the editor `editorKey` deleted elsewhere: say so, and show
   // the server's Current note instead, unless another Note is showing by now.
-  const deletedElsewhere = (view: number) => {
+  const deletedElsewhere = (editorKey: number) => {
     getCurrentNote().then(
       (current) => {
-        if (views.current !== view) return
+        if (editorKeys.current !== editorKey) return
         showNote(current)
         showMessage('This note was deleted elsewhere, so what you typed in it couldn’t be saved.')
       },
@@ -202,14 +202,14 @@ export function App() {
       {/* min-w-0 stops long content forcing sideways scroll. */}
       <div className="min-w-0 flex-1">
         <CurrentNote
-          key={shown.view}
+          key={session.editorKey}
           note={note}
-          noteId={shown.noteId}
-          createdAt={shown.createdAt}
-          autofocus={shown.isNew}
+          noteId={session.noteId}
+          createdAt={session.createdAt}
+          autofocus={session.isNew}
           onSaved={refreshList}
           onReloaded={showNote}
-          onDeletedElsewhere={() => deletedElsewhere(shown.view)}
+          onDeletedElsewhere={() => deletedElsewhere(session.editorKey)}
           topBar={(label, banner, flush, belowRef) => (
             <TopBar
               label={label}
