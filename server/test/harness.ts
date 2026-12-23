@@ -29,10 +29,11 @@ export function tempDataDir(): string {
  */
 export async function startApp(
   options: { dataDir?: string; env?: Record<string, string> } = {},
-): Promise<{ app: App; dataDir: string; close: () => Promise<void> }> {
+): Promise<{ app: App; dataDir: string; close: () => Promise<void>; logs: LogLine[] }> {
   const dataDir = options.dataDir ?? tempDataDir()
   const config = loadConfig({ LOG_LEVEL: 'silent', ...options.env, DATA_DIR: dataDir })
-  const app = await buildApp(config)
+  const logs: LogLine[] = []
+  const app = await buildApp(config, { logStream: captureLogs(logs) })
   let closed = false
   const close = async () => {
     if (closed) return
@@ -41,5 +42,17 @@ export async function startApp(
   }
   // Registered after tempDataDir, so it runs first (cleanups pop in reverse).
   cleanups.push(close)
-  return { app, dataDir, close }
+  return { app, dataDir, close, logs }
+}
+
+/** One parsed JSON log line, as an operator would read it from stdout. */
+export type LogLine = Record<string, unknown> & { level: number; msg: string }
+
+/** A stream that parses each JSON line the logger writes into `into`. */
+export function captureLogs(into: LogLine[]) {
+  return {
+    write(chunk: string) {
+      for (const line of chunk.split('\n')) if (line.trim()) into.push(JSON.parse(line))
+    },
+  }
 }
