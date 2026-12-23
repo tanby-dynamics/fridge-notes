@@ -5,14 +5,9 @@ import { ATTACHMENT_KINDS, opensInBrowser, type AttachmentKind } from '@fridge-n
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import { Readable } from 'node:stream'
 import type { AttachmentStore, ByteRange, Servable } from '../attachments/store.js'
+import { contentDisposition, idParams } from './common.js'
 
 const MiB = 1024 * 1024
-
-const idParams = {
-  type: 'object',
-  required: ['id'],
-  properties: { id: { type: 'integer', minimum: 1 } },
-} as const
 
 /** The upload was over MAX_UPLOAD_MB. */
 class UploadTooLargeError extends Error {
@@ -96,7 +91,8 @@ function serve(req: FastifyRequest, reply: FastifyReply, servable: Servable) {
     .header('accept-ranges', 'bytes')
     .header('content-type', servable.mimeType)
     .header('x-content-type-options', 'nosniff')
-    .header('content-disposition', contentDisposition(servable.mimeType, servable.filename))
+    // Inline only what the browser shows without running script on our origin; anything else downloads.
+    .header('content-disposition', contentDisposition(opensInBrowser(servable.mimeType) ? 'inline' : 'attachment', servable.filename))
 
   const range = parseRange(req.headers.range, size)
   if (range === 'unsatisfiable') {
@@ -111,13 +107,6 @@ function serve(req: FastifyRequest, reply: FastifyReply, servable: Servable) {
     reply.header('content-length', size)
   }
   return reply.send(Readable.from(servable.read(range)))
-}
-
-/** Shown inline only when the browser can show it without running script on our origin (opensInBrowser); else a download. */
-function contentDisposition(mimeType: string, filename: string): string {
-  const type = opensInBrowser(mimeType) ? 'inline' : 'attachment'
-  const fallback = filename.replace(/[^\x20-\x7e]|["\\]/g, '_')
-  return `${type}; filename="${fallback}"; filename*=UTF-8''${encodeURIComponent(filename)}`
 }
 
 /**

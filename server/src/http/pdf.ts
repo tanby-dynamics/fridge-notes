@@ -7,6 +7,7 @@ import type { FastifyInstance, FastifyPluginAsync, FastifyRequest } from 'fastif
 import type { AttachmentStore } from '../attachments/store.js'
 import type { NotesStore } from '../notes/store.js'
 import type { PdfExporter, Served } from '../pdf/exporter.js'
+import { contentDisposition, idParams } from './common.js'
 
 /** The longest a PDF's filename gets, before ".pdf", in characters. */
 export const MAX_FILENAME_LENGTH = 100
@@ -22,7 +23,7 @@ export function pdfRoutes(
       '/api/notes/:id/pdf',
       {
         schema: {
-          params: { type: 'object', required: ['id'], properties: { id: { type: 'integer', minimum: 1 } } },
+          params: idParams,
           querystring: { type: 'object', properties: { tz: { type: 'string' } } },
         },
       },
@@ -42,7 +43,7 @@ export function pdfRoutes(
           const pdf = await exporter.print({ html, timeZone: zone.timeZone, serve: (url) => serveLocal(app, origin, url) })
           return reply
             .type('application/pdf')
-            .header('content-disposition', inlineDisposition(pdfFilename(noteLabel(note, zone))))
+            .header('content-disposition', contentDisposition('inline', pdfFilename(noteLabel(note, zone))))
             .send(Buffer.from(pdf))
         } catch (err) {
           req.log.error({ err, noteId: note.id }, 'pdf export failed')
@@ -68,10 +69,6 @@ export function pdfFilename(label: string): string {
   const cut = [...safe].slice(0, MAX_FILENAME_LENGTH).join('').replace(/[ .]+$/, '')
   return `${cut || 'note'}.pdf`
 }
-
-/** RFC 6266: an ASCII filename for old clients, and the exact one in UTF-8. */
-const inlineDisposition = (filename: string) =>
-  `inline; filename="${filename.replace(/[^\x20-\x7e]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(filename)}`
 
 /** Where the export was requested from, as the client sees it (through a reverse proxy, too). */
 function requestOrigin(req: FastifyRequest): string {

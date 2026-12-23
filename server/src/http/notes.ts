@@ -2,12 +2,8 @@ import { noteLinks, ownAttachments } from '@fridge-notes/shared'
 import type { FastifyPluginAsync } from 'fastify'
 import type { AttachmentStore } from '../attachments/store.js'
 import type { Note, NotesStore } from '../notes/store.js'
+import { idParams } from './common.js'
 
-const idParams = {
-  type: 'object',
-  required: ['id'],
-  properties: { id: { type: 'integer', minimum: 1 } },
-} as const
 
 const noteContentBody = {
   type: 'object',
@@ -36,12 +32,7 @@ export function notesRoutes(notes: NotesStore, attachments: AttachmentStore): Fa
       '/api/current',
       {
         schema: {
-          body: {
-            type: 'object',
-            required: ['id'],
-            additionalProperties: false,
-            properties: { id: { type: 'integer', minimum: 1 } },
-          },
+          body: { ...idParams, additionalProperties: false },
         },
       },
       async (req, reply) => found(notes.setCurrent(req.body.id)) ?? reply.code(404).send({ error: 'note not found' }),
