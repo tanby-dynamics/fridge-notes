@@ -77,13 +77,21 @@ function flatten(nodes: Iterable<Node>, isOwnAttachment: (id: number) => boolean
     if (node.nodeType !== Node.ELEMENT_NODE) return
     const el = node as Element
     const tag = el.tagName.toUpperCase()
-    if (DROPPED.has(tag)) return
     if (el.hasAttribute('data-attachment-id')) {
-      // A File pill copied from a Note: its token again, if it's this Note's own.
+      // A File pill or an Image copied from a Note: its token again, if it's
+      // this Note's own. An Image's token goes on a line of its own.
       const id = Number(el.getAttribute('data-attachment-id'))
-      if (Number.isInteger(id) && id > 0 && isOwnAttachment(id)) line += attachmentToken(id)
+      if (!(Number.isInteger(id) && id > 0 && isOwnAttachment(id))) return
+      if (tag !== 'IMG') {
+        line += attachmentToken(id)
+        return
+      }
+      end()
+      lines.push(attachmentToken(id))
       return
     }
+    // Any other image is remote, and dropped without being fetched.
+    if (DROPPED.has(tag)) return
     if (tag === 'BR') return end()
     if (tag === 'UL' || tag === 'OL') return list(el)
     if (tag === 'TR') {
@@ -108,6 +116,16 @@ function flatten(nodes: Iterable<Node>, isOwnAttachment: (id: number) => boolean
   end()
   return lines
 }
+
+/** Raster image types: these are Images. Everything else, SVG and HEIC included, is a File. */
+const RASTER = /^image\/(png|jpeg|gif|webp|avif)$/i
+
+/**
+ * What a pasted or dropped file becomes. Raster image data (a screenshot, or
+ * "Copy image") is an Image; anything else is a File. The + button decides
+ * for itself and doesn't ask.
+ */
+export const pastedFileKind = (file: { type: string }): 'image' | 'file' => (RASTER.test(file.type) ? 'image' : 'file')
 
 /**
  * Flattens pasted HTML to stored body text: one line per paragraph. A File

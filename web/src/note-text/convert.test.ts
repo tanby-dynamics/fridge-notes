@@ -170,3 +170,54 @@ describe('File tokens', () => {
     })
   })
 })
+
+describe('Image tokens', () => {
+  const image = (attachmentId: number) => ({ type: 'image', attrs: { attachmentId } })
+  const file = (attachmentId: number) => ({ type: 'file', attrs: { attachmentId } })
+  const attachments = [
+    { id: 3, kind: 'image' as const },
+    { id: 4, kind: 'image' as const },
+    { id: 7, kind: 'file' as const },
+  ]
+  const tokenCases: Array<{ name: string; text: NoteText; document: object }> = [
+    {
+      name: 'an Image token on its own line, as an Image block',
+      text: { title: 'Boiler', body: '[[attachment:3]]' },
+      document: doc(title('Boiler'), image(3)),
+    },
+    {
+      name: 'Images between paragraphs and next to a line with a File',
+      text: {
+        title: null,
+        body: 'settings:\n[[attachment:3]]\n[[attachment:4]]\nmanual [[attachment:7]] page 4\n[[attachment:3]]\n',
+      },
+      document: doc(
+        title(),
+        p('settings:'),
+        image(3),
+        image(4),
+        { type: 'paragraph', content: [{ type: 'text', text: 'manual ' }, file(7), { type: 'text', text: ' page 4' }] },
+        image(3),
+        p(),
+      ),
+    },
+    {
+      name: 'a token for an Image of another Note, as literal text',
+      text: { title: null, body: '[[attachment:99]]' },
+      document: doc(title(), p('[[attachment:99]]')),
+    },
+  ]
+
+  it.each(tokenCases)('converts $name', ({ text, document }) => {
+    expect(textToDocument(text, attachments)).toEqual(document)
+    expect(documentToText(document)).toEqual(text)
+    expect(documentToText(textToDocument(text, attachments))).toEqual(text)
+  })
+
+  it('puts an Image token found inside a line on a line of its own, keeping the text either side', () => {
+    const document = textToDocument({ title: null, body: 'before [[attachment:3]] after' }, attachments)
+
+    expect(document).toEqual(doc(title(), p('before '), image(3), p(' after')))
+    expect(documentToText(document).body).toBe('before \n[[attachment:3]]\n after')
+  })
+})
