@@ -1,0 +1,9 @@
+{
+  "name": "@fridge-notes/node-gyp-prebuilt",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Stands in for node-gyp so npm ci uses better-sqlite3's prebuilt binaries instead of compiling it.",
+  "bin": {
+    "node-gyp": "node-gyp.cjs"
+  }
+}

@@ -5,7 +5,8 @@
   "workspaces": [
     "server",
     "web",
-    "e2e"
+    "e2e",
+    "tools/node-gyp-prebuilt"
   ],
   "scripts": {
     "build": "npm run build -w web && npm run build -w server",
