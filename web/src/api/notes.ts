@@ -23,12 +23,17 @@ export const getCurrentNote = (): Promise<Note> => fetch('/api/current').then((r
 
 export const getNote = (id: number): Promise<Note> => fetch(`/api/notes/${id}`).then((r) => json<Note>(r))
 
+/** Browsers refuse a keepalive request whose body is over 64 KiB, so a bigger one is sent without it. */
+const KEEPALIVE_MAX_BYTES = 60 * 1024
+
+/** Saves a Note. keepalive lets the request finish after the page has gone (the last-chance save). */
 export function saveNote(id: number, text: NoteText, options: { keepalive?: boolean } = {}): Promise<Note> {
+  const body = JSON.stringify({ title: text.title, body: text.body })
   return fetch(`/api/notes/${id}`, {
     method: 'PUT',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ title: text.title, body: text.body }),
-    keepalive: options.keepalive,
+    body,
+    keepalive: options.keepalive === true && new Blob([body]).size <= KEEPALIVE_MAX_BYTES,
   }).then((r) => json<Note>(r))
 }
 

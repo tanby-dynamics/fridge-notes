@@ -105,3 +105,30 @@ test('an emptied Title is saved as untitled', async ({ page, request }) => {
   const current = await (await request.get('/api/current')).json()
   expect(current.title).toBeNull()
 })
+
+test('the save when the tab is hidden uses keepalive, so it survives the page going away', async ({ page }) => {
+  await page.addInitScript(() => {
+    const puts: Array<{ body: string; keepalive: boolean }> = []
+    ;(window as unknown as { puts: typeof puts }).puts = puts
+    const original = window.fetch.bind(window)
+    window.fetch = (input, init) => {
+      if (init?.method === 'PUT') puts.push({ body: String(init.body), keepalive: init.keepalive === true })
+      return original(input, init)
+    }
+  })
+  await page.goto('/')
+  const note = editor(page)
+  await note.title.click()
+  const text = `left before the autosave ${Date.now()}`
+  await page.keyboard.type(text)
+
+  // Hidden straight away, before the autosave's delay is up.
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  const puts = () => page.evaluate(() => (window as unknown as { puts: Array<{ body: string; keepalive: boolean }> }).puts)
+  await expect.poll(async () => (await puts()).filter((p) => p.body.includes(text))).toEqual([
+    { body: expect.stringContaining(text), keepalive: true },
+  ])
+})

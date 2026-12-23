@@ -267,7 +267,7 @@ function CurrentNote({ note, noteId, createdAt, autofocus, onSaved, onReloaded, 
   const id = note?.id
   const autosaver = useMemo(
     () =>
-      id === undefined ? null : createAutosaver((t: NoteText) => watch.save(() => saveNote(id, t)).then(onSaved)),
+      id === undefined ? null : createAutosaver((t: NoteText, options) => watch.save(() => saveNote(id, t, options)).then(onSaved)),
     [id, watch, onSaved],
   )
 
@@ -277,7 +277,7 @@ function CurrentNote({ note, noteId, createdAt, autofocus, onSaved, onReloaded, 
     if (latest.current !== initial) autosaver.change(latest.current)
     // A last-chance save when the tab is hidden or closed.
     const onHide = () => {
-      if (autosaver.pending) void autosaver.flush()
+      if (autosaver.pending) void autosaver.flush({ keepalive: true })
     }
     window.addEventListener('pagehide', onHide)
     document.addEventListener('visibilitychange', onHide)
