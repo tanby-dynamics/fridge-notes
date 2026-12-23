@@ -5,7 +5,8 @@ import { Paragraph } from '@tiptap/extension-paragraph'
 import { Text } from '@tiptap/extension-text'
 import { Placeholder, UndoRedo } from '@tiptap/extensions'
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react'
-import { useEffect } from 'react'
+import { Selection } from '@tiptap/pm/state'
+import { useLayoutEffect } from 'react'
 import { documentToText, textToDocument, type NoteText } from '../note-text/convert'
 import { EnterOnly } from './enter'
 import { LinkPill } from './LinkPill'
@@ -17,7 +18,7 @@ export interface NoteEditorProps {
   /** Shown in place of an empty Title: the Note's creation-date label. */
   untitledLabel: string
   onChange: (text: NoteText) => void
-  /** Puts the cursor in the Title once the editor is ready (for a new Note). */
+  /** Puts the cursor in the Title as soon as the editor mounts (for a new Note). */
   autofocus?: boolean
 }
 
@@ -45,9 +46,13 @@ export function NoteEditor({ initial, untitledLabel, onChange, autofocus = false
     onUpdate: ({ editor }) => onChange(documentToText(editor.getJSON())),
   })
 
-  useEffect(() => {
-    // The document starts with the Title, so 'start' is the Title.
-    if (autofocus) editor.commands.focus('start')
+  useLayoutEffect(() => {
+    if (!autofocus) return
+    // Focus now, in the same task as the tap on ✎ New. TipTap's focus command
+    // waits for the next animation frame, and keys typed before then would go
+    // to the button instead. The document starts with the Title.
+    editor.view.dispatch(editor.state.tr.setSelection(Selection.atStart(editor.state.doc)))
+    editor.view.focus()
   }, [autofocus, editor])
 
   // The Link the cursor is in, if any.
