@@ -1,0 +1,51 @@
+# syntax=docker/dockerfile:1
+# fridge-notes: one container, the server serving the built web app.
+# Node 26 is the current LTS line.
+ARG NODE_IMAGE=node:26-trixie-slim
+
+# ---- build: install everything, build web and server ----
+# Runs on the build machine's own platform: the built JS is the same for every
+# architecture, so a multi-arch build emulates only the runtime stage.
+FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS build
+WORKDIR /app
+# Manifests first, so dependency layers cache across source changes.
+# tools/ holds the node-gyp shim that npm ci needs (see .npmrc).
+COPY package.json package-lock.json .npmrc ./
+COPY tools ./tools
+COPY server/package.json server/
+COPY web/package.json web/
+COPY e2e/package.json e2e/
+RUN npm ci --no-audit --no-fund
+COPY server ./server
+COPY web ./web
+RUN npm run build
+
+# ---- runtime: production dependencies of the server only ----
+FROM ${NODE_IMAGE} AS runtime
+# The release version, logged at startup. CI passes the tag version, or "edge".
+ARG VERSION
+ENV NODE_ENV=production \
+    PORT=3000 \
+    DATA_DIR=/data
+WORKDIR /app
+COPY package.json package-lock.json .npmrc ./
+COPY tools ./tools
+COPY server/package.json server/
+COPY web/package.json web/
+COPY e2e/package.json e2e/
+RUN npm ci --omit=dev --workspace server --no-audit --no-fund \
+ && npm cache clean --force \
+ && if [ -n "$VERSION" ]; then \
+      node -e "const f='server/package.json',fs=require('fs'),p=JSON.parse(fs.readFileSync(f));p.version=process.argv[1];fs.writeFileSync(f,JSON.stringify(p,null,2)+'\n')" "$VERSION"; \
+    fi \
+ && mkdir -p /data && chown node:node /data
+COPY --from=build /app/server/dist ./server/dist
+COPY --from=build /app/web/dist ./web/dist
+
+# The image's own node user, by number so runtimes can check it isn't root.
+USER 1000:1000
+EXPOSE 3000
+# start-interval makes the first check quick; after that it's every 30 s.
+HEALTHCHECK --interval=30s --start-period=30s --start-interval=2s --timeout=5s --retries=3 \
+  CMD ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+CMD ["node", "server/dist/main.js"]

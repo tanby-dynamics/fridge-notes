@@ -1,0 +1,12 @@
+**/node_modules
+**/dist
+**/.data
+**/test-results
+**/playwright-report
+.git
+.github
+.claude
+.agents
+branding
+docs
+*.md
