@@ -1,0 +1,2 @@
+# The node-gyp shim runs through its shebang on Linux, where CRLF breaks it.
+tools/node-gyp-prebuilt/*.cjs text eol=lf
