@@ -15,13 +15,13 @@ export function AddButton({ onPick }: { onPick: (files: File[], kind: Attachment
   return (
     <div className="fixed bottom-6 right-4 z-40 flex flex-col items-end gap-2">
       {open && (
-        <div role="menu" className="overflow-hidden rounded-xl bg-white shadow-xl ring-1 ring-stone-200">
+        <div role="menu" className="overflow-hidden rounded-xl bg-white shadow-xl ring-1 ring-stone-200 dark:bg-stone-900 dark:ring-stone-700">
           {ATTACHMENT_KINDS.map((kind, i) => (
             <button
               key={kind}
               type="button"
               role="menuitem"
-              className={`block w-full px-5 py-3 text-left ${i > 0 ? 'border-t border-stone-200' : ''}`}
+              className={`block w-full px-5 py-3 text-left ${i > 0 ? 'border-t border-stone-200 dark:border-stone-800' : ''}`}
               onMouseDown={keepCursor}
               onClick={() => {
                 setOpen(false)

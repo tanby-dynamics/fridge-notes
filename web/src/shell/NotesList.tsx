@@ -3,6 +3,7 @@
 // note's row is highlighted. The search box above them filters the rows in
 // place, and a matching row shows why it matched instead of its preview.
 import { noteLabel, type NoteSummary, type SearchResult, type SnippetPart } from '@fridge-notes/shared'
+import type { ReactNode } from 'react'
 import { listTimeLabel } from '../note-label'
 
 export interface NotesListProps {
@@ -16,22 +17,25 @@ export interface NotesListProps {
   onQueryChange: (query: string) => void
   /** A search ran and found nothing. */
   noMatches: boolean
+  /** The app menu, left of the search box. */
+  appMenu: ReactNode
 }
 
-export function NotesList({ notes, currentId, onOpen, query, onQueryChange, noMatches }: NotesListProps) {
+export function NotesList({ notes, currentId, onOpen, query, onQueryChange, noMatches, appMenu }: NotesListProps) {
   return (
     <nav aria-label="Notes" className="flex h-full min-w-0 flex-col">
-      <div className="border-b border-stone-200 p-3">
+      <div className="flex items-center gap-2 border-b border-stone-200 p-3 dark:border-stone-800">
+        {appMenu}
         <input
           type="search"
           aria-label="Search notes"
           placeholder="Search notes"
           value={query}
           onChange={(e) => onQueryChange(e.target.value)}
-          className="w-full rounded-lg border border-stone-300 bg-stone-50 px-3 py-2 text-base focus:border-sky-500 focus:bg-white focus:outline-none"
+          className="min-w-0 flex-1 rounded-lg border border-stone-300 bg-stone-50 px-3 py-2 text-base focus:border-sky-500 focus:bg-white focus:outline-none dark:border-stone-700 dark:bg-stone-950 dark:focus:bg-stone-900"
         />
       </div>
-      {noMatches && <p className="px-4 py-6 text-center text-sm text-stone-500">No notes match</p>}
+      {noMatches && <p className="px-4 py-6 text-center text-sm text-stone-500 dark:text-stone-400">No notes match</p>}
       <ul className="min-h-0 flex-1 overflow-y-auto">
         {notes.map((n) => {
           const current = n.id === currentId
@@ -40,18 +44,18 @@ export function NotesList({ notes, currentId, onOpen, query, onQueryChange, noMa
               <button
                 type="button"
                 aria-current={current ? 'true' : undefined}
-                className={`block w-full min-w-0 border-b border-stone-100 px-4 py-3 text-left hover:bg-stone-50 ${current ? 'bg-sky-50 hover:bg-sky-50' : ''}`}
+                className={`block w-full min-w-0 border-b border-stone-100 px-4 py-3 text-left hover:bg-stone-50 dark:border-stone-800 dark:hover:bg-stone-800 ${current ? 'bg-sky-50 hover:bg-sky-50 dark:bg-sky-950 dark:hover:bg-sky-950' : ''}`}
                 onClick={() => onOpen(n.id)}
               >
                 <div className="flex items-baseline gap-2">
                   <span data-testid="row-label" className="min-w-0 flex-1 truncate font-semibold">
                     {noteLabel(n)}
                   </span>
-                  <time dateTime={n.createdAt} className="whitespace-nowrap text-xs text-stone-400">
+                  <time dateTime={n.createdAt} className="whitespace-nowrap text-xs text-stone-400 dark:text-stone-500">
                     {listTimeLabel(n.createdAt)}
                   </time>
                 </div>
-                <div className="truncate text-sm text-stone-500">
+                <div className="truncate text-sm text-stone-500 dark:text-stone-400">
                   {'snippet' in n ? <Snippet parts={n.snippet} /> : n.preview || 'No text'}
                 </div>
               </button>
@@ -66,7 +70,7 @@ export function NotesList({ notes, currentId, onOpen, query, onQueryChange, noMa
 function Snippet({ parts }: { parts: SnippetPart[] }) {
   return parts.map((p, i) =>
     p.match ? (
-      <mark key={i} className="rounded-sm bg-amber-200 text-stone-800">
+      <mark key={i} className="rounded-sm bg-amber-200 text-stone-800 dark:bg-amber-500/40 dark:text-amber-50">
         {p.text}
       </mark>
     ) : (

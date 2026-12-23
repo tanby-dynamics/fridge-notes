@@ -17,19 +17,19 @@ export interface TopBarProps {
 
 export function TopBar({ label, onOpenList, onNew, menuItems, children, belowRef }: TopBarProps) {
   return (
-    <header className="sticky top-0 z-40 border-b border-stone-200 bg-stone-50/95 backdrop-blur">
+    <header className="sticky top-0 z-40 border-b border-stone-200 bg-stone-50/95 backdrop-blur dark:border-stone-800 dark:bg-stone-950/95">
       <div className="flex items-center gap-1 px-2 py-1.5">
         {/* The sidebar replaces ☰ on wide screens. */}
         <button type="button" aria-label="Notes" className="rounded-lg px-3 py-2 text-xl lg:hidden" onClick={onOpenList}>
           ☰
         </button>
-        <span data-testid="note-label" className="min-w-0 flex-1 truncate px-1 py-2 text-sm text-stone-500">
+        <span data-testid="note-label" className="min-w-0 flex-1 truncate px-1 py-2 text-sm text-stone-500 dark:text-stone-400">
           {label}
         </span>
         <button
           type="button"
           aria-label="New note"
-          className="whitespace-nowrap rounded-lg px-3 py-2 font-semibold text-sky-700"
+          className="whitespace-nowrap rounded-lg px-3 py-2 font-semibold text-sky-700 dark:text-sky-400"
           onClick={onNew}
         >
           ✎ New

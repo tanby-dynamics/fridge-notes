@@ -8,7 +8,7 @@ export function LinkPill({ href }: { href: string }) {
   return (
     <div
       data-testid="link-pill"
-      className="pointer-events-auto mx-auto flex max-w-prose items-center gap-2 rounded-2xl bg-stone-900 py-1.5 pl-4 pr-1.5 text-sm text-white shadow-lg"
+      className="pointer-events-auto mx-auto flex max-w-prose items-center gap-2 rounded-2xl bg-stone-900 py-1.5 pl-4 pr-1.5 text-sm text-white shadow-lg dark:bg-stone-700"
     >
       <span data-testid="link-pill-url" className="min-w-0 flex-1 [overflow-wrap:anywhere]">
         {href}

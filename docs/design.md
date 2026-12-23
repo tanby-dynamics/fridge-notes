@@ -1,5 +1,9 @@
 # Design
 
+## Dark mode
+
+The app menu (the app icon left of the search box) chooses System, Light or Dark. Each browser keeps its own choice in `localStorage`; it isn't stored on the server. `web/src/theme.ts` puts a `dark` class on `<html>`, and Tailwind's `dark:` variant follows that class, not the device setting directly. So every colour class in the app needs a `dark:` counterpart beside it: white surfaces become `stone-900`, the page `stone-950`, and text and borders move to the other end of the stone scale. PDF exports never get the class, so they always print light.
+
 ## Font
 
 The logo lettering is set in [Fredoka](https://fonts.google.com/specimen/Fredoka), SemiBold (600), with letter spacing of about -0.01em.

@@ -7,10 +7,10 @@ import { extLabel, formatSize } from './file-labels'
 export type FilePillState = 'shown' | 'selected' | 'uploading' | 'failed'
 
 const STATE_CLASSES: Record<FilePillState, string> = {
-  shown: 'border-stone-300 bg-stone-100',
-  selected: 'border-sky-500 bg-sky-50 ring-2 ring-sky-500',
-  uploading: 'border-stone-300 bg-stone-50 text-stone-600',
-  failed: 'border-red-300 bg-red-50 text-red-800',
+  shown: 'border-stone-300 bg-stone-100 dark:border-stone-700 dark:bg-stone-800',
+  selected: 'border-sky-500 bg-sky-50 ring-2 ring-sky-500 dark:bg-sky-950',
+  uploading: 'border-stone-300 bg-stone-50 text-stone-600 dark:border-stone-700 dark:bg-stone-900 dark:text-stone-400',
+  failed: 'border-red-300 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-200',
 }
 
 /** The pill's own classes. */
@@ -24,9 +24,9 @@ export const filePillClass = (state: FilePillState = 'shown'): string =>
 export function FilePillLabel({ name, size, fill = false }: { name: string; size?: number; fill?: boolean }) {
   return (
     <>
-      <span className="rounded bg-stone-700 px-1 text-[9px] font-bold text-white">{extLabel(name)}</span>
+      <span className="rounded bg-stone-700 px-1 text-[9px] font-bold text-white dark:bg-stone-500 dark:text-stone-950">{extLabel(name)}</span>
       <span className={`truncate ${fill ? 'min-w-0 flex-1' : ''}`}>{name}</span>
-      {size !== undefined && <span className="whitespace-nowrap text-stone-500">{formatSize(size)}</span>}
+      {size !== undefined && <span className="whitespace-nowrap text-stone-500 dark:text-stone-400">{formatSize(size)}</span>}
     </>
   )
 }

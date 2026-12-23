@@ -2,10 +2,12 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createNote, getCurrentNote, setCurrentNote, type Note } from './api/notes'
 import { CurrentNote } from './CurrentNote'
 import { creatingNote, existingNote, madeNote, type PendingNote } from './pending-note'
+import { AppMenu } from './shell/AppMenu'
 import { Drawer } from './shell/Drawer'
 import { noteMenuItems } from './shell/note-menu-items'
 import { NotesList } from './shell/NotesList'
 import { TopBar } from './shell/TopBar'
+import { useTheme } from './theme'
 import { useNotesList } from './use-notes-list'
 import { useSearch } from './use-search'
 import { useToast } from './use-toast'
@@ -33,6 +35,7 @@ export function App() {
   const { refresh: refreshList } = list
   const { query, changeQuery } = useSearch(list)
   const { toast, showMessage } = useToast()
+  const [theme, setTheme] = useTheme()
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
@@ -61,7 +64,7 @@ export function App() {
   )
   const closeDrawer = useCallback(() => setDrawerOpen(false), [])
 
-  if (error) return <p className="p-4 text-red-700">Couldn’t load the note: {error}</p>
+  if (error) return <p className="p-4 text-red-700 dark:text-red-400">Couldn’t load the note: {error}</p>
   if (!session) return null
   const { note } = session.pending
 
@@ -124,6 +127,7 @@ export function App() {
       query={query}
       onQueryChange={changeQuery}
       noMatches={list.noMatches}
+      appMenu={<AppMenu theme={theme} onThemeChange={setTheme} />}
     />
   )
   // A ✎ New Note the server hasn't made yet has no actions: there's nothing to delete or export.
@@ -132,7 +136,7 @@ export function App() {
 
   return (
     <div className="flex min-h-dvh">
-      <aside className="sticky top-0 hidden h-dvh w-80 shrink-0 border-r border-stone-200 bg-white lg:block">
+      <aside className="sticky top-0 hidden h-dvh w-80 shrink-0 border-r border-stone-200 bg-white lg:block dark:border-stone-800 dark:bg-stone-900">
         {notesList}
       </aside>
       {/* min-w-0 stops long content forcing sideways scroll. */}

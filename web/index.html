@@ -10,8 +10,17 @@
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>fridge-notes</title>
+    <script>
+      // The stored theme, applied before the first paint so a dark page doesn't
+      // flash light. The same key and rule as src/theme.ts, which takes over from here.
+      try {
+        var theme = localStorage.getItem('fridge-notes.theme')
+        if (theme === 'dark' || (theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches))
+          document.documentElement.classList.add('dark')
+      } catch (e) {}
+    </script>
   </head>
-  <body class="bg-stone-50 text-stone-900">
+  <body class="bg-stone-50 text-stone-900 dark:bg-stone-950 dark:text-stone-100">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
