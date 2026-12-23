@@ -112,3 +112,32 @@ test('Original opens the original file of the Image shown, at its original URL',
   await expect.poll(() => new URL(opened.url()).pathname).toBe(`/api/attachments/${images[1].id}`)
   await opened.close()
 })
+
+test('Done closes the strip, and so does Back, which leaves the app on the Note', async ({ page, request }) => {
+  await noteWithThreeImages(request)
+  await page.goto('/')
+  const url = page.url()
+  const s = strip(page)
+  const note = editor(page)
+  const before = await page.evaluate(() => history.length)
+
+  await view(page, 'fuse-box.png')
+  await expect(s.root).toBeVisible()
+  // Opening the View pushes one history entry.
+  expect(await page.evaluate(() => history.length)).toBe(before + 1)
+  await press(s.done)
+  await expect(s.root).toHaveCount(0)
+  await expect(note.root.getByRole('img', { name: 'fuse-box.png' })).toBeVisible()
+  expect(page.url()).toBe(url)
+
+  // Done took its entry back off, so Back now closes a strip opened again.
+  await view(page, 'boiler.png')
+  await expect(s.position).toHaveText('3 of 3')
+  await page.goBack()
+  await expect(s.root).toHaveCount(0)
+  expect(page.url()).toBe(url)
+  await expect(note.title).toHaveText('Photos')
+  await expect(note.root.getByRole('img', { name: 'boiler.png' })).toBeVisible()
+  // Each open pushed one entry, which its own close used up.
+  expect(await page.evaluate(() => history.length)).toBe(before + 1)
+})

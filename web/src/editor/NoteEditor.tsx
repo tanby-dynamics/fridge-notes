@@ -13,7 +13,7 @@ import { documentToText, IMAGE_NODE, textToDocument, type NoteText } from '../no
 import { AddButton } from './AddButton'
 import { EnterOnly } from './enter'
 import { AttachmentsContext, FileNode, FilePasteAndDrop, insertFiles, UploadNode, type UploadTarget } from './files'
-import { ImageStrip } from './ImageStrip'
+import { useImageStrip } from './ImageStrip'
 import { ImageNode, ImageViewContext } from './images'
 import { LinkPill } from './LinkPill'
 import { Links } from './links'
@@ -93,14 +93,14 @@ export function NoteEditor({ noteId, initial, attachments: loaded, untitledLabel
   const byId = useMemo(() => new Map(attachments.map((a) => [a.id, a])), [attachments])
 
   // The full-screen View: every Image in the document, in order, opened at the tapped one.
-  const [strip, setStrip] = useState<{ images: Attachment[]; start: number } | null>(null)
+  const { open: openStrip, strip } = useImageStrip()
   const view = (id: number) => {
     const images: Attachment[] = []
     editor.state.doc.descendants((node) => {
       const image = node.type.name === IMAGE_NODE ? byId.get(Number(node.attrs.attachmentId)) : undefined
       if (image) images.push(image)
     })
-    setStrip({ images, start: Math.max(0, images.findIndex((a) => a.id === id)) })
+    openStrip(images, Math.max(0, images.findIndex((a) => a.id === id)))
   }
 
   return (
@@ -109,7 +109,7 @@ export function NoteEditor({ noteId, initial, attachments: loaded, untitledLabel
         {href && <LinkPill href={href} />}
         <EditorContent editor={editor} />
         <AddButton onFiles={(files, kind) => insertFiles(editor, files, target.current, kind)} />
-        {strip && <ImageStrip images={strip.images} start={strip.start} />}
+        {strip}
       </ImageViewContext.Provider>
     </AttachmentsContext.Provider>
   )

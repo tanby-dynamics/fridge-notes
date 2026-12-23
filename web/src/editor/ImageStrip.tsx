@@ -1,15 +1,38 @@
 // The full-screen View (prototype viewer 3, "Scrolling strip"): every Image of
 // a Note, in Note order, one under another at full width with no cap, opened
 // at the one that was tapped. Zoom is the browser's own pinch-zoom.
-import { useLayoutEffect, useRef, useState } from 'react'
+//
+// Opening the strip pushes a history entry, so the phone's Back closes it;
+// Done goes back too, taking that entry off again.
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { attachmentUrl, imageUrl, type Attachment } from '../api/attachments'
 
-export interface ImageStripProps {
+/** Marks the history entry the open strip pushed. */
+const STRIP_STATE = { imageStrip: true }
+
+/**
+ * The strip and the means to open it. `open` pushes the history entry itself,
+ * from the tap's event handler: an effect would push it twice under StrictMode.
+ */
+export function useImageStrip(): { open: (images: Attachment[], start: number) => void; strip: ReactNode } {
+  const [shown, setShown] = useState<{ images: Attachment[]; start: number } | null>(null)
+  const open = useCallback((images: Attachment[], start: number) => {
+    if (images.length === 0) return
+    history.pushState(STRIP_STATE, '')
+    setShown({ images, start })
+  }, [])
+  const close = useCallback(() => setShown(null), [])
+  return { open, strip: shown && <ImageStrip images={shown.images} start={shown.start} onClosed={close} /> }
+}
+
+interface ImageStripProps {
   /** The Note's Images, in Note order. */
   images: readonly Attachment[]
   /** The index of the Image to open at. */
   start: number
+  /** Called once Back, Done or Escape has taken the strip's history entry off. */
+  onClosed: () => void
 }
 
 /** An Image's recorded pixel size, when the server knows it (#28). */
@@ -18,8 +41,26 @@ function dimensionsOf(image: Attachment): { width: number; height: number } | nu
   return width && height ? { width, height } : null
 }
 
-export function ImageStrip({ images, start }: ImageStripProps) {
+function ImageStrip({ images, start, onClosed }: ImageStripProps) {
   const box = useRef<HTMLDivElement>(null)
+
+  // Every way of closing goes through history, so the entry is always used up.
+  useEffect(() => {
+    const onPop = () => onClosed()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') history.back()
+    }
+    addEventListener('popstate', onPop)
+    addEventListener('keydown', onKey)
+    // Lock the Note behind the strip.
+    const overflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      removeEventListener('popstate', onPop)
+      removeEventListener('keydown', onKey)
+      document.body.style.overflow = overflow
+    }
+  }, [onClosed])
   const [current, setCurrent] = useState(start)
   // Images without recorded dimensions hold a placeholder height until they load.
   const [loaded, setLoaded] = useState<ReadonlySet<number>>(new Set())
@@ -89,6 +130,9 @@ export function ImageStrip({ images, start }: ImageStripProps) {
             Original
           </a>
         )}
+        <button type="button" className="rounded-full bg-white/20 px-3 py-1" onClick={() => history.back()}>
+          Done
+        </button>
       </div>
       {images.map((image, k) => {
         const size = dimensionsOf(image)
