@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { afterEach } from 'vitest'
 import { buildApp } from '../src/app.js'
 import { loadConfig } from '../src/config.js'
+import type { Db } from '../src/db/database.js'
 import type { Migration } from '../src/db/migrator.js'
 
 type App = Awaited<ReturnType<typeof buildApp>>
@@ -34,11 +35,18 @@ export async function startApp(
     env?: Record<string, string>
     /** Fault injection: replaces the real migration list. */
     migrations?: readonly Migration[]
+    /** Fault injection: runs on the app's database connection once it's migrated. */
+    configureDatabase?: (db: Db) => void
   } = {},
-): Promise<{ app: App; dataDir: string; close: () => Promise<void> }> {
+): Promise<{ app: App; dataDir: string; close: () => Promise<void>; logs: LogLine[] }> {
   const dataDir = options.dataDir ?? tempDataDir()
   const config = loadConfig({ LOG_LEVEL: 'silent', ...options.env, DATA_DIR: dataDir })
-  const app = await buildApp(config, { migrations: options.migrations })
+  const logs: LogLine[] = []
+  const app = await buildApp(config, {
+    migrations: options.migrations,
+    configureDatabase: options.configureDatabase,
+    logStream: captureLogs(logs),
+  })
   let closed = false
   const close = async () => {
     if (closed) return
@@ -47,5 +55,17 @@ export async function startApp(
   }
   // Registered after tempDataDir, so it runs first (cleanups pop in reverse).
   cleanups.push(close)
-  return { app, dataDir, close }
+  return { app, dataDir, close, logs }
+}
+
+/** One parsed JSON log line, as an operator would read it from stdout. */
+export type LogLine = Record<string, unknown> & { level: number; msg: string }
+
+/** A stream that parses each JSON line the logger writes into `into`. */
+export function captureLogs(into: LogLine[]) {
+  return {
+    write(chunk: string) {
+      for (const line of chunk.split('\n')) if (line.trim()) into.push(JSON.parse(line))
+    },
+  }
 }

@@ -58,6 +58,7 @@ describe('invalid config', () => {
 
     expect(result.status).not.toBe(0)
     expect(result.status).not.toBeNull()
-    expect(result.stderr).toContain(`${name} must be a whole number`)
+    // A JSON log line on stdout, like every other log line.
+    expect(result.stdout).toContain(`${name} must be a whole number`)
   })
 })

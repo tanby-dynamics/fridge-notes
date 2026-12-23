@@ -1,0 +1,129 @@
+// The container seam: the built image under Docker, the way an operator runs it.
+// Runs the README's docker-compose example (image and host port swapped for the
+// image under test) and a read-only DATA_DIR. Needs Docker with compose v2.
+//
+//   IMAGE=fridge-notes:local node --test e2e/container/
+import assert from 'node:assert/strict'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { after, before, describe, it } from 'node:test'
+import { fileURLToPath } from 'node:url'
+
+const IMAGE = process.env.IMAGE
+if (!IMAGE) throw new Error('Set IMAGE to the image under test, e.g. IMAGE=fridge-notes:local')
+// Fails fast if the image hasn't been built.
+execFileSync('docker', ['image', 'inspect', IMAGE], { stdio: 'ignore' })
+const PORT = Number(process.env.CONTAINER_TEST_PORT ?? 3919)
+const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
+const run = `fridge-notes-check-${process.pid}`
+
+function docker(args, { allowFailure = false } = {}) {
+  const res = spawnSync('docker', args, { encoding: 'utf8' })
+  if (res.status !== 0 && !allowFailure) {
+    throw new Error(`docker ${args.join(' ')} failed (${res.status}):\n${res.stdout}\n${res.stderr}`)
+  }
+  return res
+}
+
+/** The README's compose example, pointed at the image under test. */
+function readmeCompose() {
+  const readme = readFileSync(join(root, 'README.md'), 'utf8').replace(/\r\n/g, '\n')
+  const yaml = readme.match(/```ya?ml\n([\s\S]*?services:[\s\S]*?)```/)?.[1]
+  assert.ok(yaml, 'README has a docker-compose example')
+  assert.match(yaml, /image: ghcr\.io\/tanby-dynamics\/fridge-notes:\S+/)
+  assert.match(yaml, /"3000:3000"/)
+  return yaml
+    .replace(/image: ghcr\.io\/tanby-dynamics\/fridge-notes:\S+/, `image: ${IMAGE}`)
+    .replace('"3000:3000"', `"${PORT}:3000"`)
+}
+
+const jsonLines = (text) =>
+  text
+    .split('\n')
+    .filter((l) => l.trim())
+    .map((l) => {
+      try {
+        return JSON.parse(l)
+      } catch {
+        assert.fail(`log line is not JSON: ${l}`)
+      }
+    })
+
+describe('the README docker-compose example', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'fridge-notes-compose-'))
+  const file = join(dir, 'docker-compose.yml')
+  const compose = (...args) => docker(['compose', '-p', run, '-f', file, ...args])
+  const containerId = () => compose('ps', '-aq', 'fridge-notes').stdout.trim()
+
+  before(() => {
+    const yaml = readmeCompose()
+    assert.match(yaml, /init: true/)
+    assert.match(yaml, /stop_grace_period: 15s/)
+    writeFileSync(file, yaml)
+    // --wait returns once the HEALTHCHECK reports healthy, or fails.
+    compose('up', '-d', '--wait', '--wait-timeout', '60')
+  })
+
+  after(() => {
+    docker(['compose', '-p', run, '-f', file, 'down', '-v'], { allowFailure: true })
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  it('serves the app, and Docker reports the container healthy', async () => {
+    const health = docker(['inspect', '-f', '{{.State.Health.Status}}', containerId()]).stdout.trim()
+    assert.equal(health, 'healthy')
+
+    const healthz = await fetch(`http://127.0.0.1:${PORT}/healthz`)
+    assert.deepEqual(await healthz.json(), { status: 'ok', schema: 1 })
+    const page = await fetch(`http://127.0.0.1:${PORT}/`)
+    assert.equal(page.status, 200)
+    assert.match(await page.text(), /<div id="root">/)
+  })
+
+  it('runs as uid 1000', () => {
+    assert.equal(docker(['exec', containerId(), 'id', '-u']).stdout.trim(), '1000')
+  })
+
+  it('logs JSON on stdout, starting with the version, schema, data dir, free disk and upload cap', () => {
+    const logs = jsonLines(docker(['logs', containerId()]).stdout)
+    const started = logs.find((l) => l.msg === 'fridge-notes started')
+    assert.ok(started, 'a startup line')
+    assert.equal(typeof started.version, 'string')
+    assert.equal(started.schema, 1)
+    assert.equal(started.dataDir, '/data')
+    assert.ok(started.freeDiskBytes > 0)
+    assert.equal(started.maxUploadMb, 1024)
+  })
+
+  it('exits cleanly within the grace period on docker stop, logging the shutdown', () => {
+    const id = containerId()
+    const startedAt = Date.now()
+    compose('stop')
+    const tookMs = Date.now() - startedAt
+
+    assert.ok(tookMs < 15_000, `stopped in ${tookMs} ms`)
+    assert.equal(docker(['inspect', '-f', '{{.State.ExitCode}}', id]).stdout.trim(), '0')
+    const msgs = jsonLines(docker(['logs', id]).stdout).map((l) => l.msg)
+    assert.ok(msgs.includes('shutting down'), 'a shutdown line')
+    assert.ok(msgs.includes('shutdown complete'), 'a shutdown complete line')
+  })
+})
+
+describe('a read-only DATA_DIR', () => {
+  const volume = `${run}-ro`
+  before(() => docker(['volume', 'create', volume]))
+  after(() => docker(['volume', 'rm', '-f', volume], { allowFailure: true }))
+
+  it('makes the container exit non-zero with a clear message', () => {
+    const res = docker(['run', '--rm', '-v', `${volume}:/data:ro`, IMAGE], { allowFailure: true })
+
+    assert.notEqual(res.status, 0)
+    const fatal = jsonLines(res.stdout).find((l) => l.level === 60)
+    assert.ok(fatal, `a fatal log line on stdout, got:\n${res.stdout}${res.stderr}`)
+    assert.match(fatal.msg, /DATA_DIR \/data is not writable by uid 1000/)
+    assert.match(fatal.msg, /chown 1000:1000/)
+  })
+})
+

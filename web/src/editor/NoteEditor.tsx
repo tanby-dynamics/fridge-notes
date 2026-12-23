@@ -1,20 +1,29 @@
 // The editor: one TipTap document with schema `title block+`, where blocks are
-// paragraphs. It speaks NoteText; the conversion module does the translating.
+// paragraphs holding text and inline Files. It speaks NoteText; the conversion
+// module does the translating.
 import { Document } from '@tiptap/extension-document'
 import { Paragraph } from '@tiptap/extension-paragraph'
 import { Text } from '@tiptap/extension-text'
 import { Placeholder, UndoRedo } from '@tiptap/extensions'
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react'
 import { Selection } from '@tiptap/pm/state'
-import { useLayoutEffect } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { Attachment } from '../api/attachments'
 import { documentToText, textToDocument, type NoteText } from '../note-text/convert'
+import { AddButton } from './AddButton'
 import { EnterOnly } from './enter'
+import { AttachmentsContext, FileNode, FilePasteAndDrop, insertFiles, UploadNode, type UploadTarget } from './files'
 import { LinkPill } from './LinkPill'
 import { Links } from './links'
+import { PasteFlattening } from './paste'
 import { Title } from './title'
 
 export interface NoteEditorProps {
+  /** A promise while ✎ New's Note is still being made: uploads wait for it. */
+  noteId: number | Promise<number>
   initial: NoteText
+  /** The Note's complete Attachments, which its tokens refer to. */
+  attachments: readonly Attachment[]
   /** Shown in place of an empty Title: the Note's creation-date label. */
   untitledLabel: string
   onChange: (text: NoteText) => void
@@ -22,7 +31,19 @@ export interface NoteEditorProps {
   autofocus?: boolean
 }
 
-export function NoteEditor({ initial, untitledLabel, onChange, autofocus = false }: NoteEditorProps) {
+export function NoteEditor({ noteId, initial, attachments: loaded, untitledLabel, onChange, autofocus = false }: NoteEditorProps) {
+  // The Note's Attachments, including those uploaded since it loaded. The
+  // ref lets the editor's plugins, made once, see the latest list.
+  const [attachments, setAttachments] = useState<readonly Attachment[]>(loaded)
+  const latest = useRef(attachments)
+  const target = useRef<UploadTarget>({
+    noteId,
+    onUploaded: (a) => {
+      latest.current = [...latest.current, a]
+      setAttachments(latest.current)
+    },
+  })
+
   const editor = useEditor({
     extensions: [
       Document.extend({ content: 'title block+' }),
@@ -32,13 +53,18 @@ export function NoteEditor({ initial, untitledLabel, onChange, autofocus = false
       Links,
       UndoRedo,
       EnterOnly,
+      FileNode,
+      UploadNode,
+      // Ahead of paste flattening: a paste carrying files uploads them.
+      FilePasteAndDrop.configure({ target: () => target.current }),
+      PasteFlattening.configure({ attachments: () => latest.current }),
       Placeholder.configure({
         placeholder: ({ node }) => (node.type.name === 'title' ? untitledLabel : ''),
         showOnlyCurrent: false,
         includeChildren: false,
       }),
     ],
-    content: textToDocument(initial),
+    content: textToDocument(initial, loaded),
     immediatelyRender: true,
     editorProps: {
       attributes: { role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Note', class: 'note-editor' },
@@ -61,10 +87,13 @@ export function NoteEditor({ initial, untitledLabel, onChange, autofocus = false
     selector: ({ editor }) => (editor.isActive('link') ? String(editor.getAttributes('link').href ?? '') || null : null),
   })
 
+  const byId = useMemo(() => new Map(attachments.map((a) => [a.id, a])), [attachments])
+
   return (
-    <>
+    <AttachmentsContext.Provider value={byId}>
       {href && <LinkPill href={href} />}
       <EditorContent editor={editor} />
-    </>
+      <AddButton onFiles={(files) => insertFiles(editor, files, target.current)} />
+    </AttachmentsContext.Provider>
   )
 }

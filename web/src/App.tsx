@@ -9,6 +9,7 @@ import {
   type Note,
   type NoteSummary,
 } from './api/notes'
+import type { Attachment } from './api/attachments'
 import { createAutosaver } from './editor/autosave'
 import { ChangedElsewhereBanner } from './editor/ChangedElsewhereBanner'
 import { useChangedElsewhere } from './editor/changed-elsewhere'
@@ -26,6 +27,8 @@ interface Shown {
   view: number
   /** `null` while the server is still making a ✎ New Note. */
   note: Note | null
+  /** The Note's id, or the promise of it while the server is making it. */
+  noteId: number | Promise<number>
   createdAt: string
   /** Made with ✎ New. */
   isNew: boolean
@@ -52,7 +55,7 @@ export function App() {
 
   useEffect(() => {
     getCurrentNote().then(
-      (note) => setShown({ view: ++views.current, note, createdAt: note.createdAt, isNew: false }),
+      (note) => setShown({ view: ++views.current, note, noteId: note.id, createdAt: note.createdAt, isNew: false }),
       (err: unknown) => setError(String(err)),
     )
     refreshList()
@@ -61,7 +64,7 @@ export function App() {
   const showNote = useCallback(
     (note: Note) => {
       setActionError(null)
-      setShown({ view: ++views.current, note, createdAt: note.createdAt, isNew: false })
+      setShown({ view: ++views.current, note, noteId: note.id, createdAt: note.createdAt, isNew: false })
       refreshList()
     },
     [refreshList],
@@ -85,9 +88,12 @@ export function App() {
     setDrawerOpen(false)
     setActionError(null)
     const view = ++views.current
-    setShown({ view, note: null, createdAt: new Date().toISOString(), isNew: true })
     const created = createNote()
     creating.current = created.catch(() => undefined)
+    // Uploads started before the Note exists wait for its id (and fail with it).
+    const noteId = created.then((made) => made.id)
+    noteId.catch(() => {})
+    setShown({ view, note: null, noteId, createdAt: new Date().toISOString(), isNew: true })
     created.then(
       (made) => {
         // The same view, so the editor (and what's been typed) stays.
@@ -122,6 +128,7 @@ export function App() {
         <CurrentNote
           key={shown.view}
           note={note}
+          noteId={shown.noteId}
           createdAt={shown.createdAt}
           autofocus={shown.isNew}
           onSaved={refreshList}
@@ -151,6 +158,8 @@ export function App() {
 interface CurrentNoteProps {
   /** `null` while the server is still making it: typing is kept, and saved once it's there. */
   note: Note | null
+  /** The Note's id, or the promise of it while the server is making it. */
+  noteId: number | Promise<number>
   createdAt: string
   /** Put the cursor in the Title straight away (a Note just made with ✎ New). */
   autofocus: boolean
@@ -163,8 +172,9 @@ interface CurrentNoteProps {
 }
 
 const EMPTY: NoteText = { title: null, body: '' }
+const NO_ATTACHMENTS: readonly Attachment[] = []
 
-function CurrentNote({ note, createdAt, autofocus, onSaved, onReloaded, topBar }: CurrentNoteProps) {
+function CurrentNote({ note, noteId, createdAt, autofocus, onSaved, onReloaded, topBar }: CurrentNoteProps) {
   const [initial] = useState<NoteText>(() => (note ? { title: note.title, body: note.body } : EMPTY))
   const [text, setText] = useState<NoteText>(initial)
   const latest = useRef(text)
@@ -224,7 +234,9 @@ function CurrentNote({ note, createdAt, autofocus, onSaved, onReloaded, topBar }
       )}
       <main className="mx-auto max-w-prose px-4 pb-40 pt-6">
         <NoteEditor
+          noteId={noteId}
           initial={initial}
+          attachments={note?.attachments ?? NO_ATTACHMENTS}
           untitledLabel={creationDateLabel(createdAt)}
           onChange={onChange}
           autofocus={autofocus}

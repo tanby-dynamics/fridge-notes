@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 export type Db = Database.Database
@@ -15,10 +15,39 @@ const JOURNAL_SIZE_LIMIT_BYTES = 64 * 1024 * 1024
  * Database-level settings (auto_vacuum, WAL) belong to migration 0001.
  */
 export function openDatabase(dataDir: string): Db {
-  mkdirSync(dataDir, { recursive: true })
+  assertWritable(dataDir)
   const db = new Database(join(dataDir, DB_FILENAME))
   db.pragma(`journal_size_limit = ${JOURNAL_SIZE_LIMIT_BYTES}`)
   db.pragma('foreign_keys = ON')
   db.pragma('busy_timeout = 5000')
   return db
 }
+
+export class DataDirError extends Error {
+  override name = 'DataDirError'
+}
+
+/**
+ * Creates the data directory if needed and proves it's writable by writing a
+ * probe file, which catches read-only mounts and wrong ownership alike (the
+ * image runs as uid 1000). SQLite's own errors for these are unclear.
+ */
+function assertWritable(dataDir: string) {
+  const probe = join(dataDir, `.write-test-${process.pid}`)
+  try {
+    mkdirSync(dataDir, { recursive: true })
+    writeFileSync(probe, '')
+    rmSync(probe)
+  } catch (err) {
+    const uid = process.getuid?.()
+    const reason = err instanceof Error && 'code' in err ? String(err.code) : String(err)
+    throw new DataDirError(
+      `DATA_DIR ${dataDir} is not writable${uid === undefined ? '' : ` by uid ${uid}`} (${reason}). ` +
+        'Make it writable: for a bind mount, chown 1000:1000 the host directory or set the container\'s user: to its owner.',
+    )
+  }
+}
+
+/** SQLite's SQLITE_FULL: the disk (or the database's size limit) is full. better-sqlite3 names its result codes. */
+export const isDiskFull = (err: unknown): boolean =>
+  typeof err === 'object' && err !== null && 'code' in err && err.code === 'SQLITE_FULL'

@@ -12,6 +12,7 @@
     "schema:snapshot": "vitest run test/schema-snapshot.test.ts --update"
   },
   "dependencies": {
+    "@fastify/multipart": "^10.1.10",
     "@fastify/static": "^11.0.0",
     "@fridge-notes/node-gyp-prebuilt": "file:../tools/node-gyp-prebuilt",
     "@fridge-notes/shared": "^0.1.0",
