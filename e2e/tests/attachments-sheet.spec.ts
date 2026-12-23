@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test'
+import { expect, test, type APIRequestContext, type Download, type Locator, type Page } from '@playwright/test'
 import { editor, shell } from './support'
 
 /** A tap on a phone, a click on a desktop. */
@@ -91,16 +91,30 @@ test('tapping an Image opens its original, and Open opens a File and a Link', as
   expect(new URL(original.url()).pathname).toBe(`/api/attachments/${image.id}`)
   await original.close()
 
-  // A text File opens in a new tab; a zip downloads.
+  // As on a File's pill: a type the browser can show goes to a new tab (where
+  // the server's Content-Disposition still makes non-images download), anything
+  // else downloads here.
   const files = sheet.getByRole('region', { name: /Files/ }).getByRole('listitem')
-  const filePopup = page.waitForEvent('popup')
+  const download = async (from: Promise<Download>) => {
+    const got = await from
+    const { readFileSync } = await import('node:fs')
+    return { name: got.suggestedFilename(), bytes: readFileSync(await got.path()) }
+  }
+  // The new tab downloads as soon as it opens, so listen from the moment it
+  // exists. Chromium may report that download on the opener instead.
+  const inNewTab = Promise.race([
+    new Promise<Download>((resolve) => page.once('popup', (tab) => tab.once('download', resolve))),
+    page.waitForEvent('download'),
+  ])
   await press(files.nth(0).getByRole('link', { name: 'Open' }))
-  const opened = await filePopup
-  await expect(opened.locator('body')).toHaveText('the manual')
-  await opened.close()
-  const download = page.waitForEvent('download')
-  await press(files.nth(1).getByRole('link', { name: 'Open' }))
-  expect((await download).suggestedFilename()).toBe('old-receipt.zip')
+  const manual = await download(inNewTab)
+  expect(manual.name).toBe('manual.txt')
+  expect(manual.bytes.toString()).toBe('the manual')
+  const zip = await download(
+    Promise.all([page.waitForEvent('download'), press(files.nth(1).getByRole('link', { name: 'Open' }))]).then(([d]) => d),
+  )
+  expect(zip.name).toBe('old-receipt.zip')
+  expect(zip.bytes.length).toBe(2048)
 
   const linkPopup = page.waitForEvent('popup')
   await press(sheet.getByRole('region', { name: /Links/ }).getByRole('listitem').nth(0).getByRole('link', { name: 'Open' }))

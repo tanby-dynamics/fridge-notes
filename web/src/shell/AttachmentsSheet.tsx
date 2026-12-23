@@ -6,17 +6,17 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { attachmentUrl, imageUrl, type Attachment } from '../api/attachments'
 import { getNote, type Note } from '../api/notes'
 import { extLabel, formatSize, opensInBrowser } from '../editor/file-labels'
-import { noteLabel } from '../note-label'
 
 export interface AttachmentsSheetProps {
-  /** The Note as it was loaded: shown until its saved copy arrives. */
-  note: Note
+  noteId: number
+  /** The Note's label as shown now. */
+  label: string
   /** Saves pending typing first, so the Links are the current text's. */
   flush: () => Promise<void>
   onClose: () => void
 }
 
-export function AttachmentsSheet({ note: loaded, flush, onClose }: AttachmentsSheetProps) {
+export function AttachmentsSheet({ noteId, label, flush, onClose }: AttachmentsSheetProps) {
   const [note, setNote] = useState<Note | null>(null)
   const [failed, setFailed] = useState(false)
   // Mounted below the screen, then slid into place on the next frame.
@@ -25,7 +25,7 @@ export function AttachmentsSheet({ note: loaded, flush, onClose }: AttachmentsSh
   useEffect(() => {
     let live = true
     flush()
-      .then(() => getNote(loaded.id))
+      .then(() => getNote(noteId))
       .then(
         (fresh) => live && setNote(fresh),
         (err: unknown) => {
@@ -36,7 +36,7 @@ export function AttachmentsSheet({ note: loaded, flush, onClose }: AttachmentsSh
     return () => {
       live = false
     }
-  }, [loaded.id, flush])
+  }, [noteId, flush])
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => setShown(true))
@@ -50,7 +50,6 @@ export function AttachmentsSheet({ note: loaded, flush, onClose }: AttachmentsSh
     }
   }, [onClose])
 
-  const label = noteLabel(note ?? loaded)
   const images = note?.attachments.filter((a) => a.kind === 'image') ?? []
   const files = note?.attachments.filter((a) => a.kind === 'file') ?? []
 
