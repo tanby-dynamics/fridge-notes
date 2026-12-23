@@ -5,6 +5,7 @@ import { Paragraph } from '@tiptap/extension-paragraph'
 import { Text } from '@tiptap/extension-text'
 import { Placeholder, UndoRedo } from '@tiptap/extensions'
 import { EditorContent, useEditor } from '@tiptap/react'
+import { useEffect } from 'react'
 import { documentToText, textToDocument, type NoteText } from '../note-text/convert'
 import { EnterOnly } from './enter'
 import { Title } from './title'
@@ -14,9 +15,11 @@ export interface NoteEditorProps {
   /** Shown in place of an empty Title: the Note's creation-date label. */
   untitledLabel: string
   onChange: (text: NoteText) => void
+  /** Puts the cursor in the Title once the editor is ready (for a new Note). */
+  autofocus?: boolean
 }
 
-export function NoteEditor({ initial, untitledLabel, onChange }: NoteEditorProps) {
+export function NoteEditor({ initial, untitledLabel, onChange, autofocus = false }: NoteEditorProps) {
   const editor = useEditor({
     extensions: [
       Document.extend({ content: 'title block+' }),
@@ -38,6 +41,11 @@ export function NoteEditor({ initial, untitledLabel, onChange }: NoteEditorProps
     },
     onUpdate: ({ editor }) => onChange(documentToText(editor.getJSON())),
   })
+
+  useEffect(() => {
+    // The document starts with the Title, so 'start' is the Title.
+    if (autofocus) editor.commands.focus('start')
+  }, [autofocus, editor])
 
   return <EditorContent editor={editor} />
 }

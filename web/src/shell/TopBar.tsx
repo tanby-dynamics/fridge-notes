@@ -1,0 +1,34 @@
+// The top bar: ☰ (phones only), the Current note's label, ✎ New and ⋯.
+import { NoteMenu } from './NoteMenu'
+import type { NoteMenuItem } from './note-menu-items'
+
+export interface TopBarProps {
+  /** The Current note's Title, or its creation-date label. */
+  label: string
+  onOpenList: () => void
+  onNew: () => void
+  menuItems: NoteMenuItem[]
+}
+
+export function TopBar({ label, onOpenList, onNew, menuItems }: TopBarProps) {
+  return (
+    <header className="sticky top-0 z-40 flex items-center gap-1 border-b border-stone-200 bg-stone-50/95 px-2 py-1.5 backdrop-blur">
+      {/* The sidebar replaces ☰ on wide screens. */}
+      <button type="button" aria-label="Notes" className="rounded-lg px-3 py-2 text-xl lg:hidden" onClick={onOpenList}>
+        ☰
+      </button>
+      <span data-testid="note-label" className="min-w-0 flex-1 truncate px-1 py-2 text-sm text-stone-500">
+        {label}
+      </span>
+      <button
+        type="button"
+        aria-label="New note"
+        className="whitespace-nowrap rounded-lg px-3 py-2 font-semibold text-sky-700"
+        onClick={onNew}
+      >
+        ✎ New
+      </button>
+      <NoteMenu items={menuItems} />
+    </header>
+  )
+}

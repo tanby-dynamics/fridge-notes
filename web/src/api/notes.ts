@@ -24,3 +24,27 @@ export function saveNote(id: number, text: NoteText, options: { keepalive?: bool
     keepalive: options.keepalive,
   }).then((r) => json<Note>(r))
 }
+
+/** One row of the notes list. Mirrors NoteSummary in server/src/notes/store.ts. */
+export interface NoteSummary {
+  id: number
+  title: string | null
+  /** One line of the body's text; empty when there's none. */
+  preview: string
+  /** ISO 8601, UTC. */
+  createdAt: string
+}
+
+/** Every Note, newest created first. */
+export const listNotes = (): Promise<NoteSummary[]> => fetch('/api/notes').then((r) => json<NoteSummary[]>(r))
+
+/** Creates an empty Note, which the server makes the Current note. */
+export const createNote = (): Promise<Note> => fetch('/api/notes', { method: 'POST' }).then((r) => json<Note>(r))
+
+/** Makes a Note the Current note for everyone, and returns it. */
+export const setCurrentNote = (id: number): Promise<Note> =>
+  fetch('/api/current', {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ id }),
+  }).then((r) => json<Note>(r))
