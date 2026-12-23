@@ -6,6 +6,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { attachmentUrl, imageUrl, openAttachmentProps } from '../api/attachments'
 import { getNote, type Note } from '../api/notes'
 import { FilePillLabel } from '../editor/FilePill'
+import { useEscape } from '../use-escape'
 
 export interface AttachmentsSheetProps {
   noteId: number
@@ -40,15 +41,9 @@ export function AttachmentsSheet({ noteId, label, flush, onClose }: AttachmentsS
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => setShown(true))
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    document.addEventListener('keydown', onKey)
-    return () => {
-      cancelAnimationFrame(frame)
-      document.removeEventListener('keydown', onKey)
-    }
-  }, [onClose])
+    return () => cancelAnimationFrame(frame)
+  }, [])
+  useEscape(onClose)
 
   const images = note?.attachments.filter((a) => a.kind === 'image') ?? []
   const files = note?.attachments.filter((a) => a.kind === 'file') ?? []

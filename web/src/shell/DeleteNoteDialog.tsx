@@ -1,6 +1,7 @@
 // "Delete this note?": the confirmation behind ⋯ → Delete note. Only Cancel
 // (or Escape) closes it without deleting; a tap on the backdrop doesn't.
-import { useEffect, useId, useState } from 'react'
+import { useId, useState } from 'react'
+import { useEscape } from '../use-escape'
 
 export interface DeleteNoteDialogProps {
   /** The Note's label: its Title, or its creation-date label. */
@@ -15,13 +16,7 @@ export function DeleteNoteDialog({ label, onCancel, onDelete }: DeleteNoteDialog
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !busy) onCancel()
-    }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [busy, onCancel])
+  useEscape(onCancel, !busy)
 
   const confirm = () => {
     setBusy(true)

@@ -2,6 +2,7 @@
 // Choosing an item closes the menu first; so do an outside tap and Escape.
 import { useEffect, useRef, useState } from 'react'
 import type { NoteMenuItem } from './note-menu-items'
+import { useEscape } from '../use-escape'
 
 export function NoteMenu({ items }: { items: NoteMenuItem[] }) {
   const [open, setOpen] = useState(false)
@@ -12,16 +13,10 @@ export function NoteMenu({ items }: { items: NoteMenuItem[] }) {
     const onPointer = (e: PointerEvent) => {
       if (!ref.current?.contains(e.target as Node)) setOpen(false)
     }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false)
-    }
     document.addEventListener('pointerdown', onPointer)
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('pointerdown', onPointer)
-      document.removeEventListener('keydown', onKey)
-    }
+    return () => document.removeEventListener('pointerdown', onPointer)
   }, [open])
+  useEscape(() => setOpen(false), open)
 
   return (
     <div ref={ref} className="relative">

@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { attachmentUrl, imageUrl, type Attachment } from '../api/attachments'
+import { useEscape } from '../use-escape'
 
 /** Marks the history entry the open strip pushed. */
 const STRIP_STATE = { imageStrip: true }
@@ -45,19 +46,15 @@ function ImageStrip({ images, start, onClosed }: ImageStripProps) {
   const box = useRef<HTMLDivElement>(null)
 
   // Every way of closing goes through history, so the entry is always used up.
+  useEscape(() => history.back())
   useEffect(() => {
     const onPop = () => onClosed()
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') history.back()
-    }
     addEventListener('popstate', onPop)
-    addEventListener('keydown', onKey)
     // Lock the Note behind the strip.
     const overflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     return () => {
       removeEventListener('popstate', onPop)
-      removeEventListener('keydown', onKey)
       document.body.style.overflow = overflow
     }
   }, [onClosed])
