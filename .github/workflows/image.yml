@@ -162,6 +162,8 @@ jobs:
         with:
           images: ${{ env.IMAGE_NAME }}
           flavor: latest=false
+          # {{major}} gives a tag for v0.x.y too ("0"): metadata-action skips it only
+          # for a prerelease, and Handlebars renders the number 0 as "0".
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
