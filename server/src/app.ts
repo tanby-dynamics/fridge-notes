@@ -14,6 +14,7 @@ import { healthRoutes } from './http/health.js'
 import { notesRoutes } from './http/notes.js'
 import { DEFAULT_WEB_ROOT, webRoutes } from './http/web.js'
 import { createNotesStore } from './notes/store.js'
+import { createSearchIndex } from './search/index.js'
 
 export interface BuildOptions {
   /** The built web package to serve. Skipped when it hasn't been built. */
@@ -61,8 +62,10 @@ export async function buildApp(
   app.addHook('onClose', async () => db.close())
   configureDatabase?.(db)
 
-  const notes = createNotesStore(db)
-  const attachments = createAttachmentStore(db, { log: app.log })
+  // Saves and completed uploads both rewrite a Note's search row.
+  const searchIndex = createSearchIndex(db)
+  const notes = createNotesStore(db, { searchIndex })
+  const attachments = createAttachmentStore(db, { log: app.log, searchIndex })
   // Abandoned uploads are cleared at startup and every 15 minutes after.
   const stopSweeping = attachments.startSweeping()
   app.addHook('onClose', async () => stopSweeping())

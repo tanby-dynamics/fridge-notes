@@ -2,6 +2,7 @@
 // note invariant: exactly one Current note always exists.
 import type { Db } from '../db/database.js'
 import { previewOf } from '../note-text/preview.js'
+import { createSearchIndex, type SearchIndex, type SnippetPart } from '../search/index.js'
 
 export interface Note {
   id: number
@@ -44,6 +45,17 @@ export interface NotesStore {
   get(id: number): Note | undefined
   /** Saves the Title and body; the last write wins. undefined when there's no such Note. */
   save(id: number, content: NoteContent): Note | undefined
+  /**
+   * The Notes matching what someone typed (every word must start a word in the
+   * Title, body or an Attachment's filename), newest created first.
+   */
+  search(q: string): SearchResult[]
+}
+
+/** A row of the notes list that matched a search. */
+export interface SearchResult extends NoteSummary {
+  /** Why it matched, with the matching words marked. */
+  snippet: SnippetPart[]
 }
 
 interface NoteRow {
@@ -68,7 +80,17 @@ const toNote = (row: NoteRow): Note => ({
 export const normaliseTitle = (title: string | null): string | null =>
   title === null || title.trim() === '' ? null : title.trim()
 
-export function createNotesStore(db: Db, now: () => Date = () => new Date()): NotesStore {
+export interface NotesStoreOptions {
+  /** Shared with the Attachment store, which reindexes a Note when an upload completes. */
+  searchIndex?: SearchIndex
+  /** The clock. Only tests replace it. */
+  now?: () => Date
+}
+
+export function createNotesStore(
+  db: Db,
+  { searchIndex = createSearchIndex(db), now = () => new Date() }: NotesStoreOptions = {},
+): NotesStore {
   const selectNote = db.prepare<[number], NoteRow>('SELECT * FROM notes WHERE id = ?')
   const selectCurrentId = db.prepare<[], { note_id: number }>('SELECT note_id FROM current_note WHERE id = 1')
   const insertNote = db.prepare<[string, string], NoteRow>(
@@ -95,11 +117,28 @@ export function createNotesStore(db: Db, now: () => Date = () => new Date()): No
      ORDER BY created_at DESC, id DESC`,
   )
 
+  const list = (): NoteSummary[] =>
+    selectList.all().map((row) => ({
+      id: row.id,
+      title: row.title,
+      preview: previewOf(row.head, new Set(row.attachment_ids?.split(',').map(Number))),
+      createdAt: row.created_at,
+    }))
+
   const create = db.transaction((): Note => {
     const stamp = now().toISOString()
     const created = insertNote.get(stamp, stamp)!
+    searchIndex.reindex(created.id)
     setCurrent.run(created.id)
     return toNote(created)
+  })
+
+  // The Note and its search row change together, or not at all.
+  const save = db.transaction((id: number, { title, body }: NoteContent): Note | undefined => {
+    const row = updateNote.get(normaliseTitle(title), body, now().toISOString(), id)
+    if (!row) return undefined
+    searchIndex.reindex(id)
+    return toNote(row)
   })
 
   const current = db.transaction((): Note => {
@@ -117,20 +156,19 @@ export function createNotesStore(db: Db, now: () => Date = () => new Date()): No
       setCurrent.run(id)
       return toNote(row)
     },
-    list: () =>
-      selectList.all().map((row) => ({
-        id: row.id,
-        title: row.title,
-        preview: previewOf(row.head, new Set(row.attachment_ids?.split(',').map(Number))),
-        createdAt: row.created_at,
-      })),
+    list: () => list(),
     get(id) {
       const row = selectNote.get(id)
       return row && toNote(row)
     },
-    save(id, { title, body }) {
-      const row = updateNote.get(normaliseTitle(title), body, now().toISOString(), id)
-      return row && toNote(row)
+    save: (id, content) => save(id, content),
+    search(q) {
+      // Both are newest created first. The list is a household's worth of rows.
+      const hits = new Map(searchIndex.search(q).map((hit) => [hit.id, hit.snippet]))
+      return list().flatMap((n) => {
+        const snippet = hits.get(n.id)
+        return snippet ? [{ ...n, snippet }] : []
+      })
     },
   }
 }
