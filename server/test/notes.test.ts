@@ -85,6 +85,24 @@ describe('saving a Note', () => {
     expect(saved.createdAt).toBe(loaded.createdAt)
   })
 
+  it('returns a new revision on every save, one past the revision it replaced, and reading returns the latest', async () => {
+    // The editor relies on "one past": a save that comes back more than one past
+    // the revision it last saw means someone else saved in between.
+    const { app } = await startApp()
+    const loaded = await getCurrent(app)
+
+    const revisions: number[] = []
+    for (const body of ['one', 'two', 'three']) {
+      const saved = await saveNote(app, loaded.id, { title: null, body })
+      revisions.push(saved.json().revision)
+    }
+
+    expect(revisions).toEqual([loaded.revision + 1, loaded.revision + 2, loaded.revision + 3])
+    const read = await app.inject({ method: 'GET', url: `/api/notes/${loaded.id}` })
+    expect(read.json()).toMatchObject({ revision: loaded.revision + 3, body: 'three' })
+    expect((await getCurrent(app)).revision).toBe(loaded.revision + 3)
+  })
+
   it('is refused when the body is missing', async () => {
     const { app } = await startApp()
     const { id } = await getCurrent(app)

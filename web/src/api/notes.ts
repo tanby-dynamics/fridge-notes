@@ -16,6 +16,8 @@ async function json<T>(res: Response): Promise<T> {
 
 export const getCurrentNote = (): Promise<Note> => fetch('/api/current').then((r) => json<Note>(r))
 
+export const getNote = (id: number): Promise<Note> => fetch(`/api/notes/${id}`).then((r) => json<Note>(r))
+
 export function saveNote(id: number, text: NoteText, options: { keepalive?: boolean } = {}): Promise<Note> {
   return fetch(`/api/notes/${id}`, {
     method: 'PUT',

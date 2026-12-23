@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import {
   createNote,
   getCurrentNote,
+  getNote,
   listNotes,
   saveNote,
   setCurrentNote,
@@ -9,6 +10,8 @@ import {
   type NoteSummary,
 } from './api/notes'
 import { createAutosaver } from './editor/autosave'
+import { ChangedElsewhereBanner } from './editor/ChangedElsewhereBanner'
+import { useChangedElsewhere } from './editor/changed-elsewhere'
 import { NoteEditor } from './editor/NoteEditor'
 import { creationDateLabel, noteLabel } from './note-label'
 import type { NoteText } from './note-text/convert'
@@ -23,6 +26,8 @@ import { TopBar } from './shell/TopBar'
  */
 export function App() {
   const [shown, setShown] = useState<{ note: Note; isNew: boolean } | null>(null)
+  // Bumped on Reload, so the editor starts again from the server's copy.
+  const [loads, setLoads] = useState(0)
   const [notes, setNotes] = useState<NoteSummary[]>([])
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -63,6 +68,10 @@ export function App() {
       (err: unknown) => setActionError(`Couldn’t create a note: ${String(err)}`),
     )
   }
+  const reloaded = (fresh: Note) => {
+    showNote(fresh)
+    setLoads((n) => n + 1)
+  }
 
   const list = <NotesList notes={notes} currentId={note.id} onOpen={openNote} />
   const menuItems = noteMenuItems({ note, showNote, refreshList })
@@ -75,16 +84,22 @@ export function App() {
       {/* min-w-0 stops long content forcing sideways scroll. */}
       <div className="min-w-0 flex-1">
         <CurrentNote
-          key={note.id}
+          key={`${note.id}:${loads}`}
           note={note}
           autofocus={shown.isNew}
           onSaved={refreshList}
-          topBar={(label) => (
-            <TopBar label={label} onOpenList={() => setDrawerOpen(true)} onNew={newNote} menuItems={menuItems} />
+          onReloaded={reloaded}
+          topBar={(label, banner) => (
+            <TopBar label={label} onOpenList={() => setDrawerOpen(true)} onNew={newNote} menuItems={menuItems}>
+              {banner}
+            </TopBar>
           )}
         />
         {actionError && (
-          <p role="alert" className="fixed inset-x-3 bottom-3 z-[90] mx-auto max-w-md rounded-xl bg-red-700 px-4 py-3 text-sm text-white">
+          <p
+            role="alert"
+            className="fixed inset-x-3 bottom-3 z-[90] mx-auto max-w-md rounded-xl bg-red-700 px-4 py-3 text-sm text-white"
+          >
             {actionError}
           </p>
         )}
@@ -102,16 +117,20 @@ interface CurrentNoteProps {
   autofocus: boolean
   /** Called after each autosave, so the notes list can catch up. */
   onSaved: () => void
-  /** Renders the top bar with the live label. */
-  topBar: (label: string) => ReactNode
+  /** Called with the server's copy after Reload. */
+  onReloaded: (fresh: Note) => void
+  /** Renders the top bar with the live label, and the banner (if any) under it. */
+  topBar: (label: string, banner: ReactNode) => ReactNode
 }
 
-function CurrentNote({ note, autofocus, onSaved, topBar }: CurrentNoteProps) {
+function CurrentNote({ note, autofocus, onSaved, onReloaded, topBar }: CurrentNoteProps) {
   const [text, setText] = useState<NoteText>({ title: note.title, body: note.body })
+  const [reloading, setReloading] = useState(false)
+  const { stale, watch } = useChangedElsewhere(note)
 
   const autosaver = useMemo(
-    () => createAutosaver((t: NoteText) => saveNote(note.id, t).then(onSaved)),
-    [note.id, onSaved],
+    () => createAutosaver((t: NoteText) => watch.save(() => saveNote(note.id, t)).then(onSaved)),
+    [note.id, watch, onSaved],
   )
 
   useEffect(() => {
@@ -135,9 +154,24 @@ function CurrentNote({ note, autofocus, onSaved, topBar }: CurrentNoteProps) {
     autosaver.change(t)
   }
 
+  // Reload takes the server's copy: unsaved typing here is dropped, not saved over it.
+  const reload = async () => {
+    setReloading(true)
+    try {
+      await autosaver.discard()
+      onReloaded(await getNote(note.id))
+    } catch (err) {
+      console.error('reload failed', err)
+      setReloading(false)
+    }
+  }
+
   return (
     <div className="min-h-svh">
-      {topBar(noteLabel({ title: text.title, createdAt: note.createdAt }))}
+      {topBar(
+        noteLabel({ title: text.title, createdAt: note.createdAt }),
+        stale && <ChangedElsewhereBanner onReload={() => void reload()} reloading={reloading} />,
+      )}
       <main className="mx-auto max-w-prose px-4 pb-40 pt-6">
         <NoteEditor
           initial={{ title: note.title, body: note.body }}
