@@ -17,6 +17,7 @@
     "test:api": "npm run build -w shared && npm test -w server",
     "test:text": "npm run build -w shared && npm test -w shared && npm test -w web",
     "test:e2e": "npm test -w e2e",
+    "schema:snapshot": "npm run schema:snapshot -w server",
     "test": "npm run test:api && npm run test:text && npm run test:e2e"
   }
 }
