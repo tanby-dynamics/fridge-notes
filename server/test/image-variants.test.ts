@@ -221,10 +221,9 @@ describe('recorded dimensions', () => {
 
 describe('deleting the Note', () => {
   it('removes its Images’ variants and their chunks too', async () => {
-    // No delete route yet (#26): the Note is deleted as the store will, with
-    // foreign keys on, through a second connection. Storage itself is the
-    // criterion, which no API response can show.
-    const { app, dataDir, close } = await startApp()
+    // Storage itself is the criterion, which no API response can show, so the
+    // chunk rows are counted through a second, read-only connection.
+    const { app, dataDir } = await startApp()
     // Noise doesn't compress, so this variant spans more than one 1 MiB chunk.
     const noise = await sharp(randomBytes(1600 * 1400 * 3), { raw: { width: 1600, height: 1400, channels: 3 } })
       .jpeg({ quality: 100 })
@@ -233,19 +232,22 @@ describe('deleting the Note', () => {
     expect(attachment.hasVariant).toBe(true)
     const variant = await get(app, `/api/attachments/${attachment.id}/display`)
     expect(variant.rawPayload.length).toBeGreaterThan(MiB)
-    await app.inject({ method: 'POST', url: '/api/notes' }) // so the Note isn't current
-    await close()
+    expect(stored(dataDir, 'display_variant_chunks')).toBe(2)
 
-    const db = new Database(join(dataDir, 'fridge-notes.db'))
-    try {
-      const count = (table: string) => db.prepare(`SELECT count(*) FROM ${table}`).pluck().get()
-      expect(count('display_variant_chunks')).toBe(2)
-      db.pragma('foreign_keys = ON')
-      db.prepare('DELETE FROM notes WHERE id = ?').run(noteId)
-      expect(count('display_variants')).toBe(0)
-      expect(count('display_variant_chunks')).toBe(0)
-    } finally {
-      db.close()
-    }
+    expect((await app.inject({ method: 'DELETE', url: `/api/notes/${noteId}` })).statusCode).toBe(200)
+
+    expect(stored(dataDir, 'display_variants')).toBe(0)
+    expect(stored(dataDir, 'display_variant_chunks')).toBe(0)
+    expect((await get(app, `/api/attachments/${attachment.id}/display`)).statusCode).toBe(404)
   })
 })
+
+/** How many rows a table holds, read through a second connection. */
+function stored(dataDir: string, table: string): number {
+  const db = new Database(join(dataDir, 'fridge-notes.db'), { readonly: true })
+  try {
+    return db.prepare(`SELECT count(*) FROM ${table}`).pluck().get() as number
+  } finally {
+    db.close()
+  }
+}
