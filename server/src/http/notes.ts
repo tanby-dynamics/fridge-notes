@@ -62,5 +62,12 @@ export function notesRoutes(notes: NotesStore, attachments: AttachmentStore): Fa
       async (req, reply) =>
         found(notes.save(req.params.id, req.body)) ?? reply.code(404).send({ error: 'note not found' }),
     )
+
+    // Returns the Current note afterwards, which may be another Note or a new empty one.
+    app.delete<{ Params: { id: number } }>(
+      '/api/notes/:id',
+      { schema: { params: idParams } },
+      async (req, reply) => found(notes.delete(req.params.id)) ?? reply.code(404).send({ error: 'note not found' }),
+    )
   }
 }
