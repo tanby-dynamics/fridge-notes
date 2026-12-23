@@ -15,3 +15,17 @@ export const creationDateLabel = (createdAt: string): string => dateTimeFormat.f
 
 export const noteLabel = (note: { title: string | null; createdAt: string }): string =>
   note.title ?? creationDateLabel(note.createdAt)
+
+const timeFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
+const dayFormat = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' })
+const dayYearFormat = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+
+/**
+ * A Note's creation time as the notes list shows it: the time for Notes made
+ * today, otherwise the day ("23 Dec"), with the year when it isn't this year.
+ */
+export function listTimeLabel(createdAt: string, now: Date = new Date()): string {
+  const created = new Date(createdAt)
+  if (created.toDateString() === now.toDateString()) return timeFormat.format(created)
+  return (created.getFullYear() === now.getFullYear() ? dayFormat : dayYearFormat).format(created)
+}

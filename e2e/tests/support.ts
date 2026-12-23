@@ -27,6 +27,25 @@ export function editor(page: Page) {
   }
 }
 
+/** The app shell: top bar and notes list (a drawer on phones, a sidebar on wide screens). */
+export function shell(page: Page) {
+  const list = page.getByRole('navigation', { name: 'Notes' })
+  return {
+    menuButton: page.getByRole('button', { name: 'Notes', exact: true }),
+    newButton: page.getByRole('button', { name: 'New note' }),
+    moreButton: page.getByRole('button', { name: 'More' }),
+    list,
+    rows: list.getByRole('button'),
+    /** The row whose label or preview contains `text`. */
+    row: (text: string | RegExp) => list.getByRole('button').filter({ hasText: text }),
+    /** The highlighted row: the Current note. */
+    currentRow: list.locator('[aria-current="true"]'),
+  }
+}
+
+/** A string unique to this run, so a test can find its own Notes in the shared list. */
+export const unique = (prefix: string) => `${prefix} ${Math.random().toString(36).slice(2, 8)}`
+
 /** Resolves once an autosave containing `text` has been answered by the server. */
 export function autosaveOf(page: Page, text: string) {
   return page.waitForResponse(
