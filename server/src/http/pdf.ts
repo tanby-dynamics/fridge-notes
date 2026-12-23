@@ -32,7 +32,7 @@ export function pdfRoutes(
         const timeZone = req.query.tz || 'UTC'
         // The client's mistake, not ours: answered, but not logged as a failure.
         if (!isTimeZone(timeZone)) {
-          return reply.code(400).type('text/html; charset=utf-8').send(page('Couldn’t export this note: the browser sent a time zone that doesn’t exist.'))
+          return reply.code(400).type('text/html; charset=utf-8').send(page('Couldn’t export this note as a PDF: the browser sent a time zone that doesn’t exist.'))
         }
         try {
           const zone = { timeZone, locale: acceptedLocale(req) }

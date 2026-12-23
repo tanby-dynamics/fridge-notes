@@ -87,7 +87,7 @@ test('Export PDF straight after typing saves first, says it is preparing, then s
 test('a failed export shows the error page in the tab', async ({ page, context }) => {
   await page.goto('/')
   await expect(editor(page).title).toBeVisible()
-  // A time zone that doesn't exist makes the server's export fail.
+  // A time zone that doesn't exist makes the server refuse the export.
   await hold(context, PDF_REQUEST, {
     rewrite: (url) => {
       url.searchParams.set('tz', 'Mars/Olympus_Mons')
