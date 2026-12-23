@@ -6,6 +6,7 @@ import { documentToText, textToDocument, type NoteText } from './convert'
 const title = (text?: string) => (text ? { type: 'title', content: [{ type: 'text', text }] } : { type: 'title' })
 const p = (text?: string) => (text ? { type: 'paragraph', content: [{ type: 'text', text }] } : { type: 'paragraph' })
 const doc = (...content: object[]) => ({ type: 'doc', content })
+const link = (href: string) => ({ type: 'link', attrs: { href } })
 
 const cases: Array<{ name: string; text: NoteText; document: object }> = [
   {
@@ -37,6 +38,31 @@ const cases: Array<{ name: string; text: NoteText; document: object }> = [
     name: 'text that only looks like markup',
     text: { title: '<b>not bold</b>', body: '  leading spaces & <i>tags</i>' },
     document: doc(title('<b>not bold</b>'), p('  leading spaces & <i>tags</i>')),
+  },
+  {
+    name: 'a URL, as a Link',
+    text: { title: null, body: 'Manual: https://example.com/boiler.' },
+    document: doc(title(), {
+      type: 'paragraph',
+      content: [
+        { type: 'text', text: 'Manual: ' },
+        { type: 'text', text: 'https://example.com/boiler', marks: [link('https://example.com/boiler')] },
+        { type: 'text', text: '.' },
+      ],
+    }),
+  },
+  {
+    name: 'a whole line that is a www. address, as a Link to https',
+    text: { title: null, body: 'www.example.org' },
+    document: doc(title(), {
+      type: 'paragraph',
+      content: [{ type: 'text', text: 'www.example.org', marks: [link('https://www.example.org')] }],
+    }),
+  },
+  {
+    name: 'a URL in the Title, which is never a Link',
+    text: { title: 'https://example.com', body: '' },
+    document: doc(title('https://example.com'), p()),
   },
 ]
 

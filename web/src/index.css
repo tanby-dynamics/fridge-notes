@@ -19,6 +19,11 @@
   line-height: 1.6;
 }
 
+.ProseMirror a {
+  color: var(--color-sky-700);
+  text-decoration: underline;
+}
+
 .ProseMirror .is-empty::before {
   content: attr(data-placeholder);
   float: left;
