@@ -4,9 +4,11 @@ import { Document } from '@tiptap/extension-document'
 import { Paragraph } from '@tiptap/extension-paragraph'
 import { Text } from '@tiptap/extension-text'
 import { Placeholder, UndoRedo } from '@tiptap/extensions'
-import { EditorContent, useEditor } from '@tiptap/react'
+import { EditorContent, useEditor, useEditorState } from '@tiptap/react'
 import { documentToText, textToDocument, type NoteText } from '../note-text/convert'
 import { EnterOnly } from './enter'
+import { LinkPill } from './LinkPill'
+import { Links } from './links'
 import { Title } from './title'
 
 export interface NoteEditorProps {
@@ -23,6 +25,7 @@ export function NoteEditor({ initial, untitledLabel, onChange }: NoteEditorProps
       Title,
       Paragraph,
       Text,
+      Links,
       UndoRedo,
       EnterOnly,
       Placeholder.configure({
@@ -39,5 +42,16 @@ export function NoteEditor({ initial, untitledLabel, onChange }: NoteEditorProps
     onUpdate: ({ editor }) => onChange(documentToText(editor.getJSON())),
   })
 
-  return <EditorContent editor={editor} />
+  // The Link the cursor is in, if any.
+  const href = useEditorState({
+    editor,
+    selector: ({ editor }) => (editor.isActive('link') ? String(editor.getAttributes('link').href ?? '') || null : null),
+  })
+
+  return (
+    <>
+      {href && <LinkPill href={href} />}
+      <EditorContent editor={editor} />
+    </>
+  )
 }

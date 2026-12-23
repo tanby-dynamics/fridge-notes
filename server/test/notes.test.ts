@@ -1,3 +1,4 @@
+import { extractLinks } from '@fridge-notes/shared'
 import { describe, expect, it } from 'vitest'
 import { startApp } from './harness.js'
 
@@ -119,5 +120,19 @@ describe('a Note that does not exist', () => {
 
     expect((await app.inject({ method: 'GET', url: '/api/notes/999' })).statusCode).toBe(404)
     expect((await saveNote(app, 999, { title: null, body: '' })).statusCode).toBe(404)
+  })
+})
+
+describe('a Note with Links', () => {
+  it('stores its URLs unchanged, as plain text, and they are found again from that text', async () => {
+    const { app } = await startApp()
+    const { id } = await getCurrent(app)
+    const body = 'Manual: https://example.com/boiler (page 4).\nwww.example.org/wifi, and https://example.com/boiler again'
+
+    expect((await saveNote(app, id, { title: 'Boiler', body })).statusCode).toBe(200)
+
+    const read = (await app.inject({ method: 'GET', url: `/api/notes/${id}` })).json()
+    expect(read.body).toBe(body)
+    expect(extractLinks(read.body)).toEqual(['https://example.com/boiler', 'https://www.example.org/wifi'])
   })
 })
