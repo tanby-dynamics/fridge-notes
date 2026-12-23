@@ -1,0 +1,45 @@
+// The API seam: the real Fastify app, driven in process with `inject`, against a
+// fresh temp DATA_DIR and real SQLite. Every test gets its own data directory.
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach } from 'vitest'
+import { buildApp } from '../src/app.js'
+import { loadConfig } from '../src/config.js'
+
+type App = Awaited<ReturnType<typeof buildApp>>
+
+const cleanups: Array<() => Promise<void>> = []
+
+afterEach(async () => {
+  while (cleanups.length) await cleanups.pop()!()
+})
+
+/** A fresh, empty data directory, removed after the test. */
+export function tempDataDir(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'fridge-notes-test-'))
+  cleanups.push(async () => rmSync(dir, { recursive: true, force: true }))
+  return dir
+}
+
+/**
+ * Builds the app against a data directory (a fresh temp one by default).
+ * `env` is passed through config parsing, so tests exercise the real defaults.
+ * The app is closed after the test.
+ */
+export async function startApp(
+  options: { dataDir?: string; env?: Record<string, string> } = {},
+): Promise<{ app: App; dataDir: string; close: () => Promise<void> }> {
+  const dataDir = options.dataDir ?? tempDataDir()
+  const config = loadConfig({ LOG_LEVEL: 'silent', ...options.env, DATA_DIR: dataDir })
+  const app = await buildApp(config)
+  let closed = false
+  const close = async () => {
+    if (closed) return
+    closed = true
+    await app.close()
+  }
+  // Registered after tempDataDir, so it runs first (cleanups pop in reverse).
+  cleanups.push(close)
+  return { app, dataDir, close }
+}
