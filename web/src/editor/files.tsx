@@ -1,13 +1,15 @@
 // Files in the editor: the inline `file` node (a pill), the `fileUpload`
 // placeholder that stands at the cursor while a file uploads, and paste and
-// drop of files. Both nodes are atoms that hold only an id; everything shown
-// comes from the Note's Attachment list or the upload's progress.
+// drop of files, which also places Images (images.tsx) when their uploads
+// complete. Both nodes are atoms that hold only an id; everything shown comes
+// from the Note's Attachment list or the upload's progress.
 import { Extension, Node, type Editor } from '@tiptap/core'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react'
 import { createContext, useContext, useSyncExternalStore } from 'react'
 import { attachmentUrl, uploadAttachment, type Attachment } from '../api/attachments'
-import { FILE_NODE, UPLOAD_NODE } from '../note-text/convert'
+import { FILE_NODE, IMAGE_NODE, UPLOAD_NODE } from '../note-text/convert'
+import { pastedFileKind } from '../note-text/paste'
 import { extLabel, formatSize, opensInBrowser } from './file-labels'
 
 /** The Note's complete Attachments, by id, for the node views. */
@@ -50,6 +52,30 @@ function findUpload(editor: Editor, uploadId: string): number | undefined {
   return found
 }
 
+/**
+ * Puts an Image in place of the upload placeholder at `pos`. An Image is a
+ * block, on its own line, so the placeholder's paragraph is split around it:
+ * text before and after stays as paragraphs either side, and an empty one is
+ * dropped. A paragraph stays after an Image that ends the Note, so there's
+ * somewhere to keep writing.
+ */
+function placeImage(editor: Editor, pos: number, attachmentId: number) {
+  editor.commands.command(({ tr, state }) => {
+    const $pos = tr.doc.resolve(pos)
+    const paragraph = $pos.parent
+    const before = paragraph.content.cut(0, $pos.parentOffset)
+    const after = paragraph.content.cut($pos.parentOffset + 1)
+    const isLast = $pos.after() === tr.doc.content.size
+    const blocks = [
+      ...(before.size ? [paragraph.type.create(paragraph.attrs, before)] : []),
+      state.schema.nodes[IMAGE_NODE]!.create({ attachmentId }),
+      ...(after.size || isLast ? [paragraph.type.create(paragraph.attrs, after)] : []),
+    ]
+    tr.replaceWith($pos.before(), $pos.after(), blocks)
+    return true
+  })
+}
+
 export interface UploadTarget {
   /** A promise while ✎ New's Note is still being made: uploads wait for it. */
   noteId: number | Promise<number>
@@ -57,31 +83,42 @@ export interface UploadTarget {
   onUploaded: (attachment: Attachment) => void
 }
 
+type Kind = Attachment['kind']
+
 /**
- * Uploads files as Files at the cursor. Each gets a placeholder showing its
- * progress, which becomes the File's pill when the upload completes, or shows
- * why it failed.
+ * Uploads files at the cursor, each as the kind given (the + button's choice,
+ * or by type for paste and drop). Each gets a placeholder showing its
+ * progress, which becomes the File's pill or the Image when the upload
+ * completes, or shows why it failed.
  */
-export function insertFiles(editor: Editor, files: readonly File[], { noteId, onUploaded }: UploadTarget) {
+export function insertFiles(
+  editor: Editor,
+  files: readonly File[],
+  { noteId, onUploaded }: UploadTarget,
+  kind: Kind | ((file: File) => Kind) = 'file',
+) {
   if (!files.length) return
   // The Title takes text only: an upload asked for there goes at the end of the body.
   if (editor.state.selection.$from.parent.type.name === 'title') editor.commands.focus('end')
   for (const file of files) {
+    const fileKind = typeof kind === 'function' ? kind(file) : kind
     const uploadId = `upload-${nextUpload++}`
     setUpload(uploadId, { filename: file.name, progress: 0 })
     editor.chain().focus().insertContent({ type: UPLOAD_NODE, attrs: { uploadId } }).run()
     const progress = (fraction: number) => setUpload(uploadId, { filename: file.name, progress: fraction })
-    Promise.resolve(noteId).then((id) => uploadAttachment(id, file, 'file', progress)).then(
+    Promise.resolve(noteId).then((id) => uploadAttachment(id, file, fileKind, progress)).then(
       (attachment) => {
         onUploaded(attachment)
         setUpload(uploadId, undefined)
         const pos = findUpload(editor, uploadId)
         // Removed while it uploaded: the Attachment is kept all the same.
         if (pos === undefined || editor.isDestroyed) return
-        editor
-          .chain()
-          .insertContentAt({ from: pos, to: pos + 1 }, { type: FILE_NODE, attrs: { attachmentId: attachment.id } })
-          .run()
+        if (attachment.kind === 'image') placeImage(editor, pos, attachment.id)
+        else
+          editor
+            .chain()
+            .insertContentAt({ from: pos, to: pos + 1 }, { type: FILE_NODE, attrs: { attachmentId: attachment.id } })
+            .run()
       },
       (err: unknown) => {
         setUpload(uploadId, { filename: file.name, progress: 0, error: err instanceof Error ? err.message : String(err) })
@@ -193,9 +230,10 @@ export const UploadNode = Node.create({
 
 // ---- Paste and drop ---------------------------------------------------------
 
-/** Raster images become Images (#27); everything else, SVG included, is a File. */
-const RASTER = /^image\/(png|jpeg|gif|webp|avif)$/i
-
+/**
+ * Paste and drop of files, by type: a raster image is an Image, anything else
+ * a File (pastedFileKind in the note-text module).
+ */
 export const FilePasteAndDrop = Extension.create<{ target: () => UploadTarget }>({
   name: 'filePasteAndDrop',
   // Ahead of paste flattening, so a paste that carries files is ours.
@@ -203,14 +241,7 @@ export const FilePasteAndDrop = Extension.create<{ target: () => UploadTarget }>
   addOptions: () => ({ target: () => ({ noteId: 0, onUploaded: () => {} }) }),
   addProseMirrorPlugins() {
     const { editor, options } = this
-    const take = (files: File[]) => {
-      // Images come with #27; until then a pasted or dropped raster image is left out.
-      insertFiles(
-        editor,
-        files.filter((f) => !RASTER.test(f.type)),
-        options.target(),
-      )
-    }
+    const take = (files: File[]) => insertFiles(editor, files, options.target(), pastedFileKind)
     return [
       new Plugin({
         key: new PluginKey('filePasteAndDrop'),

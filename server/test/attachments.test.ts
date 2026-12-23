@@ -67,6 +67,41 @@ describe('uploading a File', () => {
   })
 })
 
+describe('uploading an Image', () => {
+  it('returns a complete Attachment of kind image, listed with the Note and served as the original', async () => {
+    const { app } = await startApp()
+    const noteId = await currentNoteId(app)
+    const bytes = patterned(5000)
+
+    const res = await app.inject({
+      method: 'POST',
+      url: `/api/notes/${noteId}/attachments?kind=image`,
+      ...multipart({ filename: 'boiler.jpg', type: 'image/jpeg', bytes }),
+    })
+
+    expect(res.statusCode).toBe(201)
+    const image = res.json()
+    expect(image).toMatchObject({ kind: 'image', filename: 'boiler.jpg', mimeType: 'image/jpeg', size: bytes.length })
+    expect((await app.inject({ method: 'GET', url: `/api/notes/${noteId}` })).json().attachments).toEqual([image])
+    const read = await app.inject({ method: 'GET', url: `/api/attachments/${image.id}` })
+    expect(read.headers['content-disposition']).toMatch(/^inline;/)
+    expect(read.rawPayload.equals(bytes)).toBe(true)
+  })
+
+  it('refuses a kind that is neither image nor file', async () => {
+    const { app } = await startApp()
+    const noteId = await currentNoteId(app)
+
+    const res = await app.inject({
+      method: 'POST',
+      url: `/api/notes/${noteId}/attachments?kind=video`,
+      ...multipart({ filename: 'a.mp4', bytes: patterned(10) }),
+    })
+
+    expect(res.statusCode).toBe(400)
+  })
+})
+
 describe('a Note’s Attachments', () => {
   it('are returned with the Note once complete, without changing its revision', async () => {
     const { app } = await startApp()

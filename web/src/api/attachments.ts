@@ -16,6 +16,12 @@ export interface Attachment {
 /** Where an Attachment's original is served. */
 export const attachmentUrl = (id: number) => `/api/attachments/${id}`
 
+/**
+ * Where the editor loads an Image from: the one place to change when Images
+ * are shown from their display variant (#28). For now, the original.
+ */
+export const imageUrl = (id: number) => attachmentUrl(id)
+
 /** An upload that failed, with a message fit to show in its placeholder. */
 export class UploadError extends Error {
   override name = 'UploadError'
@@ -28,7 +34,7 @@ export class UploadError extends Error {
 export function uploadAttachment(
   noteId: number,
   file: File,
-  kind: 'file',
+  kind: Attachment['kind'],
   onProgress: (fraction: number) => void,
 ): Promise<Attachment> {
   return new Promise((resolve, reject) => {

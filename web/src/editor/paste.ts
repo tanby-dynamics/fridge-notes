@@ -1,12 +1,12 @@
 // Paste flattening in the editor: every HTML paste goes through the note-text
 // module's rules and lands as plain paragraphs. The Links plugin then marks the
-// URLs in them, so a pasted link is a visible, clickable URL. A File pill
-// copied from this Note comes back as the same File; one from another Note is
-// dropped.
+// URLs in them, so a pasted link is a visible, clickable URL. A File pill or an
+// Image copied from this Note comes back as the same Attachment; one from another
+// Note is dropped.
 import { Extension } from '@tiptap/core'
 import { Fragment, Slice } from '@tiptap/pm/model'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
-import { lineToContent, type AttachmentRef } from '../note-text/convert'
+import { lineToBlocks, type AttachmentRef } from '../note-text/convert'
 import { pastedHtmlToText } from '../note-text/paste'
 
 export const PasteFlattening = Extension.create<{ attachments: () => readonly AttachmentRef[] }>({
@@ -24,13 +24,16 @@ export const PasteFlattening = Extension.create<{ attachments: () => readonly At
             const { schema } = view.state
             const attachments = options.attachments()
             const own = new Set(attachments.map((a) => a.id))
-            const paragraphs = pastedHtmlToText(html, (id) => own.has(id))
+            const blocks = pastedHtmlToText(html, (id) => own.has(id))
               .split('\n')
               .filter((line) => line !== '')
-              .map((line) => schema.nodeFromJSON({ type: 'paragraph', content: lineToContent(line, attachments) }))
-            if (paragraphs.length) {
-              // Open at both ends, so the first and last lines join the text around the cursor.
-              const slice = new Slice(Fragment.from(paragraphs), 1, 1)
+              .flatMap((line) => lineToBlocks(line, attachments))
+              .map((block) => schema.nodeFromJSON(block))
+            if (blocks.length) {
+              // Open at paragraph ends, so the first and last lines join the
+              // text around the cursor. An Image is a block and can't be open.
+              const open = (node: (typeof blocks)[number]) => (node.isTextblock ? 1 : 0)
+              const slice = new Slice(Fragment.from(blocks), open(blocks[0]!), open(blocks[blocks.length - 1]!))
               view.dispatch(view.state.tr.replaceSelection(slice).scrollIntoView().setMeta('paste', true).setMeta('uiEvent', 'paste'))
             }
             return true

@@ -1,30 +1,53 @@
-// The floating + (bottom-right): adds an Attachment at the cursor. Photo comes
-// with Images (#27); for now it offers File. Anything picked with File is a
-// File, even a photo.
+// The floating + (bottom-right): adds an Attachment at the cursor. The item
+// picked decides the kind: anything picked with Photo is an Image, and
+// anything picked with File is a File, even a photo.
 import { useRef, useState, type MouseEvent } from 'react'
 
-export function AddButton({ onFiles }: { onFiles: (files: File[]) => void }) {
+export function AddButton({ onFiles }: { onFiles: (files: File[], kind: 'image' | 'file') => void }) {
   const [open, setOpen] = useState(false)
+  const photoPicker = useRef<HTMLInputElement>(null)
   const filePicker = useRef<HTMLInputElement>(null)
   // Buttons over the editor keep its cursor where it is, so inserts land there.
   const keepCursor = (e: MouseEvent) => e.preventDefault()
+
+  const item = (label: string, picker: typeof filePicker, border: boolean) => (
+    <button
+      type="button"
+      role="menuitem"
+      className={`block w-full px-5 py-3 text-left ${border ? 'border-t border-stone-200' : ''}`}
+      onMouseDown={keepCursor}
+      onClick={() => {
+        setOpen(false)
+        picker.current?.click()
+      }}
+    >
+      {label}
+    </button>
+  )
+
+  const picker = (ref: typeof filePicker, kind: 'image' | 'file') => (
+    <input
+      ref={ref}
+      type="file"
+      multiple
+      hidden
+      accept={kind === 'image' ? 'image/*' : undefined}
+      data-testid={`${kind === 'image' ? 'photo' : 'file'}-picker`}
+      onChange={(e) => {
+        const files = Array.from(e.target.files ?? [])
+        // Reset, so picking the same file again still fires change.
+        e.target.value = ''
+        onFiles(files, kind)
+      }}
+    />
+  )
 
   return (
     <div className="fixed bottom-6 right-4 z-40 flex flex-col items-end gap-2">
       {open && (
         <div role="menu" className="overflow-hidden rounded-xl bg-white shadow-xl ring-1 ring-stone-200">
-          <button
-            type="button"
-            role="menuitem"
-            className="block w-full px-5 py-3 text-left"
-            onMouseDown={keepCursor}
-            onClick={() => {
-              setOpen(false)
-              filePicker.current?.click()
-            }}
-          >
-            📎 File
-          </button>
+          {item('🖼 Photo', photoPicker, false)}
+          {item('📎 File', filePicker, true)}
         </div>
       )}
       <button
@@ -37,19 +60,8 @@ export function AddButton({ onFiles }: { onFiles: (files: File[]) => void }) {
       >
         {open ? '×' : '+'}
       </button>
-      <input
-        ref={filePicker}
-        type="file"
-        multiple
-        hidden
-        data-testid="file-picker"
-        onChange={(e) => {
-          const files = Array.from(e.target.files ?? [])
-          // Reset, so picking the same file again still fires change.
-          e.target.value = ''
-          onFiles(files)
-        }}
-      />
+      {picker(photoPicker, 'image')}
+      {picker(filePicker, 'file')}
     </div>
   )
 }

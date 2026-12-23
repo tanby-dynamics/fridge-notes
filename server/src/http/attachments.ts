@@ -25,16 +25,16 @@ export function attachmentRoutes(attachments: AttachmentStore, { maxUploadMb }: 
     // Multipart ignores Fastify's bodyLimit, so the cap is set here.
     await app.register(multipart, { limits: { fileSize: maxBytes, files: 1, fields: 0, parts: 1 } })
 
-    app.post<{ Params: { id: number }; Querystring: { kind: 'file' } }>(
+    app.post<{ Params: { id: number }; Querystring: { kind: 'image' | 'file' } }>(
       '/api/notes/:id/attachments',
       {
         schema: {
           params: idParams,
-          // Images (and their display variants) come with #27.
+          // The client decides the kind (the + button, or paste and drop by type).
           querystring: {
             type: 'object',
             required: ['kind'],
-            properties: { kind: { type: 'string', enum: ['file'] } },
+            properties: { kind: { type: 'string', enum: ['image', 'file'] } },
           },
         },
       },

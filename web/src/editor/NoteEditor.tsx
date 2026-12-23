@@ -1,5 +1,5 @@
 // The editor: one TipTap document with schema `title block+`, where blocks are
-// paragraphs holding text and inline Files. It speaks NoteText; the conversion
+// paragraphs holding text and inline Files, and Images. It speaks NoteText; the conversion
 // module does the translating.
 import { Document } from '@tiptap/extension-document'
 import { Paragraph } from '@tiptap/extension-paragraph'
@@ -13,6 +13,7 @@ import { documentToText, textToDocument, type NoteText } from '../note-text/conv
 import { AddButton } from './AddButton'
 import { EnterOnly } from './enter'
 import { AttachmentsContext, FileNode, FilePasteAndDrop, insertFiles, UploadNode, type UploadTarget } from './files'
+import { ImageNode } from './images'
 import { LinkPill } from './LinkPill'
 import { Links } from './links'
 import { PasteFlattening } from './paste'
@@ -53,6 +54,7 @@ export function NoteEditor({ noteId, initial, attachments: loaded, untitledLabel
       Links,
       UndoRedo,
       EnterOnly,
+      ImageNode,
       FileNode,
       UploadNode,
       // Ahead of paste flattening: a paste carrying files uploads them.
@@ -93,7 +95,7 @@ export function NoteEditor({ noteId, initial, attachments: loaded, untitledLabel
     <AttachmentsContext.Provider value={byId}>
       {href && <LinkPill href={href} />}
       <EditorContent editor={editor} />
-      <AddButton onFiles={(files) => insertFiles(editor, files, target.current)} />
+      <AddButton onFiles={(files, kind) => insertFiles(editor, files, target.current, kind)} />
     </AttachmentsContext.Provider>
   )
 }
