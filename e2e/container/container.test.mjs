@@ -101,6 +101,38 @@ describe('the README docker-compose example', () => {
     assert.equal(started.maxUploadMb, 1024)
   })
 
+  it('ships backup.js, which writes a copy holding the Notes with docker exec', async () => {
+    const created = await fetch(`http://127.0.0.1:${PORT}/api/notes`, { method: 'POST' })
+    const { id } = await created.json()
+    const saved = await fetch(`http://127.0.0.1:${PORT}/api/notes/${id}`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ title: 'Boiler settings', body: 'winter: 65' }),
+    })
+    assert.equal(saved.status, 200)
+
+    // The README's command, run from the image's working directory.
+    const backup = docker(['exec', containerId(), 'node', 'backup.js', '/tmp/nightly.db'])
+    assert.match(backup.stdout, /backed up \/data\/fridge-notes\.db to \/tmp\/nightly\.db/)
+
+    const check = docker([
+      'exec',
+      containerId(),
+      'node',
+      '-e',
+      "const db=new (require('better-sqlite3'))(process.argv[1],{readonly:true});" +
+        "console.log(JSON.stringify([db.pragma('integrity_check',{simple:true}),db.prepare('SELECT title FROM notes').pluck().all()]))",
+      '/tmp/nightly.db',
+    ])
+    const [integrity, titles] = JSON.parse(check.stdout)
+    assert.equal(integrity, 'ok')
+    assert.ok(titles.includes('Boiler settings'), `the copy holds the Note, got ${titles}`)
+
+    const again = docker(['exec', containerId(), 'node', 'backup.js', '/tmp/nightly.db'], { allowFailure: true })
+    assert.notEqual(again.status, 0)
+    assert.match(again.stderr, /backup failed: .*already exists/)
+  })
+
   it('exits cleanly within the grace period on docker stop, logging the shutdown', () => {
     const id = containerId()
     const startedAt = Date.now()
