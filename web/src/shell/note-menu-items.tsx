@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react'
 import { deleteNote, type Note } from '../api/notes'
 import { noteLabel } from '../note-label'
+import { AttachmentsSheet } from './AttachmentsSheet'
 import { DeleteNoteDialog } from './DeleteNoteDialog'
 
 export interface NoteMenuItem {
@@ -40,7 +41,16 @@ export interface NoteMenuContext {
  * 📎 Attachments and links, 📄 Export PDF, 🗑 Delete note (danger).
  */
 export function noteMenuItems(context: NoteMenuContext): NoteMenuItem[] {
-  return [deleteNoteItem(context)]
+  return [attachmentsItem(context), deleteNoteItem(context)]
+}
+
+function attachmentsItem({ note, label, flush, openDialog }: NoteMenuContext): NoteMenuItem {
+  return {
+    key: 'attachments',
+    label: '📎 Attachments and links',
+    onSelect: () =>
+      openDialog((close) => <AttachmentsSheet noteId={note.id} label={label} flush={flush} onClose={close} />),
+  }
 }
 
 function deleteNoteItem({ note, label, flush, showNote, openDialog, showMessage }: NoteMenuContext): NoteMenuItem {

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { extractLinks, findLinks } from './links.js'
+import { extractLinks, findLinks, noteLinks } from './links.js'
 
 describe('extractLinks', () => {
   test('returns Links in text order with duplicates removed', () => {
@@ -53,5 +53,19 @@ describe('findLinks', () => {
       { href: 'https://www.example.com', start: 4, end: 19 },
       { href: 'https://example.org/a', start: 24, end: 45 },
     ])
+  })
+})
+
+describe('noteLinks', () => {
+  const own = (id: number) => id === 7
+
+  test("doesn't run a Link into the Note's own Attachment token next to it", () => {
+    const body = 'See https://example.org/a[[attachment:7]] and https://example.org/a again'
+    expect(noteLinks(body, own)).toEqual(['https://example.org/a'])
+  })
+
+  test('lists Links in text order with duplicates removed', () => {
+    const body = ['[[attachment:7]]', 'https://b.example.com and https://a.example.com', 'https://b.example.com'].join('\n')
+    expect(noteLinks(body, own)).toEqual(['https://b.example.com', 'https://a.example.com'])
   })
 })
