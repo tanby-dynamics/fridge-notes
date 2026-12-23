@@ -45,7 +45,7 @@ export function attachmentRoutes(attachments: AttachmentStore, { maxUploadMb }: 
         // Past the cap, busboy stops the stream short and marks it truncated.
         async function* checked() {
           for await (const buf of file as AsyncIterable<Buffer>) yield buf
-          if (file.truncated) throw new UploadTooLargeError(`the upload is over ${maxUploadMb} MB`)
+          if (file.truncated) throw new UploadTooLargeError(`This file is over the upload cap of ${maxUploadMb} MB`)
         }
         const created = await attachments.upload(
           {

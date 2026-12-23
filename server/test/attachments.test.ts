@@ -160,6 +160,7 @@ describe('an upload over MAX_UPLOAD_MB', () => {
     const res = await upload(app, noteId, { filename: 'too-big.iso', bytes: patterned(MiB + 1) })
 
     expect(res.statusCode).toBe(413)
+    expect(res.json().message).toBe('This file is over the upload cap of 1 MB')
     expect((await app.inject({ method: 'GET', url: `/api/notes/${noteId}` })).json().attachments).toEqual([])
     expect(storedChunks(dataDir)).toBe(0)
   })

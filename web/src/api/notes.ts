@@ -1,5 +1,6 @@
 // The client side of the HTTP API. Shapes mirror server/src/notes/store.ts.
 import type { NoteText } from '../note-text/convert'
+import type { Attachment } from './attachments'
 
 export interface Note extends NoteText {
   id: number
@@ -7,6 +8,8 @@ export interface Note extends NoteText {
   createdAt: string
   updatedAt: string
   revision: number
+  /** Its complete Attachments; an upload in progress isn't one yet. */
+  attachments: Attachment[]
 }
 
 async function json<T>(res: Response): Promise<T> {
