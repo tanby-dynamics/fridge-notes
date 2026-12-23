@@ -25,6 +25,8 @@ import { TopBar } from './shell/TopBar'
 
 /** How long typing in the search box has to pause before it searches. */
 const SEARCH_DEBOUNCE_MS = 150
+/** How long a message (such as "Deleted …") stays up. */
+const MESSAGE_MS = 4000
 
 /** The Note in the editor. */
 interface Shown {
@@ -59,6 +61,21 @@ export function App() {
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
+  // A modal opened from the ⋯ menu, such as "Delete this note?".
+  const [dialog, setDialog] = useState<ReactNode>(null)
+  const openDialog = useCallback(
+    (render: (close: () => void) => ReactNode) => setDialog(render(() => setDialog(null))),
+    [],
+  )
+  // A short message at the top; each new one restarts the timer.
+  const [message, setMessage] = useState<ReactNode>(null)
+  const messageTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const showMessage = useCallback((m: ReactNode) => {
+    setMessage(m)
+    clearTimeout(messageTimer.current)
+    messageTimer.current = setTimeout(() => setMessage(null), MESSAGE_MS)
+  }, [])
+  useEffect(() => () => clearTimeout(messageTimer.current), [])
 
   // Lists every Note, or the search results while something is typed in the
   // search box. A response for a search that's since changed is dropped.
@@ -158,7 +175,9 @@ export function App() {
       noMatches={listed.query !== '' && listed.notes.length === 0}
     />
   )
-  const menuItems = note ? noteMenuItems({ note, showNote, refreshList }) : []
+  // A ✎ New Note the server hasn't made yet has no actions: there's nothing to delete or export.
+  const menuItems = (label: string, flush: () => Promise<void>) =>
+    note ? noteMenuItems({ note, label, flush, showNote, refreshList, openDialog, showMessage }) : []
 
   return (
     <div className="flex min-h-dvh">
@@ -175,8 +194,13 @@ export function App() {
           autofocus={shown.isNew}
           onSaved={refreshList}
           onReloaded={showNote}
-          topBar={(label, banner) => (
-            <TopBar label={label} onOpenList={() => setDrawerOpen(true)} onNew={newNote} menuItems={menuItems}>
+          topBar={(label, banner, flush) => (
+            <TopBar
+              label={label}
+              onOpenList={() => setDrawerOpen(true)}
+              onNew={newNote}
+              menuItems={menuItems(label, flush)}
+            >
               {banner}
             </TopBar>
           )}
@@ -193,6 +217,17 @@ export function App() {
       <Drawer open={drawerOpen} onClose={closeDrawer}>
         {list}
       </Drawer>
+      {dialog}
+      {message && (
+        <div className="pointer-events-none fixed inset-x-3 top-3 z-[90]">
+          <p
+            role="status"
+            className="mx-auto max-w-md rounded-xl bg-stone-900 px-4 py-3 text-sm text-white shadow-2xl [overflow-wrap:anywhere]"
+          >
+            {message}
+          </p>
+        </div>
+      )}
     </div>
   )
 }
@@ -209,8 +244,8 @@ interface CurrentNoteProps {
   onSaved: () => void
   /** Called with the server's copy after Reload. */
   onReloaded: (fresh: Note) => void
-  /** Renders the top bar with the live label, and the banner (if any) under it. */
-  topBar: (label: string, banner: ReactNode) => ReactNode
+  /** Renders the top bar with the live label, the banner (if any) under it, and a way to save now. */
+  topBar: (label: string, banner: ReactNode, flush: () => Promise<void>) => ReactNode
 }
 
 const EMPTY: NoteText = { title: null, body: '' }
@@ -273,6 +308,7 @@ function CurrentNote({ note, noteId, createdAt, autofocus, onSaved, onReloaded, 
       {topBar(
         noteLabel({ title: text.title, createdAt }),
         stale && <ChangedElsewhereBanner onReload={() => void reload()} reloading={reloading} />,
+        async () => autosaver?.flush(),
       )}
       <main className="mx-auto max-w-prose px-4 pb-40 pt-6">
         <NoteEditor

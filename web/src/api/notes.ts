@@ -62,6 +62,13 @@ export const searchNotes = (q: string): Promise<SearchResult[]> =>
 /** Creates an empty Note, which the server makes the Current note. */
 export const createNote = (): Promise<Note> => fetch('/api/notes', { method: 'POST' }).then((r) => json<Note>(r))
 
+/**
+ * Deletes a Note and its Attachments for everyone. Returns the Current note
+ * afterwards: the same one, the newest created remaining Note, or a new empty one.
+ */
+export const deleteNote = (id: number): Promise<Note> =>
+  fetch(`/api/notes/${id}`, { method: 'DELETE' }).then((r) => json<Note>(r))
+
 /** Makes a Note the Current note for everyone, and returns it. */
 export const setCurrentNote = (id: number): Promise<Note> =>
   fetch('/api/current', {
