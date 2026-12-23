@@ -5,6 +5,12 @@
 import type { LabelZone } from './note-label.js'
 import type { AttachmentKind, NoteText } from './note-text.js'
 
+/**
+ * A4 portrait's page margin, in millimetres, on every side. The exporter sets
+ * it on the page, and the renderer caps an Image's height to fit within it.
+ */
+export const PDF_MARGIN_MM = 18
+
 /** What the renderer needs of an Attachment. */
 export interface PrintAttachment {
   id: number

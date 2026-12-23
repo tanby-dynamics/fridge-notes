@@ -6,4 +6,4 @@ export { ATTACHMENT_KINDS, normaliseTitle, type AttachmentKind, type NoteText } 
 export { opensInBrowser } from './attachment-serving.js'
 export { attachmentToken, ownAttachments, splitAtTokens, stripTokens, type TokenSegment } from './attachment-tokens.js'
 export { creationDateLabel, noteLabel, type LabelZone } from './note-label.js'
-export type { NotePrinter, PrintableNote, PrintAttachment, PrintOptions } from './note-print.js'
+export { PDF_MARGIN_MM, type NotePrinter, type PrintableNote, type PrintAttachment, type PrintOptions } from './note-print.js'

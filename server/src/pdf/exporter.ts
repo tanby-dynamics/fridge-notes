@@ -5,6 +5,7 @@
 // network: the only requests it may make (for Images) are answered in process.
 import type { FastifyBaseLogger } from 'fastify'
 import { basename } from 'node:path'
+import { PDF_MARGIN_MM } from '@fridge-notes/shared'
 import puppeteer, { type Browser, type HTTPRequest } from 'puppeteer-core'
 import { createSerialQueue } from '../serial-queue.js'
 
@@ -12,8 +13,8 @@ import { createSerialQueue } from '../serial-queue.js'
 export const IDLE_CLOSE_MS = 60_000
 /** How long one export may take, launch included, before it fails. */
 export const EXPORT_TIMEOUT_MS = 60_000
-/** A4 portrait's margins. PrintedNote's Image height cap allows for them. */
-const MARGIN = '18mm'
+/** A4 portrait's margins, which PrintedNote's Image height cap allows for. */
+const MARGIN = `${PDF_MARGIN_MM}mm`
 
 /** Page numbers, centred in the bottom margin: "2 / 3". Chromium fills the spans in. */
 const FOOTER = `<div style="width:100%;text-align:center;font:9px sans-serif;color:#78716c">
