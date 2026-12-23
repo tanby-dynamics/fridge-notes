@@ -29,6 +29,14 @@ ARG VERSION
 ENV NODE_ENV=production \
     PORT=3000 \
     DATA_DIR=/data
+# PDF export (ADR 0002): Debian's Chromium headless shell, which puppeteer-core
+# drives, built for amd64 and arm64 alike. The slim base has almost no fonts:
+# Noto covers accented text and emoji (Fredoka, the UI's font, comes inlined
+# in the print renderer). Debian ships Chromium as security updates, so the
+# version isn't pinned; CI's export smoke tests check every image it builds.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends chromium-headless-shell fonts-noto-core fonts-noto-color-emoji \
+ && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY package.json package-lock.json .npmrc ./
 COPY tools ./tools
@@ -47,6 +55,8 @@ RUN npm ci --omit=dev --workspace server --ignore-scripts --no-audit --no-fund \
 COPY --from=build /app/shared/dist ./shared/dist
 COPY --from=build /app/server/dist ./server/dist
 COPY --from=build /app/web/dist ./web/dist
+# The print renderer: the UI's components, built for Node, that PDF export loads.
+COPY --from=build /app/web/dist-pdf ./web/dist-pdf
 # The online backup command: docker exec <container> node backup.js /backups/<name>.db
 COPY backup.js ./
 
