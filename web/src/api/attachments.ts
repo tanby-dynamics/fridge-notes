@@ -11,16 +11,25 @@ export interface Attachment {
   size: number
   /** ISO 8601, UTC. */
   createdAt: string
+  /**
+   * An Image's upright pixel size, as the server read it at upload; null when
+   * it couldn't (a HEIC, a corrupt file) and always null for a File. The
+   * display variant has the same aspect ratio, so these reserve its space.
+   */
+  width: number | null
+  height: number | null
+  /** Whether imageUrl serves a display variant (WebP, at most 1600 px wide) rather than the original. */
+  hasVariant: boolean
 }
 
-/** Where an Attachment's original is served. */
+/** Where an Attachment's original is served, byte for byte. */
 export const attachmentUrl = (id: number) => `/api/attachments/${id}`
 
 /**
- * Where the editor loads an Image from: the one place to change when Images
- * are shown from their display variant (#28). For now, the original.
+ * Where an Image is shown from: its display variant, or the original when it
+ * has none (the server decides). Use attachmentUrl for the full-size original.
  */
-export const imageUrl = (id: number) => attachmentUrl(id)
+export const imageUrl = (id: number) => `${attachmentUrl(id)}/display`
 
 /** An upload that failed, with a message fit to show in its placeholder. */
 export class UploadError extends Error {

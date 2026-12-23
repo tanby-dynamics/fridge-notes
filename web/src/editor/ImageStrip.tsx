@@ -37,7 +37,7 @@ interface ImageStripProps {
 
 /** An Image's recorded pixel size, when the server knows it (#28). */
 function dimensionsOf(image: Attachment): { width: number; height: number } | null {
-  const { width, height } = image as Attachment & { width?: number | null; height?: number | null }
+  const { width, height } = image
   return width && height ? { width, height } : null
 }
 
