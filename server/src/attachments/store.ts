@@ -9,6 +9,7 @@ import type { FastifyBaseLogger } from 'fastify'
 import { isDiskFull, type Db } from '../db/database.js'
 import { DISPLAY_MIME_TYPE, prepareImage, type PreparedImage } from '../images/variants.js'
 import { createSearchIndex, type SearchIndex } from '../search/index.js'
+import { createSerialQueue } from '../serial-queue.js'
 
 export const CHUNK_SIZE = 1024 * 1024
 
@@ -199,12 +200,7 @@ export function createAttachmentStore(
   })
 
   // Variants are made one at a time: each holds a whole decoded Image in memory.
-  let variantQueue: Promise<unknown> = Promise.resolve()
-  const oneAtATime = <T,>(job: () => Promise<T>): Promise<T> => {
-    const run = variantQueue.then(job, job)
-    variantQueue = run.catch(() => {})
-    return run
-  }
+  const oneAtATime = createSerialQueue()
 
   /** Why an upload's row went while it was arriving: its Note was deleted, or the sweep took it. */
   const cutOff = (noteId: number) => (noteExists.get(noteId) ? new UploadAbandonedError() : new NoteDeletedError())

@@ -6,6 +6,7 @@
 import type { FastifyBaseLogger } from 'fastify'
 import { basename } from 'node:path'
 import puppeteer, { type Browser, type HTTPRequest } from 'puppeteer-core'
+import { createSerialQueue } from '../serial-queue.js'
 
 /** How long the browser stays up after the last export. */
 export const IDLE_CLOSE_MS = 60_000
@@ -62,13 +63,8 @@ export function createPdfExporter({
 }): PdfExporter {
   let browser: Browser | undefined
   let idleTimer: unknown
-  // Every export and close joins this chain, so they run one at a time.
-  let queue: Promise<unknown> = Promise.resolve()
-  const serially = <T>(task: () => Promise<T>): Promise<T> => {
-    const run = queue.then(task)
-    queue = run.catch(() => {})
-    return run
-  }
+  // Every export and close joins this queue, so they run one at a time.
+  const serially = createSerialQueue()
 
   async function openBrowser(): Promise<Browser> {
     if (browser?.connected) return browser
