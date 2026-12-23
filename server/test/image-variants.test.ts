@@ -157,6 +157,21 @@ describe('an Image with no variant', () => {
     await servedAsOriginal(app, attachment.id, gif, 'image/gif')
   })
 
+  it('is an animated WebP, even a wide one', async () => {
+    const { app } = await startApp()
+    const frame = (colour: string) =>
+      sharp({ create: { width: 1800, height: 200, channels: 3, background: colour } }).png().toBuffer()
+    const webp = await sharp([await frame('#ff0000'), await frame('#0000ff')], { join: { animated: true } })
+      .webp()
+      .toBuffer()
+    expect((await sharp(webp).metadata()).pages).toBe(2)
+
+    const { attachment } = await uploadImage(app, 'wave.webp', 'image/webp', webp)
+
+    expect(attachment).toMatchObject({ width: 1800, height: 200, hasVariant: false })
+    await servedAsOriginal(app, attachment.id, webp, 'image/webp')
+  })
+
   it('is one the server can’t decode: it still completes as an Image, with no dimensions, served as the original', async () => {
     const { app } = await startApp()
     const corrupt = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(3 * MiB, 0x5a)])
