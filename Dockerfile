@@ -3,15 +3,17 @@
 # Node 26 is the current LTS line.
 ARG NODE_IMAGE=node:26-trixie-slim
 
-# ---- build: install everything, build web and server ----
+# ---- build: install everything, build shared, web and server ----
 # Runs on the build machine's own platform: the built JS is the same for every
 # architecture, so a multi-arch build emulates only the runtime stage.
 FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS build
 WORKDIR /app
 # Manifests first, so dependency layers cache across source changes.
-# tools/ holds the node-gyp shim that npm ci needs (see .npmrc).
+# tools/ holds the node-gyp shim that npm ci needs (see .npmrc). shared/ comes
+# whole: npm ci builds it to shared/dist through its prepare script.
 COPY package.json package-lock.json .npmrc ./
 COPY tools ./tools
+COPY shared ./shared
 COPY server/package.json server/
 COPY web/package.json web/
 COPY e2e/package.json e2e/
@@ -30,15 +32,19 @@ ENV NODE_ENV=production \
 WORKDIR /app
 COPY package.json package-lock.json .npmrc ./
 COPY tools ./tools
+COPY shared/package.json shared/
 COPY server/package.json server/
 COPY web/package.json web/
 COPY e2e/package.json e2e/
-RUN npm ci --omit=dev --workspace server --no-audit --no-fund \
+# No scripts: shared's prepare needs TypeScript (its built dist is copied in
+# below), and better-sqlite3 loads the prebuilt binary it ships.
+RUN npm ci --omit=dev --workspace server --ignore-scripts --no-audit --no-fund \
  && npm cache clean --force \
  && if [ -n "$VERSION" ]; then \
       node -e "const f='server/package.json',fs=require('fs'),p=JSON.parse(fs.readFileSync(f));p.version=process.argv[1];fs.writeFileSync(f,JSON.stringify(p,null,2)+'\n')" "$VERSION"; \
     fi \
  && mkdir -p /data && chown node:node /data
+COPY --from=build /app/shared/dist ./shared/dist
 COPY --from=build /app/server/dist ./server/dist
 COPY --from=build /app/web/dist ./web/dist
 
