@@ -42,6 +42,27 @@ test('System follows the device, including when it changes', async ({ page }) =>
   expect(await page.evaluate(() => localStorage.getItem('fridge-notes.theme'))).toBeNull()
 })
 
+test('the app menu ends with a link to the website, which opens in a new tab and closes the menu', async ({
+  page,
+  context,
+}) => {
+  // Answered here, so the test never depends on the real site being up.
+  await context.route('https://fridgenotes.tanbydynamics.co/**', (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<title>Fridge Notes website</title>' }),
+  )
+  await page.goto('/')
+  const menu = await openAppMenu(page)
+  const link = menu.getByRole('menuitem', { name: 'Fridge Notes website' })
+  await expect(link).toHaveAttribute('href', 'https://fridgenotes.tanbydynamics.co')
+  await expect(link).toHaveAttribute('target', '_blank')
+
+  const popup = context.waitForEvent('page')
+  await link.click()
+  const tab = await popup
+  await expect(tab).toHaveURL(/^https:\/\/fridgenotes\.tanbydynamics\.co\/?$/)
+  await expect(menu).toBeHidden()
+})
+
 test('Escape closes the app menu without changing the theme', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' })
   await page.goto('/')

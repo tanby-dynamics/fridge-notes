@@ -1,8 +1,11 @@
 // The app menu: the app icon left of the search box, opening the theme choice
-// (System, Light or Dark). Choosing one closes the menu; so do an outside tap and Escape.
+// (System, Light or Dark) and, at the bottom, a link to the project's website.
+// Choosing either closes the menu; so do an outside tap and Escape.
 import { useRef, useState } from 'react'
 import type { Theme } from '../theme'
 import { useDismiss } from '../use-dismiss'
+
+const WEBSITE_URL = 'https://fridgenotes.tanbydynamics.co'
 
 const THEME_LABELS: Record<Theme, string> = { system: 'System', light: 'Light', dark: 'Dark' }
 
@@ -51,6 +54,18 @@ export function AppMenu({ theme, onThemeChange }: AppMenuProps) {
               {t === theme && <span aria-hidden="true">✓</span>}
             </button>
           ))}
+          <div role="separator" className="border-t border-stone-200 dark:border-stone-700" />
+          <a
+            href={WEBSITE_URL}
+            target="_blank"
+            rel="noopener"
+            role="menuitem"
+            className="flex w-full items-center justify-between px-4 py-3 text-left hover:bg-stone-50 dark:hover:bg-stone-800"
+            onClick={() => setOpen(false)}
+          >
+            Fridge Notes website
+            <span aria-hidden="true">↗</span>
+          </a>
         </div>
       )}
     </div>

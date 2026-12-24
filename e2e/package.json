@@ -6,7 +6,8 @@
   "scripts": {
     "test": "playwright test",
     "test:container": "node --test --test-concurrency=1 container/container.test.mjs container/pdf-export.test.mjs",
-    "test:container:pdf": "node --test container/pdf-export.test.mjs"
+    "test:container:pdf": "node --test container/pdf-export.test.mjs",
+    "screenshots": "node screenshots/capture.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",
