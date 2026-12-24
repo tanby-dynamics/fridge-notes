@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Fridge Notes: shared notes for your homelab</title>
+    <meta
+      name="description"
+      content="An easy way to share notes on your homelab. Made for your phone: jot it down anywhere, find it on any device on your network. One Docker container, no accounts."
+    />
+    <link rel="canonical" href="https://fridgenotes.tanbydynamics.co/" />
+    <link rel="icon" href="/branding/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/branding/favicon.ico" sizes="any" />
+    <link rel="apple-touch-icon" href="/branding/apple-touch-icon.png" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0c0a09" media="(prefers-color-scheme: dark)" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Fridge Notes" />
+    <meta property="og:title" content="Fridge Notes: shared notes for your homelab" />
+    <meta
+      property="og:description"
+      content="Made for your phone: jot it down anywhere, find it on any device on your network."
+    />
+    <meta property="og:url" content="https://fridgenotes.tanbydynamics.co/" />
+    <meta property="og:image" content="https://fridgenotes.tanbydynamics.co/screenshots/social-card.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Fridge Notes showing a pizza dough recipe with a picture" />
+    <meta name="twitter:card" content="summary_large_image" />
+
+    <link rel="preload" href="/fonts/fredoka-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <header class="top wrap">
+      <a href="/" class="brand">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="/branding/logo-dark.svg" />
+          <img src="/branding/logo.svg" alt="Fridge Notes" width="235" height="64" />
+        </picture>
+      </a>
+      <a class="button button-ghost" href="https://github.com/tanby-dynamics/fridge-notes">View on GitHub</a>
+    </header>
+
+    <main>
+      <section class="hero wrap">
+        <div class="hero-text">
+          <h1>An easy way to share notes on your homelab.</h1>
+          <p class="lede">Made for your phone: jot it down anywhere, find it on any device on your network.</p>
+          <div class="actions">
+            <a class="button" href="#install">Install with Docker</a>
+            <a class="button button-ghost" href="https://github.com/tanby-dynamics/fridge-notes">View on GitHub</a>
+          </div>
+        </div>
+        <div class="phone">
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="/screenshots/phone-dark.webp" />
+            <img
+              src="/screenshots/phone-light.webp"
+              alt="Fridge Notes on a phone, showing a pizza dough recipe with a picture"
+              width="390"
+              height="844"
+            />
+          </picture>
+        </div>
+      </section>
+
+      <aside class="warning wrap" aria-label="Before you install">
+        <p>
+          <strong>No security, no users.</strong> Anyone who can reach Fridge Notes can read and change every
+          note, so run it only on a network you trust.
+        </p>
+      </aside>
+
+      <section class="features wrap" aria-labelledby="features-heading">
+        <h2 id="features-heading">What it does</h2>
+        <ul class="feature-grid">
+          <li>
+            <h3>One shared space</h3>
+            <p>Everyone on your network sees and edits the same notes, like a note stuck on the fridge. No accounts, no sign-in. Designed for mobile and desktop.</p>
+          </li>
+          <li>
+            <h3>Notes, titled or not</h3>
+            <p>Give a note a title, or don't: untitled notes are labelled by the date you made them.</p>
+          </li>
+          <li>
+            <h3>Clickable links</h3>
+            <p>Web addresses in a note become links you can tap.</p>
+          </li>
+          <li>
+            <h3>Pictures and files</h3>
+            <p>Pictures show right in the note; other files attach as a tap to download. Uploads of up to 1 GiB each.</p>
+          </li>
+          <li>
+            <h3>Search</h3>
+            <p>Find any note by what's in it.</p>
+          </li>
+          <li>
+            <h3>PDF export</h3>
+            <p>Save or print any note, pictures included, as a PDF.</p>
+          </li>
+          <li>
+            <h3>Light and dark</h3>
+            <p>Supports light and dark mode. Follow your device, or choose one.</p>
+          </li>
+          <li>
+            <h3>On your home screen</h3>
+            <p>Add it to your phone's home screen, with its own icon, for one-tap access.</p>
+          </li>
+          <li>
+            <h3>One file to back up</h3>
+            <p>Everything, attachments included, lives in one SQLite database. Copy it offline, or back it up while it runs.</p>
+          </li>
+          <li>
+            <h3>Runs anywhere</h3>
+            <p>One small container for amd64 and arm64, so a Raspberry Pi is plenty.</p>
+          </li>
+        </ul>
+      </section>
+
+      <section class="desktop wrap" aria-labelledby="desktop-heading">
+        <h2 id="desktop-heading">Works on the big screen too</h2>
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="/screenshots/desktop-dark.webp" />
+          <img
+            src="/screenshots/desktop-light.webp"
+            alt="Fridge Notes on a desktop, with the list of notes beside the open pizza dough recipe"
+            width="1280"
+            height="800"
+            loading="lazy"
+          />
+        </picture>
+      </section>
+
+      <section id="install" class="install wrap" aria-labelledby="install-heading">
+        <h2 id="install-heading">Install with Docker Compose</h2>
+        <p>Save this as <code>docker-compose.yml</code>:</p>
+        <pre><code data-compose>services:
+  fridge-notes:
+    image: ghcr.io/tanby-dynamics/fridge-notes:latest
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 15s
+    ports:
+      - "3000:3000"
+    volumes:
+      - fridge-notes-data:/data
+
+volumes:
+  fridge-notes-data:</code></pre>
+        <p>Start it:</p>
+        <pre><code>docker compose up -d</code></pre>
+        <p>Then open <code>http://&lt;your-server&gt;:3000</code> on any device on your network.</p>
+        <p>
+          Settings, backups, restoring and running behind a reverse proxy are all in the
+          <a href="https://github.com/tanby-dynamics/fridge-notes#readme">README on GitHub</a>.
+        </p>
+      </section>
+    </main>
+
+    <footer class="footer wrap">
+      <p>
+        Made by <a href="https://tanbydynamics.co">Tanby Dynamics</a> ·
+        <a href="https://github.com/tanby-dynamics/fridge-notes/blob/main/LICENSE">MIT licence</a> ·
+        <a href="https://github.com/tanby-dynamics/fridge-notes">GitHub</a>
+      </p>
+    </footer>
+  </body>
+</html>

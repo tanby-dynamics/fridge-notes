@@ -1,0 +1,12 @@
+# The website image's build context: only what site/Dockerfile copies.
+*
+!site/nginx.conf
+!site/index.html
+!site/style.css
+!site/fonts
+!site/screenshots
+!branding/logo.svg
+!branding/logo-dark.svg
+!branding/favicon.svg
+!branding/favicon.ico
+!branding/apple-touch-icon.png
