@@ -83,6 +83,35 @@ test('an Image added through + shows at the full width with no sideways scroll, 
   await expect(page.getByRole('button', { name: 'Show all ↓' })).toHaveCount(0)
 })
 
+test('on a phone, Take photo in + opens the camera and adds the photo as an Image; a desktop has no Take photo', async ({
+  page,
+  request,
+}) => {
+  await page.goto('/')
+  await editor(page).title.click()
+  await press(page.getByRole('button', { name: 'Add' }))
+  const takePhoto = page.getByRole('menuitem', { name: /Take photo/ })
+  if (test.info().project.name !== 'phone') {
+    await expect(page.getByRole('menuitem', { name: /Image/ })).toBeVisible()
+    await expect(takePhoto).toHaveCount(0)
+    return
+  }
+
+  const saved = autosaveOf(page, '[[attachment:')
+  const chooser = page.waitForEvent('filechooser')
+  await press(takePhoto)
+  const picker = await chooser
+  expect(picker.isMultiple()).toBe(false)
+  expect(await picker.element().getAttribute('accept')).toBe('image/*')
+  expect(await picker.element().getAttribute('capture')).toBe('environment')
+  await picker.setFiles({ name: 'photo.png', mimeType: 'image/png', buffer: png(800, 600) })
+
+  await expect(editor(page).root.getByRole('img', { name: 'photo.png' })).toBeVisible()
+  await saved
+  const current = await (await request.get('/api/current')).json()
+  expect(current.attachments).toMatchObject([{ kind: 'image', filename: 'photo.png' }])
+})
+
 test('a very tall Image is capped, Show all expands it, Show less collapses it, and a reload caps it again', async ({
   page,
   request,
