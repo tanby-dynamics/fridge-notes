@@ -93,6 +93,12 @@ function flatten(nodes: Iterable<Node>, isOwnAttachment: (id: number) => boolean
     // Any other image is remote, and dropped without being fetched.
     if (DROPPED.has(tag)) return
     if (tag === 'BR') return end()
+    // A list item copied from a Note: its marker isn't in its text (editor/lists.ts).
+    const listMarker = el.getAttribute('data-list-marker')
+    if (listMarker) {
+      end()
+      marker = listMarker
+    }
     if (tag === 'UL' || tag === 'OL') return list(el)
     if (tag === 'TR') {
       // One paragraph per row; header rows are rows like any other.
@@ -110,6 +116,8 @@ function flatten(nodes: Iterable<Node>, isOwnAttachment: (id: number) => boolean
     if (block) end()
     el.childNodes.forEach(walk)
     if (block) end()
+    // An empty copied list item's marker goes with it.
+    if (listMarker) marker = ''
   }
 
   for (const node of nodes) walk(node)

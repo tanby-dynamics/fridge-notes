@@ -2,7 +2,6 @@
 // paragraphs holding text and inline Files, and Images. It speaks NoteText; the conversion
 // module does the translating.
 import { Document } from '@tiptap/extension-document'
-import { Paragraph } from '@tiptap/extension-paragraph'
 import { Text } from '@tiptap/extension-text'
 import { Placeholder, UndoRedo } from '@tiptap/extensions'
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react'
@@ -20,6 +19,7 @@ import { useImageStrip } from './ImageStrip'
 import { ImageNode, ImageViewContext } from './images'
 import { LinkPill } from './LinkPill'
 import { Links } from './links'
+import { ListParagraph } from './lists'
 import { PasteFlattening } from './paste'
 import { Title } from './title'
 import { UploadPasteAndDrop } from './upload-paste-drop'
@@ -65,7 +65,7 @@ export function NoteEditor({
     extensions: [
       Document.extend({ content: 'title block+' }),
       Title,
-      Paragraph,
+      ListParagraph,
       Text,
       Links,
       UndoRedo,

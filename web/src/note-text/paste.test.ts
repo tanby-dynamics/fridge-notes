@@ -89,6 +89,16 @@ describe('lists', () => {
       '- eggs from the farm (https://example.org/farm)',
     ],
     ['separate a list from the paragraphs around it', '<p>Buy:</p><ul><li>eggs</li></ul><p>Thanks</p>', 'Buy:\n- eggs\nThanks'],
+    [
+      'keep the markers of list items copied from a Note',
+      '<p>Buy:</p><p data-list-marker="- " class="note-list-item">eggs</p><p data-list-marker="3. " class="note-list-item">milk</p>',
+      'Buy:\n- eggs\n3. milk',
+    ],
+    [
+      'drop the marker of an empty list item copied from a Note',
+      '<p data-list-marker="- " class="note-list-item"></p><p>after</p>',
+      'after',
+    ],
   ])
 })
 

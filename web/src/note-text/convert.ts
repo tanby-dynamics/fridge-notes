@@ -12,6 +12,7 @@
 import { attachmentToken, findLinks, normaliseTitle, splitAtTokens, type AttachmentKind, type NoteText } from '@fridge-notes/shared'
 import type { JSONContent } from '@tiptap/core'
 import { KINDS, kindOfNode, type KindTraits } from '../attachment-kinds'
+import { listMarker } from './lists'
 
 /** What the conversion needs to know of a Note's Attachments. */
 export interface AttachmentRef {
@@ -71,11 +72,21 @@ export function lineToContent(line: string, attachments: readonly AttachmentRef[
  */
 export function lineToBlocks(line: string, attachments: readonly AttachmentRef[] = []): JSONContent[] {
   const block = placed(attachments, 'block')
-  const segments = splitAtTokens(line, block.isOwn)
-  if (segments.length === 0) return [node('paragraph', [])]
-  return segments.map((segment) =>
-    'text' in segment ? node('paragraph', lineToContent(segment.text, attachments)) : block.node(segment.attachmentId),
-  )
+  const toBlocks = (text: string) => {
+    const segments = splitAtTokens(text, block.isOwn)
+    if (segments.length === 0) return [node('paragraph', [])]
+    return segments.map((segment) =>
+      'text' in segment ? node('paragraph', lineToContent(segment.text, attachments)) : block.node(segment.attachmentId),
+    )
+  }
+  // A list item's marker isn't text in the editor: it's its paragraph's
+  // `listMarker` (lists.ts). A line whose marker an Image follows stays as text.
+  const list = listMarker(line)
+  if (list) {
+    const [first, ...rest] = toBlocks(line.slice(list.marker.length))
+    if (first!.type === 'paragraph') return [{ ...first, attrs: { listMarker: list.marker } }, ...rest]
+  }
+  return toBlocks(line)
 }
 
 export function textToDocument({ title, body }: NoteText, attachments: readonly AttachmentRef[] = []): JSONContent {
@@ -89,11 +100,15 @@ export function textToDocument({ title, body }: NoteText, attachments: readonly 
   }
 }
 
-/** A node's stored text: its own text, a token for an Attachment, nothing for an upload in progress. */
+/**
+ * A node's stored text: its own text, a token for an Attachment, nothing for
+ * an upload in progress. A list item's line starts with its marker.
+ */
 const plainText = (n: JSONContent): string => {
   if (n.type === 'text') return n.text ?? ''
   if (kindOfNode(n.type)) return attachmentToken(Number(n.attrs?.attachmentId))
-  return (n.content ?? []).map(plainText).join('')
+  const marker = n.type === 'paragraph' && typeof n.attrs?.listMarker === 'string' ? n.attrs.listMarker : ''
+  return marker + (n.content ?? []).map(plainText).join('')
 }
 
 export function documentToText(doc: JSONContent): NoteText {

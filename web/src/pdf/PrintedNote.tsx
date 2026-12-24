@@ -10,6 +10,7 @@ import { KINDS, kindOfNode } from '../attachment-kinds'
 import { FilePillLabel, filePillClass } from '../editor/FilePill'
 import { NoteImage } from '../editor/NoteImage'
 import { textToDocument } from '../note-text/convert'
+import { listMarker } from '../note-text/lists'
 
 /**
  * The tallest an Image prints: A4's 297 mm less the page margins (which the
@@ -68,8 +69,14 @@ export function PrintedNote({ note, options }: { note: PrintableNote; options: P
   const block = (b: JSONContent, key: number): ReactNode => {
     const kind = kindOfNode(b.type)
     if (kind) return printed[kind](Number(b.attrs?.attachmentId), key)
-    // An empty paragraph keeps its line, as it does in the editor.
-    return <p key={key}>{b.content?.length ? b.content.map(inline) : <br />}</p>
+    // An empty paragraph keeps its line, and a list item shows its bullet or
+    // number, as in the editor.
+    const list = typeof b.attrs?.listMarker === 'string' ? listMarker(b.attrs.listMarker) : null
+    return (
+      <p key={key} className={list ? 'note-list-item' : undefined} data-marker={list?.shown}>
+        {b.content?.length ? b.content.map(inline) : <br />}
+      </p>
+    )
   }
 
   return (
