@@ -35,6 +35,31 @@
   line-height: 1.6;
 }
 
+/* A list item (note-text/lists.ts) shows its bullet or number in a hanging
+   indent, so wrapped lines line up with its text. Consecutive list items sit
+   together like one paragraph. */
+.note-text p.note-list-item {
+  position: relative;
+  padding-left: 1.75em;
+}
+
+.note-text p.note-list-item::before {
+  content: attr(data-marker);
+  position: absolute;
+  left: 0;
+  width: 1.35em;
+  text-align: right;
+  pointer-events: none;
+}
+
+.note-text p.note-list-item:has(+ p.note-list-item) {
+  margin-bottom: 0;
+}
+
+.note-text p.note-list-item + p.note-list-item {
+  margin-top: 0;
+}
+
 .note-text a {
   color: var(--color-sky-700);
   text-decoration: underline;

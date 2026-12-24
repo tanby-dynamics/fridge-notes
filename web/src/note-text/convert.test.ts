@@ -61,6 +61,19 @@ const cases: Array<{ name: string; text: NoteText; document: object }> = [
     }),
   },
   {
+    name: 'list items, their markers as paragraph attributes',
+    text: { title: 'Shopping', body: 'need:\n- milk\n- \n1. boil water\n10. add tea\n-not a list' },
+    document: doc(
+      title('Shopping'),
+      p('need:'),
+      { ...p('milk'), attrs: { listMarker: '- ' } },
+      { ...p(), attrs: { listMarker: '- ' } },
+      { ...p('boil water'), attrs: { listMarker: '1. ' } },
+      { ...p('add tea'), attrs: { listMarker: '10. ' } },
+      p('-not a list'),
+    ),
+  },
+  {
     name: 'a URL in the Title, which is never a Link',
     text: { title: 'https://example.com', body: '' },
     document: doc(title('https://example.com'), p()),
@@ -220,5 +233,11 @@ describe('Image tokens', () => {
 
     expect(document).toEqual(doc(title(), p('before '), image(3), p(' after')))
     expect(documentToText(document).body).toBe('before \n[[attachment:3]]\n after')
+  })
+
+  it('keeps a list marker that an Image token follows as text', () => {
+    const document = textToDocument({ title: null, body: '- [[attachment:3]]' }, attachments)
+
+    expect(document).toEqual(doc(title(), p('- '), image(3)))
   })
 })

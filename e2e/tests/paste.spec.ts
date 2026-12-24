@@ -46,7 +46,9 @@ test('pasted formatted HTML becomes plain paragraphs, with a labelled link as "l
   await saved
 
   const lines = ['Tonight', `Bold, italic and red: try the recipe (${RECIPE}).`, '- eggs', '- milk', 'cell 1 | cell 2']
-  await expect(note.paragraphs).toHaveText(lines)
+  // The list's items are list items, their markers shown as bullets.
+  await expect(note.paragraphs).toHaveText(lines.map((line) => line.replace(/^- /, '')))
+  await expect(note.root.locator('p.note-list-item')).toHaveText(['eggs', 'milk'])
   // No formatting or images came along.
   await expect(note.root.locator('b, i, span[style], h2, ul, li, img, table')).toHaveCount(0)
   // The URL is a visible, clickable Link.
