@@ -5,8 +5,9 @@
 //
 // A paragraph whose text starts with a marker (typed, or pasted as plain text)
 // becomes a list item. Enter in one starts the next with the next marker;
-// Enter in an empty one ends the list. Backspace at the start of one makes it
-// an ordinary paragraph again.
+// Enter in an empty one ends the list. A numbered item inserted that way
+// renumbers the numbered items after it. Backspace at the start of one makes
+// it an ordinary paragraph again.
 import { Paragraph } from '@tiptap/extension-paragraph'
 import type { Node as PMNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey, TextSelection, type Transaction } from '@tiptap/pm/state'
@@ -23,6 +24,24 @@ function markLists(tr: Transaction, doc: PMNode) {
     tr.delete(pos + 1, pos + 1 + list.marker.length)
     tr.setNodeAttribute(pos, 'listMarker', list.marker)
   })
+}
+
+/**
+ * Renumbers the numbered list items that follow the one at `pos`, each one
+ * more than the item before, up to the first block that isn't one.
+ */
+function renumberAfter(tr: Transaction, pos: number) {
+  let previous = tr.doc.nodeAt(pos)
+  let at = pos + (previous?.nodeSize ?? 0)
+  while (previous && at < tr.doc.content.size) {
+    const block = tr.doc.nodeAt(at)
+    const marker = block?.type.name === 'paragraph' ? block.attrs.listMarker : null
+    const wanted = listMarker(String(previous.attrs.listMarker ?? ''))?.next
+    if (typeof marker !== 'string' || marker === '- ' || !wanted || wanted === '- ') return
+    if (marker !== wanted) tr.setNodeAttribute(at, 'listMarker', wanted)
+    previous = tr.doc.nodeAt(at)
+    at += block!.nodeSize
+  }
 }
 
 const markListsKey = new PluginKey<boolean>('markLists')
@@ -81,6 +100,8 @@ export const ListParagraph = Paragraph.extend({
             return true
           }
           tr.split($from.pos, 1, [{ type: this.type, attrs: { listMarker: list.next } }])
+          // The new item starts just past the end of the one split.
+          renumberAfter(tr, $from.pos + 1)
           tr.setSelection(TextSelection.create(tr.doc, $from.pos + 2))
           tr.scrollIntoView()
           return true
