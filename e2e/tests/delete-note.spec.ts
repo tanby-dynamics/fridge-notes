@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { editor, resetCurrentNote, shell, unique, type ApiNote } from './support'
+import { editor, latestNote, resetCurrentNote, shell, unique, type ApiNote } from './support'
 
 test.beforeEach(async ({ request }) => {
   await resetCurrentNote(request)
@@ -50,7 +50,6 @@ test('Cancel leaves the Note alone; Delete removes it and lands on the newest re
   await expect(del.dialog).toBeHidden()
   await expect(note.title).toHaveText(doomed)
   expect((await request.get(`/api/notes/${shown.id}`)).status()).toBe(200)
-  expect((await (await request.get('/api/current')).json()).id).toBe(shown.id)
 
   await app.moreButton.click()
   await del.menuItem.click()
@@ -70,7 +69,7 @@ test('deleting the last Note leaves one new empty Note', async ({ page, request 
   // Empty the shared space of Notes, then give the one left a Title.
   for (const { id } of await (await request.get('/api/notes')).json()) await request.delete(`/api/notes/${id}`)
   const last = unique('The last one')
-  const only: ApiNote = await (await request.get('/api/current')).json()
+  const only: ApiNote = await latestNote(request)
   await request.put(`/api/notes/${only.id}`, { data: { title: last, body: 'only text' } })
 
   await page.goto('/')

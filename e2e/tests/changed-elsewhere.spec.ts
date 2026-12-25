@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type BrowserContext, type Page, type TestInfo } from '@playwright/test'
-import { autosaveOf, editor, resetCurrentNote, unique } from './support'
+import { autosaveOf, editor, latestNote, resetCurrentNote, unique } from './support'
 
 const others: BrowserContext[] = []
 
@@ -93,7 +93,7 @@ test('ignoring the banner, typing still autosaves and the last write wins', asyn
 
   await typeAndSave(page, 'mine wins')
 
-  const current = await (await request.get('/api/current')).json()
+  const current = await latestNote(request)
   expect(current.body).toBe('mine wins')
   await other.reload()
   await expect(editor(other).paragraphs).toHaveText(['mine wins'])

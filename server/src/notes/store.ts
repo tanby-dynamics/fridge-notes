@@ -20,6 +20,11 @@ export interface NotesStore {
   current(): Note
   /** Makes a Note the Current note. undefined (and no change) when there's no such Note. */
   setCurrent(id: number): Note | undefined
+  /**
+   * The Latest edited note: the one most recently created or saved, by anyone.
+   * Creates an empty Note first if there are none.
+   */
+  latestEdited(): Note
   /** Creates an empty, untitled Note and makes it the Current note. */
   create(): Note
   /** Every Note, newest created first. Editing a Note never moves it. */
@@ -85,6 +90,9 @@ export function createNotesStore(
      WHERE id = ? RETURNING *`,
   )
 
+  const selectLatestEdited = db.prepare<[], NoteRow>(
+    'SELECT * FROM notes ORDER BY updated_at DESC, id DESC LIMIT 1',
+  )
   const selectNewestOther = db.prepare<[number], NoteRow>(
     'SELECT * FROM notes WHERE id != ? ORDER BY created_at DESC, id DESC LIMIT 1',
   )
@@ -133,6 +141,11 @@ export function createNotesStore(
     return existing ? toNote(existing) : create()
   })
 
+  const latestEdited = db.transaction((): Note => {
+    const row = selectLatestEdited.get()
+    return row ? toNote(row) : create()
+  })
+
   const remove = db.transaction((id: number): Note | undefined => {
     if (!selectNote.get(id)) return undefined
     // The Current note moves first: current_note's reference to it doesn't cascade.
@@ -153,6 +166,7 @@ export function createNotesStore(
 
   return {
     current: () => current(),
+    latestEdited: () => latestEdited(),
     create: () => create(),
     setCurrent(id) {
       const row = selectNote.get(id)

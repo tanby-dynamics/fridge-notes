@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { autosaveOf, editor, resetCurrentNote, shell, unique } from './support'
+import { autosaveOf, editor, latestNote, resetCurrentNote, shell, unique } from './support'
 
 test.beforeEach(async ({ request }) => {
   await resetCurrentNote(request)
@@ -12,7 +12,7 @@ test('on a phone: open the drawer, create a second Note, switch back to the firs
   test.skip(testInfo.project.name !== 'phone', 'the drawer is the phone layout')
   const first = unique('First')
   const second = unique('Second')
-  const current = await (await request.get('/api/current')).json()
+  const current = await latestNote(request)
   await request.put(`/api/notes/${current.id}`, { data: { title: first, body: 'the first body' } })
 
   await page.goto('/')
@@ -55,7 +55,7 @@ test('on a wide screen: the list is a sidebar, with no ☰, and the Current note
 }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'the sidebar is the wide-screen layout')
   const older = unique('Older')
-  const current = await (await request.get('/api/current')).json()
+  const current = await latestNote(request)
   await request.put(`/api/notes/${current.id}`, { data: { title: older, body: '' } })
   const newer = unique('Newer')
   const created = await (await request.post('/api/notes')).json()
@@ -76,7 +76,9 @@ test('on a wide screen: the list is a sidebar, with no ☰, and the Current note
 
   await expect(app.currentRow).toContainText(older)
   await expect(editor(page).title).toHaveText(older)
-  expect((await (await request.get('/api/current')).json()).id).toBe(current.id)
+  // It's this Device's Current note now.
+  await page.reload()
+  await expect(editor(page).title).toHaveText(older)
 })
 
 test('an untitled Note shows its creation date in the list and in the top bar', async ({ page, request }) => {
@@ -99,7 +101,7 @@ test('an untitled Note shows its creation date in the list and in the top bar', 
 
 test('New note puts the cursor in an empty Note, which is what opens on reload', async ({ page, request }) => {
   const before = unique('Before')
-  const current = await (await request.get('/api/current')).json()
+  const current = await latestNote(request)
   await request.put(`/api/notes/${current.id}`, { data: { title: before, body: 'the old body' } })
   await page.goto('/')
   const app = shell(page)
@@ -127,7 +129,6 @@ test('New note puts the cursor in an empty Note, which is what opens on reload',
 
   await page.reload()
   await expect(note.title).toHaveText(title)
-  expect((await (await request.get('/api/current')).json()).id).toBe(id)
   // Nothing typed went into the Note that was showing before.
   expect((await (await request.get(`/api/notes/${current.id}`)).json()).title).toBe(before)
 })
@@ -162,7 +163,9 @@ test('typing in a new Note is kept when another Note is opened before the server
   await expect
     .poll(async () => (await (await request.get(`/api/notes/${id}`)).json()) as { title: string; body: string })
     .toMatchObject({ title, body: 'the first line' })
-  expect((await (await request.get('/api/current')).json()).id).toBe(otherNote.id)
+  // The Note opened is this Device's Current note, not the new one.
+  await page.reload()
+  await expect(note.title).toHaveText(other)
 })
 
 test('typing in a new Note is kept when New note is pressed again before the server has made the first', async ({ page, request }) => {
@@ -195,6 +198,6 @@ test('typing in a new Note is kept when New note is pressed again before the ser
   await expect.poll(titles).toEqual(expect.arrayContaining([first, second]))
   await expect(note.title).toHaveText(second)
   // The second is the Current note: the first's save didn't take that from it.
-  const current = (await (await request.get('/api/current')).json()).title
-  expect(current).toBe(second)
+  await page.reload()
+  await expect(note.title).toHaveText(second)
 })

@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { autosaveOf, editor } from './support'
+import { autosaveOf, editor, latestNote } from './support'
 
 test.beforeEach(async ({ request }) => {
   // A fresh Current note each time: Attachments stay with their Note, so a
@@ -44,7 +44,7 @@ test('a File added through Insert shows as a pill with its name and size, stays 
   await saved
 
   // It went in at the cursor, as a token in the stored text.
-  const current = await (await request.get('/api/current')).json()
+  const current = await latestNote(request)
   expect(current.attachments).toHaveLength(1)
   expect(current.body).toBe(`Manual: [[attachment:${current.attachments[0].id}]]`)
 
@@ -79,7 +79,7 @@ test('× removes a File from the text, and the Attachment stays with the Note', 
   await expect(pill).toHaveCount(0)
   await saved
 
-  const current = await (await request.get('/api/current')).json()
+  const current = await latestNote(request)
   expect(current.body).toBe('')
   expect(current.attachments.map((a: { filename: string }) => a.filename)).toEqual(['notes.txt'])
 })
@@ -112,7 +112,7 @@ test('a File pill copied within its Note pastes back as the same File; one from 
   await page.keyboard.press('Enter')
   await addFileWithInsert(page, { name: 'plan.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') })
   await expect(note.root.getByTestId('file-pill')).toHaveCount(1)
-  const { attachments } = await (await request.get('/api/current')).json()
+  const { attachments } = await latestNote(request)
   const id = attachments[0].id
 
   await page.keyboard.press('End')
@@ -127,7 +127,7 @@ test('a File pill copied within its Note pastes back as the same File; one from 
 
   await expect(note.root.getByTestId('file-pill')).toHaveCount(2)
   await saved
-  const current = await (await request.get('/api/current')).json()
+  const current = await latestNote(request)
   expect(current.body).toBe(`[[attachment:${id}]]\nagain [[attachment:${id}]] and`)
 })
 

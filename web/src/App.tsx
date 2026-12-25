@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { createNote, getCurrentNote, setCurrentNote, type Note } from './api/notes'
+import { createNote, getLatestNote, getNote, HttpError, type Note } from './api/notes'
 import { CurrentNote } from './CurrentNote'
 import { creatingNote, existingNote, madeNote, type PendingNote } from './pending-note'
+import { rememberedNoteId, rememberNote } from './remembered-note'
 import { AppMenu } from './shell/AppMenu'
 import { Drawer } from './shell/Drawer'
 import { noteMenuItems } from './shell/note-menu-items'
@@ -12,6 +13,22 @@ import { useTheme } from './theme'
 import { useNotesList } from './use-notes-list'
 import { useSearch } from './use-search'
 import { useToast } from './use-toast'
+
+/**
+ * This Device's Current note: the Note it remembers, or the Latest edited note
+ * when it remembers none or that Note no longer exists (silently: nothing is said).
+ */
+async function loadDeviceNote(): Promise<Note> {
+  const id = rememberedNoteId()
+  if (id !== null) {
+    try {
+      return await getNote(id)
+    } catch (err) {
+      if (!(err instanceof HttpError && err.status === 404)) throw err
+    }
+  }
+  return getLatestNote()
+}
 
 /** The Note in the editor, and the editor showing it. */
 interface EditorSession {
@@ -29,8 +46,7 @@ interface EditorSession {
 export function App() {
   const [session, setSession] = useState<EditorSession | null>(null)
   const editorKeys = useRef(0)
-  // Settles once the server has made the last new Note, so opening another
-  // Note can't be overtaken by that one becoming the Current note.
+  // Settles once the server has made the last new Note, so New notes are made in the order they were asked for.
   const creating = useRef<Promise<unknown>>(Promise.resolve())
   const list = useNotesList()
   const { refresh: refreshList } = list
@@ -48,8 +64,11 @@ export function App() {
   )
 
   useEffect(() => {
-    getCurrentNote().then(
-      (note) => setSession({ editorKey: ++editorKeys.current, pending: existingNote(note), isNew: false }),
+    loadDeviceNote().then(
+      (note) => {
+        rememberNote(note.id)
+        setSession({ editorKey: ++editorKeys.current, pending: existingNote(note), isNew: false })
+      },
       (err: unknown) => setError(String(err)),
     )
     refreshList()
@@ -57,6 +76,7 @@ export function App() {
 
   const showNote = useCallback(
     (note: Note) => {
+      rememberNote(note.id)
       setActionError(null)
       setSession({ editorKey: ++editorKeys.current, pending: existingNote(note), isNew: false })
       refreshList()
@@ -73,9 +93,7 @@ export function App() {
   const openNote = (id: number) => {
     setDrawerOpen(false)
     if (id === note?.id) return
-    creating.current
-      .then(() => setCurrentNote(id))
-      .then(showNote, (err: unknown) => setActionError(`Couldn’t open that note: ${String(err)}`))
+    getNote(id).then(showNote, (err: unknown) => setActionError(`Couldn’t open that note: ${String(err)}`))
   }
   // The new Note's editor opens at once, with the cursor in it, so typing
   // straight after the tap is kept. It saves once the server has made the Note.
@@ -83,12 +101,14 @@ export function App() {
     setDrawerOpen(false)
     setActionError(null)
     const editorKey = ++editorKeys.current
-    // After any New note still being made, so the server makes the last one the Current note.
+    // After any New note still being made.
     const created = creating.current.then(() => createNote())
     creating.current = created.catch(() => undefined)
     setSession({ editorKey, pending: creatingNote(created), isNew: true })
     created.then(
       (made) => {
+        // Unless another Note is showing by now, it's this Device's Current note.
+        if (editorKeys.current === editorKey) rememberNote(made.id)
         // The same editor, so what's been typed stays.
         setSession((s) => (s?.editorKey === editorKey ? { ...s, pending: madeNote(s.pending, made) } : s))
         refreshList()
@@ -97,7 +117,7 @@ export function App() {
         const message = `Couldn’t create a note: ${String(err)}`
         if (editorKeys.current !== editorKey) return setActionError(message)
         // Back to the Current note, fetched afresh: the one we left may have saved since.
-        getCurrentNote().then(
+        loadDeviceNote().then(
           (current) => {
             showNote(current)
             setActionError(message)
@@ -109,9 +129,9 @@ export function App() {
   }
 
   // A save found the Note in the editor `editorKey` deleted elsewhere: say so, and show
-  // the server's Current note instead, unless another Note is showing by now.
+  // the Latest edited note instead, unless another Note is showing by now.
   const deletedElsewhere = (editorKey: number) => {
-    getCurrentNote().then(
+    getLatestNote().then(
       (current) => {
         if (editorKeys.current !== editorKey) return
         showNote(current)
