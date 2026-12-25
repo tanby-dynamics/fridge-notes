@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { autosaveOf, editor, resetCurrentNote } from './support'
+import { autosaveOf, editor, latestNote, resetCurrentNote } from './support'
 
 test.beforeEach(async ({ request }) => {
   await resetCurrentNote(request)
@@ -102,7 +102,7 @@ test('an emptied Title is saved as untitled', async ({ page, request }) => {
   await page.keyboard.press('Backspace')
   await saved
 
-  const current = await (await request.get('/api/current')).json()
+  const current = await latestNote(request)
   expect(current.title).toBeNull()
 })
 

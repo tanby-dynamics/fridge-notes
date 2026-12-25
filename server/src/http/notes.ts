@@ -44,6 +44,9 @@ export function notesRoutes(notes: NotesStore, attachments: AttachmentStore): Fa
       async (req) => (req.query.q?.trim() ? notes.search(req.query.q) : notes.list()),
     )
 
+    // What a Device with no Current note of its own (or one that's gone) shows.
+    app.get('/api/notes/latest', async () => full(notes.latestEdited()))
+
     app.post('/api/notes', async (_req, reply) => reply.code(201).send(full(notes.create())))
 
     app.get<{ Params: { id: number } }>(

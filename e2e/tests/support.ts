@@ -1,4 +1,4 @@
-import { expect, type APIRequestContext, type Page } from '@playwright/test'
+import { expect, type APIRequestContext, type Browser, type Page, type TestInfo } from '@playwright/test'
 
 export interface ApiNote {
   id: number
@@ -8,12 +8,31 @@ export interface ApiNote {
   revision: number
 }
 
-/** Empties the Current note through the API, so each test starts from a blank Note. */
-export async function resetCurrentNote(request: APIRequestContext): Promise<ApiNote> {
-  const current: ApiNote = await (await request.get('/api/current')).json()
-  const res = await request.put(`/api/notes/${current.id}`, { data: { title: null, body: '' } })
+/** The Latest edited note: the Note most recently created or saved, by anyone. */
+export async function latestNote(request: APIRequestContext): Promise<ApiNote> {
+  const res = await request.get('/api/notes/latest')
   expect(res.ok()).toBe(true)
   return res.json()
+}
+
+/**
+ * Empties the Latest edited note through the API, so each test starts from a
+ * blank Note. Each test's page is a fresh Device, which opens to that Note.
+ */
+export async function resetCurrentNote(request: APIRequestContext): Promise<ApiNote> {
+  const latest = await latestNote(request)
+  const res = await request.put(`/api/notes/${latest.id}`, { data: { title: null, body: '' } })
+  expect(res.ok()).toBe(true)
+  return res.json()
+}
+
+/**
+ * Another Device: a browser context of its own (its own local storage), set up
+ * like the test's project. The caller closes it.
+ */
+export async function anotherDevice(browser: Browser, testInfo: TestInfo) {
+  const { baseURL, viewport, locale, timezoneId, isMobile, hasTouch, userAgent } = testInfo.project.use
+  return browser.newContext({ baseURL, viewport, locale, timezoneId, isMobile, hasTouch, userAgent })
 }
 
 /** The editor's parts, as someone using the app sees them. */

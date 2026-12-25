@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { autosaveOf, editor, resetCurrentNote } from './support'
+import { autosaveOf, editor, latestNote, resetCurrentNote } from './support'
 
 test.beforeEach(async ({ request }) => {
   await resetCurrentNote(request)
@@ -55,7 +55,7 @@ test('pasted formatted HTML becomes plain paragraphs, with a labelled link as "l
   await expect(note.root.getByRole('link')).toHaveCount(1)
   await expect(note.root.getByRole('link', { name: RECIPE })).toHaveAttribute('href', RECIPE)
 
-  const current = await (await request.get('/api/current')).json()
+  const current = await latestNote(request)
   expect(current.title).toBe('Dinner')
   expect(current.body).toBe(lines.join('\n'))
 })

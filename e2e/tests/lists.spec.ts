@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test'
-import { autosaveOf, editor, resetCurrentNote } from './support'
+import { autosaveOf, editor, latestNote, resetCurrentNote } from './support'
 
 test.beforeEach(async ({ request }) => {
   await resetCurrentNote(request)
@@ -41,7 +41,7 @@ test('Enter in a hyphen list item starts the next, and Enter in an empty one end
   expect(third.y - (second.y + second.height)).toBeGreaterThan(4)
 
   // Stored as plain lines, the markers part of the text.
-  const current = await (await request.get('/api/current')).json()
+  const current = await latestNote(request)
   expect(current.body).toBe('Shopping\n- milk\n- eggs\ndone')
 })
 
@@ -60,7 +60,7 @@ test('Enter in a numbered list item starts the next number', async ({ page, requ
   await expect(note.paragraphs).toHaveText(['boil water', 'add tea'])
   expect(await shownMarker(note.paragraphs.nth(0))).toBe('1.')
   expect(await shownMarker(note.paragraphs.nth(1))).toBe('2.')
-  const current = await (await request.get('/api/current')).json()
+  const current = await latestNote(request)
   expect(current.body).toBe('1. boil water\n2. add tea')
 })
 
@@ -94,7 +94,7 @@ test('a numbered item inserted in the middle of a list renumbers the items after
 
   const markers = await Promise.all([0, 1, 2, 3].map((i) => shownMarker(note.paragraphs.nth(i))))
   expect(markers).toEqual(['1.', '2.', '3.', '4.'])
-  const current = await (await request.get('/api/current')).json()
+  const current = await latestNote(request)
   // The list after "then" is a list of its own, and keeps its numbers.
   expect(current.body).toBe('1. boil water\n2. warm the pot\n3. add tea\n4. pour\nthen\n1. drink')
 })
@@ -118,7 +118,7 @@ test('Left at the start of a list item moves to the line before, and Backspace t
   await page.keyboard.press('Backspace')
   await saved
   await expect(note.paragraphs.nth(1)).not.toHaveClass(/note-list-item/)
-  const current = await (await request.get('/api/current')).json()
+  const current = await latestNote(request)
   expect(current.body).toBe('before!\nmilk')
 })
 

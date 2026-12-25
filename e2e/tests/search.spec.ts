@@ -42,9 +42,11 @@ test('the search box filters the list in place, highlights matches, and opens a 
 
   await expect(note.title).toHaveText(listTitle)
   await expect(note.topBarLabel).toHaveText(listTitle)
-  expect((await (await request.get('/api/current')).json()).id).toBe(shopping.id)
   if (await app.menuButton.isVisible()) await app.menuButton.click()
   await expect(app.currentRow).toContainText(listTitle)
+  // It's this Device's Current note now.
+  await page.reload()
+  await expect(note.title).toHaveText(listTitle)
 })
 
 test('a search with no matches says so, and clearing it brings the whole list back', async ({ page }) => {

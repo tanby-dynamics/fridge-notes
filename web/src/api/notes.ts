@@ -30,7 +30,11 @@ async function json<T>(res: Response): Promise<T> {
   return res.json() as Promise<T>
 }
 
-export const getCurrentNote = (): Promise<Note> => connection.fetch('/api/current').then((r) => json<Note>(r))
+/**
+ * The Latest edited note: the Note most recently created or saved, by anyone.
+ * The server makes an empty Note first if there are none.
+ */
+export const getLatestNote = (): Promise<Note> => connection.fetch('/api/notes/latest').then((r) => json<Note>(r))
 
 export const getNote = (id: number): Promise<Note> => connection.fetch(`/api/notes/${id}`).then((r) => json<Note>(r))
 
@@ -55,7 +59,7 @@ export const listNotes = (): Promise<NoteSummary[]> => connection.fetch('/api/no
 export const searchNotes = (q: string): Promise<SearchResult[]> =>
   connection.fetch(`/api/notes?${new URLSearchParams({ q })}`).then((r) => json<SearchResult[]>(r))
 
-/** Creates an empty Note, which the server makes the Current note. */
+/** Creates an empty Note. */
 export const createNote = (): Promise<Note> => connection.fetch('/api/notes', { method: 'POST' }).then((r) => json<Note>(r))
 
 /**
@@ -64,11 +68,3 @@ export const createNote = (): Promise<Note> => connection.fetch('/api/notes', { 
  */
 export const deleteNote = (id: number): Promise<Note> =>
   connection.fetch(`/api/notes/${id}`, { method: 'DELETE' }).then((r) => json<Note>(r))
-
-/** Makes a Note the Current note for everyone, and returns it. */
-export const setCurrentNote = (id: number): Promise<Note> =>
-  connection.fetch('/api/current', {
-    method: 'PUT',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ id }),
-  }).then((r) => json<Note>(r))

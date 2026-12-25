@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test'
-import { autosaveOf, editor, resetCurrentNote } from './support'
+import { autosaveOf, editor, latestNote, resetCurrentNote } from './support'
 
 const URL_TYPED = 'https://example.com/boiler-manual'
 
@@ -48,7 +48,7 @@ test('a typed URL becomes a Link that opens only from the pill’s Open button',
   await expect(page).toHaveURL(appUrl)
 
   // The URL is stored as it was typed, as plain text.
-  const current = await (await request.get('/api/current')).json()
+  const current = await latestNote(request)
   expect(current.body).toBe(`Manual: ${URL_TYPED} see page 4`)
 })
 

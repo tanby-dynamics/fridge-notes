@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 import { png } from './png'
-import { autosaveOf, editor } from './support'
+import { autosaveOf, editor, latestNote } from './support'
 
 test.beforeEach(async ({ request }) => {
   // A fresh Current note each time: Attachments stay with their Note.
@@ -15,7 +15,7 @@ async function press(target: Locator) {
 
 /** Uploads an Image to the Current note and makes it the Note's body, through the API. */
 async function noteWithImage(request: APIRequestContext, name: string, bytes: Buffer, body = (token: string) => token) {
-  const current = await (await request.get('/api/current')).json()
+  const current = await latestNote(request)
   const res = await request.post(`/api/notes/${current.id}/attachments?kind=image`, {
     multipart: { file: { name, mimeType: 'image/png', buffer: bytes } },
   })
@@ -60,7 +60,7 @@ test('an Image added through Insert shows at the full width with no sideways scr
   await saved
 
   // It went in at the cursor, as a token on its own line.
-  const current = await (await request.get('/api/current')).json()
+  const current = await latestNote(request)
   expect(current.attachments).toMatchObject([{ kind: 'image', filename: 'boiler.png' }])
   expect(current.body.split('\n')).toEqual(['Settings:', `[[attachment:${current.attachments[0].id}]]`, ''])
 
@@ -108,7 +108,7 @@ test('on a phone, Take photo in Insert opens the camera and adds the photo as an
 
   await expect(editor(page).root.getByRole('img', { name: 'photo.png' })).toBeVisible()
   await saved
-  const current = await (await request.get('/api/current')).json()
+  const current = await latestNote(request)
   expect(current.attachments).toMatchObject([{ kind: 'image', filename: 'photo.png' }])
 })
 
@@ -214,7 +214,7 @@ test('image data pasted from the clipboard uploads as an Image at the cursor; a 
   }, [...png(640, 480)])
   await expect(note.root.getByRole('img', { name: 'image.png' })).toBeVisible()
   await saved
-  const current = await (await request.get('/api/current')).json()
+  const current = await latestNote(request)
   expect(current.attachments).toMatchObject([{ kind: 'image', mimeType: 'image/png' }])
   expect(current.body).toBe(`before \n[[attachment:${current.attachments[0].id}]]\nafter`)
 
