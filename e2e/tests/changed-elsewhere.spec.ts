@@ -111,10 +111,16 @@ test('my own saves never show the banner', async ({ page }) => {
   await expect(banner(page)).toBeHidden()
 })
 
-test('typing into a Note someone else deleted says so once, and moves to the Current note', async ({ page, request }) => {
-  const fallback = unique('Still here')
+test('typing into a Note someone else deleted says so once, then shows and remembers the Latest edited note', async ({
+  page,
+  request,
+}) => {
+  const fallback = unique('Edited last')
+  const createdLast = unique('Created last')
   const kept = await (await request.post('/api/notes')).json()
-  await request.put(`/api/notes/${kept.id}`, { data: { title: fallback, body: 'kept' } })
+  await request.put(`/api/notes/${kept.id}`, { data: { title: unique('Created early'), body: 'early' } })
+  const newest = await (await request.post('/api/notes')).json()
+  await request.put(`/api/notes/${newest.id}`, { data: { title: createdLast, body: 'newest created' } })
   const doomed = await (await request.post('/api/notes')).json()
   await request.put(`/api/notes/${doomed.id}`, { data: { title: unique('Doomed'), body: 'going' } })
   const puts: string[] = []
@@ -125,7 +131,8 @@ test('typing into a Note someone else deleted says so once, and moves to the Cur
   const note = editor(page)
   await expect(note.paragraphs).toHaveText(['going'])
 
-  // Someone else deletes it; this tab doesn't know yet.
+  // Someone else edits the Note created first, then deletes this one; this tab doesn't know yet.
+  await request.put(`/api/notes/${kept.id}`, { data: { title: fallback, body: 'kept' } })
   expect((await request.delete(`/api/notes/${doomed.id}`)).ok()).toBe(true)
   await note.paragraphs.last().click()
   await page.keyboard.press('End')
@@ -133,10 +140,18 @@ test('typing into a Note someone else deleted says so once, and moves to the Cur
   await page.keyboard.type(' and more')
   await refused
 
-  await expect(page.getByRole('status').filter({ hasText: /deleted elsewhere/ })).toBeVisible()
+  const toast = page.getByRole('status').filter({ hasText: /deleted elsewhere/ })
+  await expect(toast).toHaveCount(1)
   await expect(note.title).toHaveText(fallback)
-  // No retries against the deleted Note.
+  await expect(note.paragraphs).toHaveText(['kept'])
+  // No retries against the deleted Note, and no second toast.
   await page.keyboard.type('x')
   await page.waitForTimeout(1500)
   expect(puts).toHaveLength(1)
+  await expect(toast).toHaveCount(1)
+
+  // Remembered: a later edit elsewhere doesn't move this Device on reload.
+  await request.put(`/api/notes/${newest.id}`, { data: { title: createdLast, body: 'edited after' } })
+  await page.reload()
+  await expect(note.title).toHaveText(fallback)
 })

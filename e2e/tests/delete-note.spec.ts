@@ -23,7 +23,7 @@ async function openList(page: Page) {
   return app
 }
 
-test('Cancel leaves the Note alone; Delete removes it and lands on the newest remaining Note', async ({
+test('Cancel leaves the Note alone; Delete removes it and lands on the remaining Note', async ({
   page,
   request,
 }) => {
@@ -63,6 +63,40 @@ test('Cancel leaves the Note alone; Delete removes it and lands on the newest re
   await openList(page)
   await expect(app.currentRow).toContainText(remaining)
   await expect(app.row(doomed)).toHaveCount(0)
+})
+
+test('after deleting its Current note, a Device shows the Latest edited remaining Note, and still does after a reload', async ({
+  page,
+  request,
+}) => {
+  const editedLast = unique('Edited last')
+  const createdLast = unique('Created last')
+  const doomed = unique('Doomed')
+  const early: ApiNote = await (await request.post('/api/notes')).json()
+  await request.put(`/api/notes/${early.id}`, { data: { title: unique('Created early'), body: 'early' } })
+  const newest: ApiNote = await (await request.post('/api/notes')).json()
+  await request.put(`/api/notes/${newest.id}`, { data: { title: createdLast, body: 'newest created' } })
+  const shown: ApiNote = await (await request.post('/api/notes')).json()
+  await request.put(`/api/notes/${shown.id}`, { data: { title: doomed, body: 'going away' } })
+
+  await page.goto('/')
+  const note = editor(page)
+  const del = deleting(page)
+  await expect(note.title).toHaveText(doomed)
+  // Someone elsewhere edits the Note created first: it's now the Latest edited note.
+  await request.put(`/api/notes/${early.id}`, { data: { title: editedLast, body: 'edited last' } })
+
+  await shell(page).moreButton.click()
+  await del.menuItem.click()
+  await del.confirm.click()
+
+  await expect(del.message).toHaveText(`Deleted ${doomed}. Now showing ${editedLast}.`)
+  await expect(note.title).toHaveText(editedLast)
+  // Remembered: a later edit elsewhere doesn't move this Device on reload.
+  await request.put(`/api/notes/${newest.id}`, { data: { title: createdLast, body: 'edited after the delete' } })
+  await page.reload()
+  await expect(note.title).toHaveText(editedLast)
+  await expect(note.paragraphs).toHaveText(['edited last'])
 })
 
 test('deleting the last Note leaves one new empty Note', async ({ page, request }) => {

@@ -63,8 +63,8 @@ export const searchNotes = (q: string): Promise<SearchResult[]> =>
 export const createNote = (): Promise<Note> => connection.fetch('/api/notes', { method: 'POST' }).then((r) => json<Note>(r))
 
 /**
- * Deletes a Note and its Attachments for everyone. Returns the Current note
- * afterwards: the same one, the newest created remaining Note, or a new empty one.
+ * Deletes a Note and its Attachments for everyone. Returns the Note to show next:
+ * the Latest edited note among those that remain, or a new empty one.
  */
 export const deleteNote = (id: number): Promise<Note> =>
   connection.fetch(`/api/notes/${id}`, { method: 'DELETE' }).then((r) => json<Note>(r))
