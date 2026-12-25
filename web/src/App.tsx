@@ -18,7 +18,7 @@ interface EditorSession {
   /** The editor's React key: new whenever a different Note (or a reloaded copy) is shown, so each gets a fresh editor. */
   editorKey: number
   pending: PendingNote
-  /** Made with ✎ New. */
+  /** Made with New note. */
   isNew: boolean
 }
 
@@ -29,7 +29,7 @@ interface EditorSession {
 export function App() {
   const [session, setSession] = useState<EditorSession | null>(null)
   const editorKeys = useRef(0)
-  // Settles once the server has made the last ✎ New Note, so opening another
+  // Settles once the server has made the last new Note, so opening another
   // Note can't be overtaken by that one becoming the Current note.
   const creating = useRef<Promise<unknown>>(Promise.resolve())
   const list = useNotesList()
@@ -83,7 +83,7 @@ export function App() {
     setDrawerOpen(false)
     setActionError(null)
     const editorKey = ++editorKeys.current
-    // After any ✎ New still being made, so the server makes the last one the Current note.
+    // After any New note still being made, so the server makes the last one the Current note.
     const created = creating.current.then(() => createNote())
     creating.current = created.catch(() => undefined)
     setSession({ editorKey, pending: creatingNote(created), isNew: true })
@@ -132,7 +132,7 @@ export function App() {
       appMenu={<AppMenu theme={theme} onThemeChange={setTheme} />}
     />
   )
-  // A ✎ New Note the server hasn't made yet has no actions: there's nothing to delete or export.
+  // A new Note the server hasn't made yet has no actions: there's nothing to delete or export.
   const menuItems = (label: string, flush: () => Promise<void>) =>
     note ? noteMenuItems({ note, label, flush, showNote, openDialog, showMessage }) : []
 
@@ -150,10 +150,11 @@ export function App() {
           onSaved={refreshList}
           onReloaded={showNote}
           onDeletedElsewhere={() => deletedElsewhere(session.editorKey)}
-          topBar={(label, banner, flush, belowRef) => (
+          topBar={(label, banner, flush, belowRef, insertRef) => (
             <TopBar
               label={label}
               belowRef={belowRef}
+              insertRef={insertRef}
               onOpenList={() => setDrawerOpen(true)}
               onNew={newNote}
               menuItems={menuItems(label, flush)}

@@ -94,7 +94,7 @@ test('deleting the last Note leaves one new empty Note', async ({ page, request 
   expect(notes[0]!.id).not.toBe(only.id)
 })
 
-test('a ✎ New Note the server has not made yet has no Delete note until it exists', async ({ page }) => {
+test('a new Note the server has not made yet has no Delete note until it exists', async ({ page }) => {
   await page.goto('/')
   const app = shell(page)
   const del = deleting(page)
@@ -107,7 +107,7 @@ test('a ✎ New Note the server has not made yet has no Delete note until it exi
   })
 
   const created = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/api/notes'))
-  await app.newButton.click()
+  await app.newNote()
   await app.moreButton.click()
   await expect(page.getByRole('menu', { name: 'Note actions' })).toBeVisible()
   await expect(del.menuItem).toHaveCount(0)

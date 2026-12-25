@@ -27,7 +27,7 @@ test('on a phone: open the drawer, create a second Note, switch back to the firs
   await page.keyboard.press('Escape')
   await expect(app.list).toBeHidden()
 
-  await app.newButton.click()
+  await app.newNote()
   await expect(note.title).toHaveText('')
   // The cursor is already in the new Note's Title.
   const saved = autosaveOf(page, second)
@@ -97,7 +97,7 @@ test('an untitled Note shows its creation date in the list and in the top bar', 
   await expect(app.currentRow.getByTestId('row-label')).toHaveText(label)
 })
 
-test('✎ New puts the cursor in an empty Note, which is what opens on reload', async ({ page, request }) => {
+test('New note puts the cursor in an empty Note, which is what opens on reload', async ({ page, request }) => {
   const before = unique('Before')
   const current = await (await request.get('/api/current')).json()
   await request.put(`/api/notes/${current.id}`, { data: { title: before, body: 'the old body' } })
@@ -117,7 +117,7 @@ test('✎ New puts the cursor in an empty Note, which is what opens on reload', 
   const title = unique('Typed straight away')
   const saved = autosaveOf(page, title)
   // Type at once, as someone would, without waiting for the server to make the Note.
-  await app.newButton.click()
+  await app.newNote()
   await page.keyboard.type(title)
   await expect(note.title).toHaveText(title)
   await expect(note.paragraphs).toHaveText([''])
@@ -131,7 +131,7 @@ test('✎ New puts the cursor in an empty Note, which is what opens on reload', 
   // Nothing typed went into the Note that was showing before.
   expect((await (await request.get(`/api/notes/${current.id}`)).json()).title).toBe(before)
 })
-test('typing in a ✎ New Note is kept when another Note is opened before the server has made it', async ({ page, request }) => {
+test('typing in a new Note is kept when another Note is opened before the server has made it', async ({ page, request }) => {
   const other = unique('Other')
   const otherNote = await (await request.post('/api/notes')).json()
   await request.put(`/api/notes/${otherNote.id}`, { data: { title: other, body: 'opened next' } })
@@ -148,7 +148,7 @@ test('typing in a ✎ New Note is kept when another Note is opened before the se
 
   const created = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/api/notes'))
   const title = unique('Typed then left')
-  await app.newButton.click()
+  await app.newNote()
   await page.keyboard.type(title)
   await page.keyboard.press('Enter')
   await page.keyboard.type('the first line')
@@ -165,7 +165,7 @@ test('typing in a ✎ New Note is kept when another Note is opened before the se
   expect((await (await request.get('/api/current')).json()).id).toBe(otherNote.id)
 })
 
-test('typing in a ✎ New Note is kept when ✎ New is pressed again before the server has made the first', async ({ page, request }) => {
+test('typing in a new Note is kept when New note is pressed again before the server has made the first', async ({ page, request }) => {
   await page.goto('/')
   const app = shell(page)
   const note = editor(page)
@@ -183,9 +183,9 @@ test('typing in a ✎ New Note is kept when ✎ New is pressed again before the 
   })
   const first = unique('First new')
   const second = unique('Second new')
-  await app.newButton.click()
+  await app.newNote()
   await page.keyboard.type(first)
-  await app.newButton.click()
+  await app.newNote()
   await page.keyboard.type(second)
   release()
 

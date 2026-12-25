@@ -33,7 +33,7 @@ const noSidewaysScroll = (page: Page) =>
 const shownHeight = (image: Locator) =>
   image.evaluate((img) => img.closest('[data-testid="image"]')!.querySelector('[data-image-frame]')!.getBoundingClientRect().height)
 
-test('an Image added through + shows at the full width with no sideways scroll, and is still there after a reload', async ({
+test('an Image added through Insert shows at the full width with no sideways scroll, and is still there after a reload', async ({
   page,
   request,
 }) => {
@@ -47,7 +47,7 @@ test('an Image added through + shows at the full width with no sideways scroll, 
   await page.keyboard.press('Enter')
 
   const saved = autosaveOf(page, '[[attachment:')
-  await press(page.getByRole('button', { name: 'Add' }))
+  await press(page.getByRole('button', { name: 'Insert' }))
   const chooser = page.waitForEvent('filechooser')
   await press(page.getByRole('menuitem', { name: /Image/ }))
   const picker = await chooser
@@ -83,13 +83,13 @@ test('an Image added through + shows at the full width with no sideways scroll, 
   await expect(page.getByRole('button', { name: 'Show all ↓' })).toHaveCount(0)
 })
 
-test('on a phone, Take photo in + opens the camera and adds the photo as an Image; a desktop has no Take photo', async ({
+test('on a phone, Take photo in Insert opens the camera and adds the photo as an Image; a desktop has no Take photo', async ({
   page,
   request,
 }) => {
   await page.goto('/')
   await editor(page).title.click()
-  await press(page.getByRole('button', { name: 'Add' }))
+  await press(page.getByRole('button', { name: 'Insert' }))
   const takePhoto = page.getByRole('menuitem', { name: /Take photo/ })
   if (test.info().project.name !== 'phone') {
     await expect(page.getByRole('menuitem', { name: /Image/ })).toBeVisible()

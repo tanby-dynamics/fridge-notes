@@ -1,4 +1,4 @@
-// The Note an editor is for, which may not exist yet: ✎ New opens its editor
+// The Note an editor is for, which may not exist yet: New note opens its editor
 // at once, before the server has made the Note, so typing straight after the
 // tap is kept and saved once it's there.
 import type { Note } from './api/notes'
@@ -12,7 +12,7 @@ export interface PendingNote {
    * with it if making the Note failed.
    */
   readonly id: Promise<number>
-  /** ISO 8601, UTC. Until the server has made it, when ✎ New was pressed. */
+  /** ISO 8601, UTC. Until the server has made it, when New note was pressed. */
   readonly createdAt: string
 }
 

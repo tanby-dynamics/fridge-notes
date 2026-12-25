@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react'
 import { deleteNote, type Note } from '../api/notes'
 import { noteLabel } from '@fridge-notes/shared'
+import { AttachmentsIcon, DeleteIcon, ExportPdfIcon, type Icon } from '../icons'
 import { exportPdf } from '../pdf/export'
 import { AttachmentsSheet } from './AttachmentsSheet'
 import { DeleteNoteDialog } from './DeleteNoteDialog'
@@ -11,6 +12,8 @@ export interface NoteMenuItem {
   /** Unique within the menu. */
   key: string
   label: string
+  /** Drawn beside the label (icons.tsx). */
+  icon: Icon
   onSelect: () => void
   /** Shown in red, for destructive actions such as Delete note. */
   danger?: boolean
@@ -18,7 +21,7 @@ export interface NoteMenuItem {
 
 /**
  * What an item can use. App builds it, and only once the server has made the
- * Note: a ✎ New Note that's still pending has no items.
+ * Note: a new Note that's still pending has no items (only TopBar's New note shows).
  */
 export interface NoteMenuContext {
   /** The Current note, as it was loaded. */
@@ -35,7 +38,7 @@ export interface NoteMenuContext {
   showMessage: (message: ReactNode) => void
 }
 
-/** The items, in the order shown: 📎 Attachments and links, 📄 Export PDF, 🗑 Delete note (danger). */
+/** The Note's items, in the order shown after New note: Attachments and links, Export PDF, Delete note (danger). */
 export function noteMenuItems(context: NoteMenuContext): NoteMenuItem[] {
   return [attachmentsItem(context), exportPdfItem(context), deleteNoteItem(context)]
 }
@@ -43,20 +46,22 @@ export function noteMenuItems(context: NoteMenuContext): NoteMenuItem[] {
 function attachmentsItem({ note, label, flush, openDialog }: NoteMenuContext): NoteMenuItem {
   return {
     key: 'attachments',
-    label: '📎 Attachments and links',
+    label: 'Attachments and links',
+    icon: AttachmentsIcon,
     onSelect: () =>
       openDialog((close) => <AttachmentsSheet noteId={note.id} label={label} flush={flush} onClose={close} />),
   }
 }
 
 function exportPdfItem({ note, flush }: NoteMenuContext): NoteMenuItem {
-  return { key: 'export-pdf', label: '📄 Export PDF', onSelect: () => exportPdf(note.id, flush) }
+  return { key: 'export-pdf', label: 'Export PDF', icon: ExportPdfIcon, onSelect: () => exportPdf(note.id, flush) }
 }
 
 function deleteNoteItem({ note, label, flush, showNote, openDialog, showMessage }: NoteMenuContext): NoteMenuItem {
   return {
     key: 'delete',
-    label: '🗑 Delete note',
+    label: 'Delete note',
+    icon: DeleteIcon,
     danger: true,
     onSelect: () =>
       openDialog((close) => (

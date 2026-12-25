@@ -34,8 +34,12 @@ export function shell(page: Page) {
   const rows = list.getByRole('list').getByRole('button')
   return {
     menuButton: page.getByRole('button', { name: 'Notes', exact: true }),
-    newButton: page.getByRole('button', { name: 'New note' }),
     moreButton: page.getByRole('button', { name: 'More' }),
+    /** Makes a new Note: ⋯ → New note. */
+    newNote: async () => {
+      await page.getByRole('button', { name: 'More' }).click()
+      await page.getByRole('menuitem', { name: 'New note' }).click()
+    },
     list,
     /** The app icon left of the search box, opening the theme choice. */
     appMenuButton: list.getByRole('button', { name: 'App menu' }),

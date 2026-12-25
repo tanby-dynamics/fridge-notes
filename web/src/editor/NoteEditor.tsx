@@ -11,10 +11,10 @@ import { createPortal } from 'react-dom'
 import type { Attachment, NoteText } from '@fridge-notes/shared'
 import { KINDS, kindOfNode } from '../attachment-kinds'
 import { documentToText, textToDocument, TITLE_NODE } from '../note-text/convert'
-import { AddButton } from './AddButton'
 import { EnterOnly } from './enter'
 import { AttachmentsContext } from './attachments-context'
 import { FileNode } from './files'
+import { InsertMenu } from './InsertMenu'
 import { useImageStrip } from './ImageStrip'
 import { ImageNode, ImageViewContext } from './images'
 import { LinkPill } from './LinkPill'
@@ -26,7 +26,7 @@ import { UploadPasteAndDrop } from './upload-paste-drop'
 import { insertUploads, UploadNode, type UploadTarget } from './uploads'
 
 export interface NoteEditorProps {
-  /** The Note's id, which uploads wait for while ✎ New's Note is still being made (PendingNote's id). */
+  /** The Note's id, which uploads wait for while the new Note is still being made (PendingNote's id). */
   noteId: Promise<number>
   initial: NoteText
   /** The Note's complete Attachments, which its tokens refer to. */
@@ -38,6 +38,8 @@ export interface NoteEditorProps {
   autofocus?: boolean
   /** Where the Link pill shows: the slot under the top bar. Without one there's no pill. */
   linkPillSlot?: HTMLElement | null
+  /** Where the Insert menu shows: its slot in the top bar. Without one there's no menu. */
+  insertMenuSlot?: HTMLElement | null
 }
 
 export function NoteEditor({
@@ -48,6 +50,7 @@ export function NoteEditor({
   onChange,
   autofocus = false,
   linkPillSlot,
+  insertMenuSlot,
 }: NoteEditorProps) {
   // The Note's Attachments, including those uploaded since it loaded. The
   // ref lets the editor's plugins, made once, see the latest list.
@@ -92,7 +95,7 @@ export function NoteEditor({
 
   useLayoutEffect(() => {
     if (!autofocus) return
-    // Focus now, in the same task as the tap on ✎ New. TipTap's focus command
+    // Focus now, in the same task as the tap on New note. TipTap's focus command
     // waits for the next animation frame, and keys typed before then would go
     // to the button instead. The document starts with the Title.
     editor.view.dispatch(editor.state.tr.setSelection(Selection.atStart(editor.state.doc)))
@@ -124,7 +127,11 @@ export function NoteEditor({
       <ImageViewContext.Provider value={view}>
         {href && linkPillSlot && createPortal(<LinkPill href={href} />, linkPillSlot)}
         <EditorContent editor={editor} />
-        <AddButton onPick={(files, kind) => insertUploads(editor, files, target.current, kind)} />
+        {insertMenuSlot &&
+          createPortal(
+            <InsertMenu onPick={(files, kind) => insertUploads(editor, files, target.current, kind)} />,
+            insertMenuSlot,
+          )}
         {strip}
       </ImageViewContext.Provider>
     </AttachmentsContext.Provider>

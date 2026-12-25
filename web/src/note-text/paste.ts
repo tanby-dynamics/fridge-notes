@@ -130,7 +130,7 @@ const RASTER = /^image\/(png|jpeg|gif|webp|avif)$/i
 
 /**
  * What a pasted or dropped file becomes. Raster image data (a screenshot, or
- * "Copy image") is an Image; anything else is a File. The + button decides
+ * "Copy image") is an Image; anything else is a File. The Insert menu decides
  * for itself and doesn't ask.
  */
 export const pastedFileKind = (file: { type: string }): AttachmentKind => (RASTER.test(file.type) ? 'image' : 'file')

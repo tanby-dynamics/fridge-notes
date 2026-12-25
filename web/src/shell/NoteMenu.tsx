@@ -27,24 +27,21 @@ export function NoteMenu({ items }: { items: NoteMenuItem[] }) {
           aria-label="Note actions"
           className="absolute right-0 top-full z-50 w-60 overflow-hidden rounded-xl bg-white shadow-xl ring-1 ring-stone-200 dark:bg-stone-900 dark:ring-stone-700"
         >
-          {items.length === 0 ? (
-            <p className="px-4 py-3 text-sm text-stone-400 dark:text-stone-500">Nothing here yet</p>
-          ) : (
-            items.map((item, i) => (
-              <button
-                key={item.key}
-                type="button"
-                role="menuitem"
-                className={`block w-full px-4 py-3 text-left ${i > 0 ? 'border-t border-stone-100 dark:border-stone-800' : ''} ${item.danger ? 'text-red-600 dark:text-red-400' : ''}`}
-                onClick={() => {
-                  setOpen(false)
-                  item.onSelect()
-                }}
-              >
-                {item.label}
-              </button>
-            ))
-          )}
+          {items.map((item, i) => (
+            <button
+              key={item.key}
+              type="button"
+              role="menuitem"
+              className={`flex w-full items-center gap-3 px-4 py-3 text-left ${i > 0 ? 'border-t border-stone-100 dark:border-stone-800' : ''} ${item.danger ? 'text-red-600 dark:text-red-400' : ''}`}
+              onClick={() => {
+                setOpen(false)
+                item.onSelect()
+              }}
+            >
+              <item.icon />
+              {item.label}
+            </button>
+          ))}
         </div>
       )}
     </div>

@@ -1,7 +1,8 @@
 // What the client does differently for each kind of Attachment, in one table.
-// The conversion, the editor, the + menu, the Attachments and links sheet and
+// The conversion, the editor, the Insert menu, the Attachments and links sheet and
 // the PDF export read it instead of asking `kind === 'image'` for themselves.
 import { ATTACHMENT_KINDS, type AttachmentKind } from '@fridge-notes/shared'
+import { FileIcon, ImageIcon, type Icon } from './icons'
 
 export interface KindTraits {
   /** The editor node that stands for one in a Note's document. */
@@ -12,8 +13,10 @@ export interface KindTraits {
   name: string
   /** Its section in the Attachments and links sheet. */
   plural: string
-  /** Its item in the + menu. */
+  /** Its item in the Insert menu. */
   menuLabel: string
+  /** Drawn beside its menu label (icons.tsx). */
+  menuIcon: Icon
   /** What its file picker offers (an `accept` value); undefined for any type. */
   accept: string | undefined
   /** Whether View shows it in the full-screen strip. */
@@ -26,7 +29,8 @@ export const KINDS: Readonly<Record<AttachmentKind, KindTraits>> = {
     placement: 'block',
     name: 'Image',
     plural: 'Images',
-    menuLabel: '🖼 Image',
+    menuLabel: 'Image',
+    menuIcon: ImageIcon,
     accept: 'image/*',
     viewable: true,
   },
@@ -35,7 +39,8 @@ export const KINDS: Readonly<Record<AttachmentKind, KindTraits>> = {
     placement: 'inline',
     name: 'File',
     plural: 'Files',
-    menuLabel: '📎 File',
+    menuLabel: 'File',
+    menuIcon: FileIcon,
     accept: undefined,
     viewable: false,
   },

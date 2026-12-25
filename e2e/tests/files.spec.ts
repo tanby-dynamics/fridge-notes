@@ -13,9 +13,9 @@ async function press(target: Locator) {
   else await target.click()
 }
 
-/** Picks a file with the floating + button's File item. */
-async function addFileWithPlus(page: Page, file: { name: string; mimeType: string; buffer: Buffer }) {
-  await press(page.getByRole('button', { name: 'Add' }))
+/** Picks a file with the Insert menu's File item. */
+async function addFileWithInsert(page: Page, file: { name: string; mimeType: string; buffer: Buffer }) {
+  await press(page.getByRole('button', { name: 'Insert' }))
   const chooser = page.waitForEvent('filechooser')
   await press(page.getByRole('menuitem', { name: /File/ }))
   await (await chooser).setFiles(file)
@@ -23,7 +23,7 @@ async function addFileWithPlus(page: Page, file: { name: string; mimeType: strin
 
 const MiB = 1024 * 1024
 
-test('a File added through + shows as a pill with its name and size, stays after a reload, and opens', async ({
+test('a File added through Insert shows as a pill with its name and size, stays after a reload, and opens', async ({
   page,
   request,
 }) => {
@@ -35,7 +35,7 @@ test('a File added through + shows as a pill with its name and size, stays after
   await page.keyboard.press('Enter')
   await page.keyboard.type('Manual: ')
   const saved = autosaveOf(page, '[[attachment:')
-  await addFileWithPlus(page, { name: 'boiler-manual.zip', mimeType: 'application/zip', buffer: bytes })
+  await addFileWithInsert(page, { name: 'boiler-manual.zip', mimeType: 'application/zip', buffer: bytes })
 
   const pill = note.root.getByTestId('file-pill')
   await expect(pill).toContainText('ZIP')
@@ -69,7 +69,7 @@ test('× removes a File from the text, and the Attachment stays with the Note', 
   const note = editor(page)
   await note.title.click()
   await page.keyboard.press('Enter')
-  await addFileWithPlus(page, { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('hello') })
+  await addFileWithInsert(page, { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('hello') })
   const pill = note.root.getByTestId('file-pill')
   await expect(pill).toContainText('notes.txt')
 
@@ -110,7 +110,7 @@ test('a File pill copied within its Note pastes back as the same File; one from 
   const note = editor(page)
   await note.title.click()
   await page.keyboard.press('Enter')
-  await addFileWithPlus(page, { name: 'plan.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') })
+  await addFileWithInsert(page, { name: 'plan.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') })
   await expect(note.root.getByTestId('file-pill')).toHaveCount(1)
   const { attachments } = await (await request.get('/api/current')).json()
   const id = attachments[0].id
@@ -145,7 +145,7 @@ test.describe('an upload that fails', () => {
       await note.title.click()
       await page.keyboard.press('Enter')
 
-      await addFileWithPlus(page, { name: 'video.mkv', mimeType: 'video/x-matroska', buffer: Buffer.alloc(1000) })
+      await addFileWithInsert(page, { name: 'video.mkv', mimeType: 'video/x-matroska', buffer: Buffer.alloc(1000) })
 
       const placeholder = note.root.getByTestId('file-upload')
       await expect(placeholder).toContainText('video.mkv')
