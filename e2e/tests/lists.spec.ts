@@ -64,6 +64,41 @@ test('Enter in a numbered list item starts the next number', async ({ page, requ
   expect(current.body).toBe('1. boil water\n2. add tea')
 })
 
+test('a numbered item inserted in the middle of a list renumbers the items after it, up to the list’s end', async ({
+  page,
+  request,
+}) => {
+  await page.goto('/')
+  const note = editor(page)
+
+  await note.title.click()
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('1. boil water')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('add tea')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('pour')
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('then')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('1. drink')
+
+  // A new step after "boil water".
+  await note.paragraphs.nth(0).click()
+  await page.keyboard.press('End')
+  await page.keyboard.press('Enter')
+  const saved = autosaveOf(page, 'warm the pot')
+  await page.keyboard.type('warm the pot')
+  await saved
+
+  const markers = await Promise.all([0, 1, 2, 3].map((i) => shownMarker(note.paragraphs.nth(i))))
+  expect(markers).toEqual(['1.', '2.', '3.', '4.'])
+  const current = await (await request.get('/api/current')).json()
+  // The list after "then" is a list of its own, and keeps its numbers.
+  expect(current.body).toBe('1. boil water\n2. warm the pot\n3. add tea\n4. pour\nthen\n1. drink')
+})
+
 test('Left at the start of a list item moves to the line before, and Backspace there makes it ordinary text', async ({ page, request }) => {
   await page.goto('/')
   const note = editor(page)
