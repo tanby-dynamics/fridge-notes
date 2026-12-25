@@ -62,7 +62,7 @@ export function notesRoutes(notes: NotesStore, attachments: AttachmentStore): Fa
         found(notes.save(req.params.id, req.body)) ?? reply.code(404).send({ error: 'note not found' }),
     )
 
-    // Returns the Current note afterwards, which may be another Note or a new empty one.
+    // Returns the Note the deleting Device shows next: the Latest edited remaining Note, or a new empty one.
     app.delete<{ Params: { id: number } }>(
       '/api/notes/:id',
       { schema: { params: idParams } },

@@ -40,9 +40,10 @@ export interface NotesStore {
   search(q: string): SearchResult[]
   /**
    * Deletes a Note with its Attachments and its search row, then hands the
-   * freed space back. Returns the Current note afterwards: unchanged, or the
-   * newest created remaining Note when the Current note was deleted, or a new
-   * empty Note when none remain. undefined (and no change) when there's no such Note.
+   * freed space back. Returns what the deleting Device shows next: the Latest
+   * edited note among those that remain, or a new empty Note when none remain.
+   * The shared Current note moves there too if it was the deleted Note.
+   * undefined (and no change) when there's no such Note.
    */
   delete(id: number): Note | undefined
 }
@@ -93,8 +94,8 @@ export function createNotesStore(
   const selectLatestEdited = db.prepare<[], NoteRow>(
     'SELECT * FROM notes ORDER BY updated_at DESC, id DESC LIMIT 1',
   )
-  const selectNewestOther = db.prepare<[number], NoteRow>(
-    'SELECT * FROM notes WHERE id != ? ORDER BY created_at DESC, id DESC LIMIT 1',
+  const selectLatestEditedOther = db.prepare<[number], NoteRow>(
+    'SELECT * FROM notes WHERE id != ? ORDER BY updated_at DESC, id DESC LIMIT 1',
   )
   // Its Attachments, their chunks (and Image variants) go by ON DELETE CASCADE.
   const deleteNoteRow = db.prepare<[number]>('DELETE FROM notes WHERE id = ?')
@@ -148,17 +149,11 @@ export function createNotesStore(
 
   const remove = db.transaction((id: number): Note | undefined => {
     if (!selectNote.get(id)) return undefined
-    // The Current note moves first: current_note's reference to it doesn't cascade.
-    let after = current()
-    if (after.id === id) {
-      const fallback = selectNewestOther.get(id)
-      if (fallback) {
-        setCurrent.run(fallback.id)
-        after = toNote(fallback)
-      } else {
-        after = create()
-      }
-    }
+    const fallback = selectLatestEditedOther.get(id)
+    // create() makes the new Note the shared Current note too.
+    const after = fallback ? toNote(fallback) : create()
+    // The shared Current note moves first: current_note's reference to it doesn't cascade.
+    if (selectCurrentId.get()?.note_id === id) setCurrent.run(after.id)
     deleteNoteRow.run(id)
     searchIndex.remove(id)
     return after

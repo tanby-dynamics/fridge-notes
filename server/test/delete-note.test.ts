@@ -93,32 +93,36 @@ describe('deleting a Note', () => {
   })
 })
 
-describe('the Current note after a delete', () => {
-  it('becomes the newest created remaining Note when the Current note is deleted', async () => {
+// updated_at has millisecond resolution; a tick keeps one edit clearly after another.
+const tick = () => new Promise((resolve) => setTimeout(resolve, 5))
+
+describe('what a delete returns: the Note the deleting Device shows next', () => {
+  it('is the Latest edited remaining Note, not the newest created', async () => {
     const { app } = await startApp()
-    const oldest = (await current(app)).id
-    const middle = await createNote(app, 'Middle')
-    const newest = await createNote(app, 'Newest')
-    // Opening an older Note makes it current; the fallback still goes by creation, not by use.
-    await app.inject({ method: 'PUT', url: '/api/current', payload: { id: middle } })
-    await app.inject({ method: 'PUT', url: `/api/notes/${oldest}`, payload: { title: 'Edited last', body: '' } })
+    const early = await createNote(app, 'Created early')
+    await tick()
+    const newest = await createNote(app, 'Created last')
+    await tick()
+    const doomed = await createNote(app, 'Doomed')
+    await tick()
+    await app.inject({ method: 'PUT', url: `/api/notes/${early}`, payload: { title: 'Edited last', body: 'kept' } })
 
-    const res = await deleteNote(app, middle)
+    const res = await deleteNote(app, doomed)
 
-    expect(res.json()).toMatchObject({ id: newest, title: 'Newest', attachments: [] })
-    expect((await current(app)).id).toBe(newest)
-    expect(await listIds(app)).toEqual([newest, oldest])
+    expect(res.statusCode).toBe(200)
+    expect(res.json()).toMatchObject({ id: early, title: 'Edited last', body: 'kept', attachments: [] })
+    expect(await listIds(app)).toContain(newest)
+    expect(await listIds(app)).not.toContain(doomed)
   })
 
-  it('is unchanged when a Note that is not current is deleted', async () => {
+  it('leaves the shared Current note alone when a Note that is not it is deleted', async () => {
     const { app } = await startApp()
     const older = (await current(app)).id
     const other = await createNote(app, 'Other')
     await app.inject({ method: 'PUT', url: '/api/current', payload: { id: older } })
 
-    const res = await deleteNote(app, other)
+    await deleteNote(app, other)
 
-    expect(res.json()).toMatchObject({ id: older })
     expect((await current(app)).id).toBe(older)
   })
 
