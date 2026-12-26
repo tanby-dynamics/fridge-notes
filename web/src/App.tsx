@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { createNote, getLatestNote, getNote, HttpError, type Note } from './api/notes'
+import { createNote, getLatestNote, getNote, type Note } from './api/notes'
 import { CurrentNote } from './CurrentNote'
 import { creatingNote, existingNote, madeNote, type PendingNote } from './pending-note'
-import { rememberedNoteId, rememberNote } from './remembered-note'
+import { loadDeviceNote, rememberNote } from './remembered-note'
 import { AppMenu } from './shell/AppMenu'
 import { Drawer } from './shell/Drawer'
 import { noteMenuItems } from './shell/note-menu-items'
@@ -13,22 +13,6 @@ import { useTheme } from './theme'
 import { useNotesList } from './use-notes-list'
 import { useSearch } from './use-search'
 import { useToast } from './use-toast'
-
-/**
- * This Device's Current note: the Note it remembers, or the Latest edited note
- * when it remembers none or that Note no longer exists (silently: nothing is said).
- */
-async function loadDeviceNote(): Promise<Note> {
-  const id = rememberedNoteId()
-  if (id !== null) {
-    try {
-      return await getNote(id)
-    } catch (err) {
-      if (!(err instanceof HttpError && err.status === 404)) throw err
-    }
-  }
-  return getLatestNote()
-}
 
 /** The Note in the editor, and the editor showing it. */
 interface EditorSession {
@@ -118,8 +102,8 @@ export function App() {
         if (editorKeys.current !== editorKey) return setActionError(message)
         // Back to the Current note, fetched afresh: the one we left may have saved since.
         loadDeviceNote().then(
-          (current) => {
-            showNote(current)
+          (deviceNote) => {
+            showNote(deviceNote)
             setActionError(message)
           },
           (e: unknown) => setError(String(e)),
@@ -132,12 +116,13 @@ export function App() {
   // the Latest edited note instead, unless another Note is showing by now.
   const deletedElsewhere = (editorKey: number) => {
     getLatestNote().then(
-      (current) => {
+      (latest) => {
         if (editorKeys.current !== editorKey) return
-        showNote(current)
+        showNote(latest)
         showMessage('This note was deleted elsewhere, so what you typed in it couldn’t be saved.')
       },
-      (err: unknown) => setActionError(`This note was deleted elsewhere, and loading the Current note failed: ${String(err)}`),
+      (err: unknown) =>
+        setActionError(`This note was deleted elsewhere, and loading the Latest edited note failed: ${String(err)}`),
     )
   }
 
