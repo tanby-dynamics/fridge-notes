@@ -1,5 +1,5 @@
-// Notes store: the one module that reads and writes Notes. It owns the Current
-// note invariant: exactly one Current note always exists.
+// Notes store: the one module that reads and writes Notes. It keeps no Current
+// note: each Device remembers its own, falling back to the Latest edited note.
 import { normaliseTitle, type NoteSummary, type NoteText, type SearchResult } from '@fridge-notes/shared'
 import { reclaimSpace, type Db } from '../db/database.js'
 import { OWN_ATTACHMENT_IDS, ownAttachmentIds } from '../note-text/own-attachments.js'
@@ -16,16 +16,12 @@ export interface Note extends NoteText {
 }
 
 export interface NotesStore {
-  /** The Current note, creating an empty Note first if there are none. */
-  current(): Note
-  /** Makes a Note the Current note. undefined (and no change) when there's no such Note. */
-  setCurrent(id: number): Note | undefined
   /**
    * The Latest edited note: the one most recently created or saved, by anyone.
    * Creates an empty Note first if there are none.
    */
   latestEdited(): Note
-  /** Creates an empty, untitled Note and makes it the Current note. */
+  /** Creates an empty, untitled Note. */
   create(): Note
   /** Every Note, newest created first. Editing a Note never moves it. */
   list(): NoteSummary[]
@@ -42,7 +38,6 @@ export interface NotesStore {
    * Deletes a Note with its Attachments and its search row, then hands the
    * freed space back. Returns what the deleting Device shows next: the Latest
    * edited note among those that remain, or a new empty Note when none remain.
-   * The shared Current note moves there too if it was the deleted Note.
    * undefined (and no change) when there's no such Note.
    */
   delete(id: number): Note | undefined
@@ -78,13 +73,8 @@ export function createNotesStore(
   { searchIndex = createSearchIndex(db), now = () => new Date() }: NotesStoreOptions = {},
 ): NotesStore {
   const selectNote = db.prepare<[number], NoteRow>('SELECT * FROM notes WHERE id = ?')
-  const selectCurrentId = db.prepare<[], { note_id: number }>('SELECT note_id FROM current_note WHERE id = 1')
   const insertNote = db.prepare<[string, string], NoteRow>(
     `INSERT INTO notes (title, body, created_at, updated_at) VALUES (NULL, '', ?, ?) RETURNING *`,
-  )
-  const setCurrent = db.prepare<[number]>(
-    `INSERT INTO current_note (id, note_id) VALUES (1, ?)
-     ON CONFLICT (id) DO UPDATE SET note_id = excluded.note_id`,
   )
   const updateNote = db.prepare<[string | null, string, string, number], NoteRow>(
     `UPDATE notes SET title = ?, body = ?, updated_at = ?, revision = revision + 1
@@ -124,7 +114,6 @@ export function createNotesStore(
     const stamp = now().toISOString()
     const created = insertNote.get(stamp, stamp)!
     searchIndex.reindex(created.id)
-    setCurrent.run(created.id)
     return toNote(created)
   })
 
@@ -136,12 +125,6 @@ export function createNotesStore(
     return toNote(row)
   })
 
-  const current = db.transaction((): Note => {
-    const pointer = selectCurrentId.get()
-    const existing = pointer && selectNote.get(pointer.note_id)
-    return existing ? toNote(existing) : create()
-  })
-
   const latestEdited = db.transaction((): Note => {
     const row = selectLatestEdited.get()
     return row ? toNote(row) : create()
@@ -150,25 +133,15 @@ export function createNotesStore(
   const remove = db.transaction((id: number): Note | undefined => {
     if (!selectNote.get(id)) return undefined
     const fallback = selectLatestEditedOther.get(id)
-    // create() makes the new Note the shared Current note too.
     const after = fallback ? toNote(fallback) : create()
-    // The shared Current note moves first: current_note's reference to it doesn't cascade.
-    if (selectCurrentId.get()?.note_id === id) setCurrent.run(after.id)
     deleteNoteRow.run(id)
     searchIndex.remove(id)
     return after
   })
 
   return {
-    current: () => current(),
     latestEdited: () => latestEdited(),
     create: () => create(),
-    setCurrent(id) {
-      const row = selectNote.get(id)
-      if (!row) return undefined
-      setCurrent.run(id)
-      return toNote(row)
-    },
     list: () => list(),
     get(id) {
       const row = selectNote.get(id)

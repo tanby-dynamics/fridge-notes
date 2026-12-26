@@ -24,25 +24,26 @@ async function listNotes(app: App) {
   return res.json()
 }
 
-async function getCurrent(app: App) {
-  const res = await app.inject({ method: 'GET', url: '/api/current' })
+/** The Latest edited note: a new empty one on a fresh data directory. */
+async function getLatest(app: App) {
+  const res = await app.inject({ method: 'GET', url: '/api/notes/latest' })
   expect(res.statusCode).toBe(200)
   return res.json()
 }
 
 describe('the notes list', () => {
-  it('holds the Current note on a fresh data directory', async () => {
+  it('holds the one empty Note a fresh data directory starts with', async () => {
     const { app } = await startApp()
-    const current = await getCurrent(app)
+    const first = await getLatest(app)
 
     const list = await listNotes(app)
 
-    expect(list).toEqual([{ id: current.id, title: null, preview: '', createdAt: current.createdAt }])
+    expect(list).toEqual([{ id: first.id, title: null, preview: '', createdAt: first.createdAt }])
   })
 
   it('is newest created first', async () => {
     const { app } = await startApp()
-    const first = await getCurrent(app)
+    const first = await getLatest(app)
     await tick()
     const second = await createNote(app)
     await tick()
@@ -55,7 +56,7 @@ describe('the notes list', () => {
 
   it('does not move a Note when it is edited', async () => {
     const { app } = await startApp()
-    const old = await getCurrent(app)
+    const old = await getLatest(app)
     await tick()
     const recent = await createNote(app)
     await tick()
@@ -68,7 +69,7 @@ describe('the notes list', () => {
 
   it('shows each Note’s Title and a one-line preview of its body', async () => {
     const { app } = await startApp()
-    const { id } = await getCurrent(app)
+    const { id } = await getLatest(app)
     await saveNote(app, id, { title: 'Shopping', body: '\n  milk  \n\neggs\nbread' })
 
     const [row] = await listNotes(app)
@@ -78,7 +79,7 @@ describe('the notes list', () => {
 
   it('caps a long preview', async () => {
     const { app } = await startApp()
-    const { id } = await getCurrent(app)
+    const { id } = await getLatest(app)
     await saveNote(app, id, { title: null, body: 'word '.repeat(1000) })
 
     const [row] = await listNotes(app)
@@ -90,49 +91,15 @@ describe('the notes list', () => {
 })
 
 describe('creating a Note', () => {
-  it('makes an empty untitled Note the Current note', async () => {
+  it('adds an empty untitled Note at the top of the list', async () => {
     const { app } = await startApp()
-    const before = await getCurrent(app)
+    const before = await getLatest(app)
+    await tick()
 
     const created = await createNote(app)
 
     expect(created).toMatchObject({ title: null, body: '' })
     expect(created.id).not.toBe(before.id)
-    expect((await getCurrent(app)).id).toBe(created.id)
-  })
-})
-
-describe('setting the Current note', () => {
-  it('persists across requests and restarts', async () => {
-    const started = await startApp()
-    const first = await getCurrent(started.app)
-    await createNote(started.app)
-
-    const res = await started.app.inject({ method: 'PUT', url: '/api/current', payload: { id: first.id } })
-    expect(res.statusCode).toBe(200)
-    expect(res.json()).toMatchObject({ id: first.id })
-    expect((await getCurrent(started.app)).id).toBe(first.id)
-    await started.close()
-
-    const { app } = await startApp({ dataDir: started.dataDir })
-    expect((await getCurrent(app)).id).toBe(first.id)
-  })
-
-  it('is 404 for a Note that does not exist, and leaves the Current note alone', async () => {
-    const { app } = await startApp()
-    const current = await getCurrent(app)
-
-    const res = await app.inject({ method: 'PUT', url: '/api/current', payload: { id: 999 } })
-
-    expect(res.statusCode).toBe(404)
-    expect((await getCurrent(app)).id).toBe(current.id)
-  })
-
-  it('is refused without a Note id', async () => {
-    const { app } = await startApp()
-
-    const res = await app.inject({ method: 'PUT', url: '/api/current', payload: {} })
-
-    expect(res.statusCode).toBe(400)
+    expect((await listNotes(app)).map((n: { id: number }) => n.id)).toEqual([created.id, before.id])
   })
 })

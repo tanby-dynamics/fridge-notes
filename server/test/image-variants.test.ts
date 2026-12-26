@@ -24,12 +24,12 @@ function multipart(filename: string, type: string, bytes: Buffer) {
   }
 }
 
-async function currentNoteId(app: App): Promise<number> {
-  return (await app.inject({ method: 'GET', url: '/api/current' })).json().id
+async function latestNoteId(app: App): Promise<number> {
+  return (await app.inject({ method: 'GET', url: '/api/notes/latest' })).json().id
 }
 
 async function uploadImage(app: App, filename: string, type: string, bytes: Buffer) {
-  const noteId = await currentNoteId(app)
+  const noteId = await latestNoteId(app)
   const res = await app.inject({
     method: 'POST',
     url: `/api/notes/${noteId}/attachments?kind=image`,
