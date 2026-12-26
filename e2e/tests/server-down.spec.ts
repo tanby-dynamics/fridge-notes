@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
-import { autosaveOf, editor, resetCurrentNote, unique } from './support'
+import { autosaveOf, editor, resetLatestNote, unique } from './support'
 
 test.beforeEach(async ({ request }) => {
-  await resetCurrentNote(request)
+  await resetLatestNote(request)
 })
 
 /** The server stops answering, as a proxy in front of it sees: every request gets a 502. */

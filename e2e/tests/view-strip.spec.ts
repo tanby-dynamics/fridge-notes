@@ -1,9 +1,9 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 import { png } from './png'
-import { editor } from './support'
+import { editor, latestNote } from './support'
 
 test.beforeEach(async ({ request }) => {
-  // A fresh Current note each time: Attachments stay with their Note.
+  // A new Latest edited note each time, for the fresh Device to open: Attachments stay with their Note.
   expect((await request.post('/api/notes')).ok()).toBe(true)
 })
 
@@ -19,7 +19,7 @@ async function press(target: Locator) {
  * the strip has really scrolled to it.
  */
 async function noteWithThreeImages(request: APIRequestContext) {
-  const current = await (await request.get('/api/current')).json()
+  const current = await latestNote(request)
   const upload = async (name: string, bytes: Buffer) => {
     const res = await request.post(`/api/notes/${current.id}/attachments?kind=image`, {
       multipart: { file: { name, mimeType: 'image/png', buffer: bytes } },

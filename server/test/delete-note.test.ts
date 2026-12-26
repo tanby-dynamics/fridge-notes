@@ -1,9 +1,9 @@
 // Deleting a Note through the HTTP API (#26): its Attachments go with it, and
-// there is always exactly one Current note afterwards.
+// the deleting Device is handed the Note to show next.
 import Database from 'better-sqlite3'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { startApp } from './harness.js'
+import { startApp, tick } from './harness.js'
 
 type App = Awaited<ReturnType<typeof startApp>>['app']
 
@@ -28,7 +28,6 @@ async function createNote(app: App, title: string, body = '') {
   return id as number
 }
 
-const current = async (app: App) => (await app.inject({ method: 'GET', url: '/api/current' })).json()
 const deleteNote = (app: App, id: number) => app.inject({ method: 'DELETE', url: `/api/notes/${id}` })
 const listIds = async (app: App, q?: string) =>
   (await app.inject({ method: 'GET', url: q ? `/api/notes?q=${encodeURIComponent(q)}` : '/api/notes' }))
@@ -85,41 +84,31 @@ describe('deleting a Note', () => {
 
   it('returns 404 for a Note that does not exist, and changes nothing', async () => {
     const { app } = await startApp()
-    const before = await current(app)
+    const kept = await createNote(app, 'Kept')
 
     expect((await deleteNote(app, 999)).statusCode).toBe(404)
 
-    expect((await current(app)).id).toBe(before.id)
+    expect(await listIds(app)).toEqual([kept])
   })
 })
 
-describe('the Current note after a delete', () => {
-  it('becomes the newest created remaining Note when the Current note is deleted', async () => {
+describe('what a delete returns: the Note the deleting Device shows next', () => {
+  it('is the Latest edited remaining Note, not the newest created', async () => {
     const { app } = await startApp()
-    const oldest = (await current(app)).id
-    const middle = await createNote(app, 'Middle')
-    const newest = await createNote(app, 'Newest')
-    // Opening an older Note makes it current; the fallback still goes by creation, not by use.
-    await app.inject({ method: 'PUT', url: '/api/current', payload: { id: middle } })
-    await app.inject({ method: 'PUT', url: `/api/notes/${oldest}`, payload: { title: 'Edited last', body: '' } })
+    const early = await createNote(app, 'Created early')
+    await tick()
+    const newest = await createNote(app, 'Created last')
+    await tick()
+    const doomed = await createNote(app, 'Doomed')
+    await tick()
+    await app.inject({ method: 'PUT', url: `/api/notes/${early}`, payload: { title: 'Edited last', body: 'kept' } })
 
-    const res = await deleteNote(app, middle)
+    const res = await deleteNote(app, doomed)
 
-    expect(res.json()).toMatchObject({ id: newest, title: 'Newest', attachments: [] })
-    expect((await current(app)).id).toBe(newest)
-    expect(await listIds(app)).toEqual([newest, oldest])
-  })
-
-  it('is unchanged when a Note that is not current is deleted', async () => {
-    const { app } = await startApp()
-    const older = (await current(app)).id
-    const other = await createNote(app, 'Other')
-    await app.inject({ method: 'PUT', url: '/api/current', payload: { id: older } })
-
-    const res = await deleteNote(app, other)
-
-    expect(res.json()).toMatchObject({ id: older })
-    expect((await current(app)).id).toBe(older)
+    expect(res.statusCode).toBe(200)
+    expect(res.json()).toMatchObject({ id: early, title: 'Edited last', body: 'kept', attachments: [] })
+    expect(await listIds(app)).toContain(newest)
+    expect(await listIds(app)).not.toContain(doomed)
   })
 
   it('is one new empty Note when the only Note is deleted', async () => {
@@ -132,7 +121,6 @@ describe('the Current note after a delete', () => {
     const fresh = res.json()
     expect(fresh).toMatchObject({ title: null, body: '', attachments: [] })
     expect(fresh.id).not.toBe(only)
-    expect((await current(app)).id).toBe(fresh.id)
     expect(await listIds(app)).toEqual([fresh.id])
   })
 })

@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
-import { editor, resetCurrentNote, shell, unique, type ApiNote } from './support'
+import { editor, latestNote, noteTitled, resetLatestNote, shell, unique, type ApiNote } from './support'
 
 test.beforeEach(async ({ request }) => {
-  await resetCurrentNote(request)
+  await resetLatestNote(request)
 })
 
 function deleting(page: Page) {
@@ -23,7 +23,7 @@ async function openList(page: Page) {
   return app
 }
 
-test('Cancel leaves the Note alone; Delete removes it and lands on the newest remaining Note', async ({
+test('Cancel leaves the Note alone; Delete removes it and lands on the remaining Note', async ({
   page,
   request,
 }) => {
@@ -50,7 +50,6 @@ test('Cancel leaves the Note alone; Delete removes it and lands on the newest re
   await expect(del.dialog).toBeHidden()
   await expect(note.title).toHaveText(doomed)
   expect((await request.get(`/api/notes/${shown.id}`)).status()).toBe(200)
-  expect((await (await request.get('/api/current')).json()).id).toBe(shown.id)
 
   await app.moreButton.click()
   await del.menuItem.click()
@@ -66,11 +65,42 @@ test('Cancel leaves the Note alone; Delete removes it and lands on the newest re
   await expect(app.row(doomed)).toHaveCount(0)
 })
 
+test('after deleting its Current note, a Device shows the Latest edited remaining Note, and still does after a reload', async ({
+  page,
+  request,
+}) => {
+  const editedLast = unique('Edited last')
+  const createdLast = unique('Created last')
+  const doomed = unique('Doomed')
+  const early = await noteTitled(request, unique('Created early'), 'early')
+  const newest = await noteTitled(request, createdLast, 'newest created')
+  const shown = await noteTitled(request, doomed, 'going away')
+
+  await page.goto('/')
+  const note = editor(page)
+  const del = deleting(page)
+  await expect(note.title).toHaveText(doomed)
+  // Someone elsewhere edits the Note created first: it's now the Latest edited note.
+  await request.put(`/api/notes/${early.id}`, { data: { title: editedLast, body: 'edited last' } })
+
+  await shell(page).moreButton.click()
+  await del.menuItem.click()
+  await del.confirm.click()
+
+  await expect(del.message).toHaveText(`Deleted ${doomed}. Now showing ${editedLast}.`)
+  await expect(note.title).toHaveText(editedLast)
+  // Remembered: a later edit elsewhere doesn't move this Device on reload.
+  await request.put(`/api/notes/${newest.id}`, { data: { title: createdLast, body: 'edited after the delete' } })
+  await page.reload()
+  await expect(note.title).toHaveText(editedLast)
+  await expect(note.paragraphs).toHaveText(['edited last'])
+})
+
 test('deleting the last Note leaves one new empty Note', async ({ page, request }) => {
   // Empty the shared space of Notes, then give the one left a Title.
   for (const { id } of await (await request.get('/api/notes')).json()) await request.delete(`/api/notes/${id}`)
   const last = unique('The last one')
-  const only: ApiNote = await (await request.get('/api/current')).json()
+  const only: ApiNote = await latestNote(request)
   await request.put(`/api/notes/${only.id}`, { data: { title: last, body: 'only text' } })
 
   await page.goto('/')
@@ -94,7 +124,7 @@ test('deleting the last Note leaves one new empty Note', async ({ page, request 
   expect(notes[0]!.id).not.toBe(only.id)
 })
 
-test('a ✎ New Note the server has not made yet has no Delete note until it exists', async ({ page }) => {
+test('a new Note the server has not made yet has no Delete note until it exists', async ({ page }) => {
   await page.goto('/')
   const app = shell(page)
   const del = deleting(page)
@@ -107,7 +137,7 @@ test('a ✎ New Note the server has not made yet has no Delete note until it exi
   })
 
   const created = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/api/notes'))
-  await app.newButton.click()
+  await app.newNote()
   await app.moreButton.click()
   await expect(page.getByRole('menu', { name: 'Note actions' })).toBeVisible()
   await expect(del.menuItem).toHaveCount(0)

@@ -1,23 +1,9 @@
-import { expect, test, type Browser, type BrowserContext, type Page, type TestInfo } from '@playwright/test'
-import { autosaveOf, editor, resetCurrentNote, unique } from './support'
-
-const others: BrowserContext[] = []
+import { expect, type Page } from '@playwright/test'
+import { autosaveOf, editor, latestNote, noteTitled, resetLatestNote, test, unique } from './support'
 
 test.beforeEach(async ({ request }) => {
-  await resetCurrentNote(request)
+  await resetLatestNote(request)
 })
-
-test.afterEach(async () => {
-  while (others.length) await others.pop()!.close()
-})
-
-/** A second person: another browser context, with its own tab on the same app. */
-async function secondPerson(browser: Browser, testInfo: TestInfo): Promise<Page> {
-  const { baseURL, viewport, locale, timezoneId, isMobile, hasTouch, userAgent } = testInfo.project.use
-  const context = await browser.newContext({ baseURL, viewport, locale, timezoneId, isMobile, hasTouch, userAgent })
-  others.push(context)
-  return context.newPage()
-}
 
 /** Types `text` at the end of the Note's body and waits for it to be autosaved. */
 async function typeAndSave(page: Page, text: string) {
@@ -37,10 +23,10 @@ async function regainFocus(page: Page) {
 
 const banner = (page: Page) => page.getByRole('status').filter({ hasText: /changed elsewhere/i })
 
-test('the banner shows when the tab regains focus after someone else saved', async ({ page, browser }, testInfo) => {
+test('the banner shows when the tab regains focus after someone else saved', async ({ page, anotherDevice }) => {
   await page.goto('/')
   await expect(editor(page).root).toBeVisible()
-  const other = await secondPerson(browser, testInfo)
+  const other = await anotherDevice()
   await other.goto('/')
 
   await typeAndSave(other, 'from the other tab')
@@ -50,10 +36,10 @@ test('the banner shows when the tab regains focus after someone else saved', asy
   await expect(banner(other)).toBeHidden()
 })
 
-test('the banner shows when my save follows someone else’s', async ({ page, browser }, testInfo) => {
+test('the banner shows when my save follows someone else’s', async ({ page, anotherDevice }) => {
   await page.goto('/')
   await expect(editor(page).root).toBeVisible()
-  const other = await secondPerson(browser, testInfo)
+  const other = await anotherDevice()
   await other.goto('/')
   await typeAndSave(other, 'theirs')
 
@@ -62,10 +48,10 @@ test('the banner shows when my save follows someone else’s', async ({ page, br
   await expect(banner(page)).toBeVisible()
 })
 
-test('Reload shows the other tab’s text and hides the banner', async ({ page, browser }, testInfo) => {
+test('Reload shows the other tab’s text and hides the banner', async ({ page, anotherDevice }) => {
   await page.goto('/')
   await expect(editor(page).root).toBeVisible()
-  const other = await secondPerson(browser, testInfo)
+  const other = await anotherDevice()
   await other.goto('/')
   await typeAndSave(other, 'the latest list')
   await regainFocus(page)
@@ -82,10 +68,10 @@ test('Reload shows the other tab’s text and hides the banner', async ({ page, 
   await expect(banner(page)).toBeHidden()
 })
 
-test('ignoring the banner, typing still autosaves and the last write wins', async ({ page, browser, request }, testInfo) => {
+test('ignoring the banner, typing still autosaves and the last write wins', async ({ page, anotherDevice, request }) => {
   await page.goto('/')
   await expect(editor(page).root).toBeVisible()
-  const other = await secondPerson(browser, testInfo)
+  const other = await anotherDevice()
   await other.goto('/')
   await typeAndSave(other, 'theirs')
   await regainFocus(page)
@@ -93,7 +79,7 @@ test('ignoring the banner, typing still autosaves and the last write wins', asyn
 
   await typeAndSave(page, 'mine wins')
 
-  const current = await (await request.get('/api/current')).json()
+  const current = await latestNote(request)
   expect(current.body).toBe('mine wins')
   await other.reload()
   await expect(editor(other).paragraphs).toHaveText(['mine wins'])
@@ -111,12 +97,15 @@ test('my own saves never show the banner', async ({ page }) => {
   await expect(banner(page)).toBeHidden()
 })
 
-test('typing into a Note someone else deleted says so once, and moves to the Current note', async ({ page, request }) => {
-  const fallback = unique('Still here')
-  const kept = await (await request.post('/api/notes')).json()
-  await request.put(`/api/notes/${kept.id}`, { data: { title: fallback, body: 'kept' } })
-  const doomed = await (await request.post('/api/notes')).json()
-  await request.put(`/api/notes/${doomed.id}`, { data: { title: unique('Doomed'), body: 'going' } })
+test('typing into a Note someone else deleted says so once, then shows and remembers the Latest edited note', async ({
+  page,
+  request,
+}) => {
+  const fallback = unique('Edited last')
+  const createdLast = unique('Created last')
+  const kept = await noteTitled(request, unique('Created early'), 'early')
+  const newest = await noteTitled(request, createdLast, 'newest created')
+  const doomed = await noteTitled(request, unique('Doomed'), 'going')
   const puts: string[] = []
   page.on('request', (r) => {
     if (r.method() === 'PUT' && new URL(r.url()).pathname === `/api/notes/${doomed.id}`) puts.push(r.url())
@@ -125,7 +114,8 @@ test('typing into a Note someone else deleted says so once, and moves to the Cur
   const note = editor(page)
   await expect(note.paragraphs).toHaveText(['going'])
 
-  // Someone else deletes it; this tab doesn't know yet.
+  // Someone else edits the Note created first, then deletes this one; this tab doesn't know yet.
+  await request.put(`/api/notes/${kept.id}`, { data: { title: fallback, body: 'kept' } })
   expect((await request.delete(`/api/notes/${doomed.id}`)).ok()).toBe(true)
   await note.paragraphs.last().click()
   await page.keyboard.press('End')
@@ -133,10 +123,18 @@ test('typing into a Note someone else deleted says so once, and moves to the Cur
   await page.keyboard.type(' and more')
   await refused
 
-  await expect(page.getByRole('status').filter({ hasText: /deleted elsewhere/ })).toBeVisible()
+  const toast = page.getByRole('status').filter({ hasText: /deleted elsewhere/ })
+  await expect(toast).toHaveCount(1)
   await expect(note.title).toHaveText(fallback)
-  // No retries against the deleted Note.
+  await expect(note.paragraphs).toHaveText(['kept'])
+  // No retries against the deleted Note, and no second toast.
   await page.keyboard.type('x')
   await page.waitForTimeout(1500)
   expect(puts).toHaveLength(1)
+  await expect(toast).toHaveCount(1)
+
+  // Remembered: a later edit elsewhere doesn't move this Device on reload.
+  await request.put(`/api/notes/${newest.id}`, { data: { title: createdLast, body: 'edited after' } })
+  await page.reload()
+  await expect(note.title).toHaveText(fallback)
 })

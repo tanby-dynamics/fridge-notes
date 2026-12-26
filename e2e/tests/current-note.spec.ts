@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test'
-import { autosaveOf, editor, resetCurrentNote } from './support'
+import { autosaveOf, editor, latestNote, resetLatestNote } from './support'
 
 test.beforeEach(async ({ request }) => {
-  await resetCurrentNote(request)
+  await resetLatestNote(request)
 })
 
 test('a Title and body typed into the Current note are still there after a reload', async ({ page }) => {
@@ -74,7 +74,7 @@ test('Shift+Enter does what Enter does: leaves the Title, then starts new paragr
 })
 
 test('an untitled Note shows its creation date in place of the Title', async ({ page, request }) => {
-  const current = await resetCurrentNote(request)
+  const current = await resetLatestNote(request)
   await page.goto('/')
   const note = editor(page)
 
@@ -102,7 +102,7 @@ test('an emptied Title is saved as untitled', async ({ page, request }) => {
   await page.keyboard.press('Backspace')
   await saved
 
-  const current = await (await request.get('/api/current')).json()
+  const current = await latestNote(request)
   expect(current.title).toBeNull()
 })
 

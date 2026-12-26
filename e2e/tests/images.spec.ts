@@ -1,9 +1,9 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 import { png } from './png'
-import { autosaveOf, editor } from './support'
+import { autosaveOf, editor, latestNote } from './support'
 
 test.beforeEach(async ({ request }) => {
-  // A fresh Current note each time: Attachments stay with their Note.
+  // A new Latest edited note each time, for the fresh Device to open: Attachments stay with their Note.
   expect((await request.post('/api/notes')).ok()).toBe(true)
 })
 
@@ -15,7 +15,7 @@ async function press(target: Locator) {
 
 /** Uploads an Image to the Current note and makes it the Note's body, through the API. */
 async function noteWithImage(request: APIRequestContext, name: string, bytes: Buffer, body = (token: string) => token) {
-  const current = await (await request.get('/api/current')).json()
+  const current = await latestNote(request)
   const res = await request.post(`/api/notes/${current.id}/attachments?kind=image`, {
     multipart: { file: { name, mimeType: 'image/png', buffer: bytes } },
   })
@@ -33,7 +33,7 @@ const noSidewaysScroll = (page: Page) =>
 const shownHeight = (image: Locator) =>
   image.evaluate((img) => img.closest('[data-testid="image"]')!.querySelector('[data-image-frame]')!.getBoundingClientRect().height)
 
-test('an Image added through + shows at the full width with no sideways scroll, and is still there after a reload', async ({
+test('an Image added through Insert shows at the full width with no sideways scroll, and is still there after a reload', async ({
   page,
   request,
 }) => {
@@ -47,7 +47,7 @@ test('an Image added through + shows at the full width with no sideways scroll, 
   await page.keyboard.press('Enter')
 
   const saved = autosaveOf(page, '[[attachment:')
-  await press(page.getByRole('button', { name: 'Add' }))
+  await press(page.getByRole('button', { name: 'Insert' }))
   const chooser = page.waitForEvent('filechooser')
   await press(page.getByRole('menuitem', { name: /Image/ }))
   const picker = await chooser
@@ -60,7 +60,7 @@ test('an Image added through + shows at the full width with no sideways scroll, 
   await saved
 
   // It went in at the cursor, as a token on its own line.
-  const current = await (await request.get('/api/current')).json()
+  const current = await latestNote(request)
   expect(current.attachments).toMatchObject([{ kind: 'image', filename: 'boiler.png' }])
   expect(current.body.split('\n')).toEqual(['Settings:', `[[attachment:${current.attachments[0].id}]]`, ''])
 
@@ -83,13 +83,13 @@ test('an Image added through + shows at the full width with no sideways scroll, 
   await expect(page.getByRole('button', { name: 'Show all ↓' })).toHaveCount(0)
 })
 
-test('on a phone, Take photo in + opens the camera and adds the photo as an Image; a desktop has no Take photo', async ({
+test('on a phone, Take photo in Insert opens the camera and adds the photo as an Image; a desktop has no Take photo', async ({
   page,
   request,
 }) => {
   await page.goto('/')
   await editor(page).title.click()
-  await press(page.getByRole('button', { name: 'Add' }))
+  await press(page.getByRole('button', { name: 'Insert' }))
   const takePhoto = page.getByRole('menuitem', { name: /Take photo/ })
   if (test.info().project.name !== 'phone') {
     await expect(page.getByRole('menuitem', { name: /Image/ })).toBeVisible()
@@ -108,7 +108,7 @@ test('on a phone, Take photo in + opens the camera and adds the photo as an Imag
 
   await expect(editor(page).root.getByRole('img', { name: 'photo.png' })).toBeVisible()
   await saved
-  const current = await (await request.get('/api/current')).json()
+  const current = await latestNote(request)
   expect(current.attachments).toMatchObject([{ kind: 'image', filename: 'photo.png' }])
 })
 
@@ -214,7 +214,7 @@ test('image data pasted from the clipboard uploads as an Image at the cursor; a 
   }, [...png(640, 480)])
   await expect(note.root.getByRole('img', { name: 'image.png' })).toBeVisible()
   await saved
-  const current = await (await request.get('/api/current')).json()
+  const current = await latestNote(request)
   expect(current.attachments).toMatchObject([{ kind: 'image', mimeType: 'image/png' }])
   expect(current.body).toBe(`before \n[[attachment:${current.attachments[0].id}]]\nafter`)
 

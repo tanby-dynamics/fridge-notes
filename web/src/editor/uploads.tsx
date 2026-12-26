@@ -49,14 +49,14 @@ function findUpload(editor: Editor, uploadId: string): number | undefined {
 }
 
 export interface UploadTarget {
-  /** The Note's id, which uploads wait for while ✎ New's Note is still being made (PendingNote's id). */
+  /** The Note's id, which uploads wait for while the new Note is still being made (PendingNote's id). */
   noteId: Promise<number>
   /** Called with each Attachment as its upload completes, before its pill goes in. */
   onUploaded: (attachment: Attachment) => void
 }
 
 /**
- * Uploads files at the cursor, each as the kind given (the + button's choice,
+ * Uploads files at the cursor, each as the kind given (the Insert menu's choice,
  * or by type for paste and drop). Each gets a placeholder showing its
  * progress, which becomes the File's pill or the Image when the upload
  * completes, or shows why it failed.

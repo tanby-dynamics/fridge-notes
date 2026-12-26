@@ -9,7 +9,7 @@ import { listTimeLabel } from '../note-label'
 export interface NotesListProps {
   /** Every Note, or the search results while something is typed. */
   notes: Array<NoteSummary | SearchResult>
-  /** `null` while ✎ New's Note is still being made: no row is highlighted. */
+  /** `null` while the new Note is still being made: no row is highlighted. */
   currentId: number | null
   onOpen: (id: number) => void
   /** What's in the search box. */

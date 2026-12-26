@@ -42,7 +42,7 @@ describe('closeGracefully', () => {
 
   it.skipIf(!chromiumPath)(`closes the PDF browser (${chromiumPath ? 'with Chromium' : NO_CHROMIUM})`, async () => {
     const { app, logs } = await startApp({ env: { CHROMIUM_PATH: chromiumPath!, LOG_LEVEL: 'info' } })
-    const { id } = (await app.inject({ method: 'GET', url: '/api/current' })).json()
+    const { id } = (await app.inject({ method: 'GET', url: '/api/notes/latest' })).json()
     expect((await app.inject({ method: 'GET', url: `/api/notes/${id}/pdf?tz=UTC` })).statusCode).toBe(200)
     const pid = Number(logs.find((l) => l.msg === 'pdf browser started')!.pid)
 

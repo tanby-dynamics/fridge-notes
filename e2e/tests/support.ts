@@ -1,4 +1,4 @@
-import { expect, type APIRequestContext, type Page } from '@playwright/test'
+import { test as base, expect, type APIRequestContext, type BrowserContext, type Page } from '@playwright/test'
 
 export interface ApiNote {
   id: number
@@ -8,13 +8,49 @@ export interface ApiNote {
   revision: number
 }
 
-/** Empties the Current note through the API, so each test starts from a blank Note. */
-export async function resetCurrentNote(request: APIRequestContext): Promise<ApiNote> {
-  const current: ApiNote = await (await request.get('/api/current')).json()
-  const res = await request.put(`/api/notes/${current.id}`, { data: { title: null, body: '' } })
+/** The Latest edited note: the Note most recently created or saved, by anyone. */
+export async function latestNote(request: APIRequestContext): Promise<ApiNote> {
+  const res = await request.get('/api/notes/latest')
   expect(res.ok()).toBe(true)
   return res.json()
 }
+
+/**
+ * Empties the Latest edited note through the API, so each test starts from a
+ * blank Note. Each test's page is a fresh Device, which opens to that Note.
+ */
+export async function resetLatestNote(request: APIRequestContext): Promise<ApiNote> {
+  const latest = await latestNote(request)
+  const res = await request.put(`/api/notes/${latest.id}`, { data: { title: null, body: '' } })
+  expect(res.ok()).toBe(true)
+  return res.json()
+}
+
+/** Makes a Note with a Title through the API. It becomes the Latest edited note. */
+export async function noteTitled(request: APIRequestContext, title: string, body = `${title} body`): Promise<ApiNote> {
+  const made: ApiNote = await (await request.post('/api/notes')).json()
+  const res = await request.put(`/api/notes/${made.id}`, { data: { title, body } })
+  expect(res.ok()).toBe(true)
+  return res.json()
+}
+
+/**
+ * Playwright's test, plus `anotherDevice()`: opens a page on another Device, a
+ * browser context of its own (its own local storage) set up like the test's
+ * project. Each one is closed after the test.
+ */
+export const test = base.extend<{ anotherDevice: () => Promise<Page> }>({
+  anotherDevice: async ({ browser }, use, testInfo) => {
+    const contexts: BrowserContext[] = []
+    await use(async () => {
+      const { baseURL, viewport, locale, timezoneId, isMobile, hasTouch, userAgent } = testInfo.project.use
+      const context = await browser.newContext({ baseURL, viewport, locale, timezoneId, isMobile, hasTouch, userAgent })
+      contexts.push(context)
+      return context.newPage()
+    })
+    for (const context of contexts) await context.close()
+  },
+})
 
 /** The editor's parts, as someone using the app sees them. */
 export function editor(page: Page) {
@@ -34,8 +70,12 @@ export function shell(page: Page) {
   const rows = list.getByRole('list').getByRole('button')
   return {
     menuButton: page.getByRole('button', { name: 'Notes', exact: true }),
-    newButton: page.getByRole('button', { name: 'New note' }),
     moreButton: page.getByRole('button', { name: 'More' }),
+    /** Makes a new Note: ⋯ → New note. */
+    newNote: async () => {
+      await page.getByRole('button', { name: 'More' }).click()
+      await page.getByRole('menuitem', { name: 'New note' }).click()
+    },
     list,
     /** The app icon left of the search box, opening the theme choice. */
     appMenuButton: list.getByRole('button', { name: 'App menu' }),

@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { migrations } from '../src/db/migrations/index.js'
 import { openUpgradedDatabase } from '../src/db/upgrade.js'
 import { rebuildSearchIndex } from '../src/search/index.js'
-import { startApp, tempDataDir } from './harness.js'
+import { startApp, tempDataDir, tick } from './harness.js'
 
 type App = Awaited<ReturnType<typeof startApp>>['app']
 
@@ -21,9 +21,6 @@ interface Hit {
   createdAt: string
   snippet: SnippetPart[]
 }
-
-/** Creation times are stored to the millisecond; waiting keeps them distinct. */
-const tick = () => new Promise((resolve) => setTimeout(resolve, 5))
 
 async function noteWith(app: App, content: { title: string | null; body: string }): Promise<number> {
   const { id } = (await app.inject({ method: 'POST', url: '/api/notes' })).json()

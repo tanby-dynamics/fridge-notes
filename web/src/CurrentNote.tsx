@@ -1,6 +1,6 @@
 // The Current note in its editor, under the top bar: it autosaves what's
 // typed, says when the Note changed elsewhere and reloads it, and keeps what's
-// typed in a ✎ New Note before the server has made it.
+// typed in a new Note before the server has made it.
 import { creationDateLabel, noteLabel, type Attachment, type NoteText } from '@fridge-notes/shared'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { connection } from './api/connection'
@@ -14,7 +14,7 @@ import type { PendingNote } from './pending-note'
 interface CurrentNoteProps {
   /** The Note shown. While the server is still making it, typing is kept, and saved once it's there. */
   pending: PendingNote
-  /** Put the cursor in the Title straight away (a Note just made with ✎ New). */
+  /** Put the cursor in the Title straight away (a Note just made with New note). */
   autofocus: boolean
   /** Called after each autosave, so the notes list can catch up. */
   onSaved: () => void
@@ -24,9 +24,16 @@ interface CurrentNoteProps {
   onDeletedElsewhere: () => void
   /**
    * Renders the top bar with the live label, the banner (if any) under it, a
-   * way to save now, and the ref of the slot under the header for the Link pill.
+   * way to save now, the ref of the slot under the header for the Link pill,
+   * and the ref of the top bar's slot for the Insert menu.
    */
-  topBar: (label: string, banner: ReactNode, flush: () => Promise<void>, belowRef: (el: HTMLDivElement | null) => void) => ReactNode
+  topBar: (
+    label: string,
+    banner: ReactNode,
+    flush: () => Promise<void>,
+    belowRef: (el: HTMLDivElement | null) => void,
+    insertRef: (el: HTMLDivElement | null) => void,
+  ) => ReactNode
 }
 
 const EMPTY: NoteText = { title: null, body: '' }
@@ -39,6 +46,7 @@ export function CurrentNote({ pending, autofocus, onSaved, onReloaded, onDeleted
   const latest = useRef(text)
   const [reloading, setReloading] = useState(false)
   const [linkPillSlot, setLinkPillSlot] = useState<HTMLElement | null>(null)
+  const [insertMenuSlot, setInsertMenuSlot] = useState<HTMLElement | null>(null)
   const { stale, watch } = useChangedElsewhere(note)
 
   const deletedElsewhere = useRef(onDeletedElsewhere)
@@ -86,7 +94,7 @@ export function CurrentNote({ pending, autofocus, onSaved, onReloaded, onDeleted
     }
   }, [autosaver, initial])
 
-  // A ✎ New Note left (for another ✎ New) before the server made it: what was
+  // A new Note left (for another New note) before the server made it: what was
   // typed is saved once it has. noteRef is already the Note when it arrived
   // instead, and then the autosaver above has it.
   const noteRef = useRef(note)
@@ -128,6 +136,7 @@ export function CurrentNote({ pending, autofocus, onSaved, onReloaded, onDeleted
         stale && <ChangedElsewhereBanner onReload={() => void reload()} reloading={reloading} />,
         async () => autosaver?.flush(),
         setLinkPillSlot,
+        setInsertMenuSlot,
       )}
       <main className="mx-auto max-w-prose px-4 pb-40 pt-6">
         <NoteEditor
@@ -138,6 +147,7 @@ export function CurrentNote({ pending, autofocus, onSaved, onReloaded, onDeleted
           onChange={onChange}
           autofocus={autofocus}
           linkPillSlot={linkPillSlot}
+          insertMenuSlot={insertMenuSlot}
         />
       </main>
     </div>

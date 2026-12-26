@@ -1,10 +1,10 @@
 import { expect, test, type Locator } from '@playwright/test'
-import { autosaveOf, editor, resetCurrentNote } from './support'
+import { autosaveOf, editor, latestNote, resetLatestNote } from './support'
 
 const URL_TYPED = 'https://example.com/boiler-manual'
 
 test.beforeEach(async ({ request, context }) => {
-  await resetCurrentNote(request)
+  await resetLatestNote(request)
   // The test machine needn't reach the internet: answer for the Link's site.
   await context.route('https://example.com/**', (route) =>
     route.fulfill({ contentType: 'text/html', body: '<title>Boiler manual</title>' }),
@@ -48,7 +48,7 @@ test('a typed URL becomes a Link that opens only from the pill’s Open button',
   await expect(page).toHaveURL(appUrl)
 
   // The URL is stored as it was typed, as plain text.
-  const current = await (await request.get('/api/current')).json()
+  const current = await latestNote(request)
   expect(current.body).toBe(`Manual: ${URL_TYPED} see page 4`)
 })
 
@@ -68,7 +68,7 @@ test('the pill goes away when the cursor leaves the Link', async ({ page }) => {
 })
 
 test('a Note with a URL shows it as a Link again after a reload', async ({ page, request }) => {
-  const current = await resetCurrentNote(request)
+  const current = await resetLatestNote(request)
   await request.put(`/api/notes/${current.id}`, {
     data: { title: 'Boiler', body: `Manual (${URL_TYPED}).\nplain words here` },
   })
@@ -83,7 +83,7 @@ test('a Note with a URL shows it as a Link again after a reload', async ({ page,
 
 test('the pill shows a long URL in full, wrapping rather than cut off', async ({ page, request }) => {
   const long = `https://example.com/manuals/${'boiler-and-hot-water-system-'.repeat(6)}page-4`
-  const current = await resetCurrentNote(request)
+  const current = await resetLatestNote(request)
   await request.put(`/api/notes/${current.id}`, { data: { title: 'Boiler', body: `Manual: ${long}` } })
   await page.goto('/')
 
@@ -101,7 +101,7 @@ test('the pill shows a long URL in full, wrapping rather than cut off', async ({
 })
 
 test('the pill sits below the whole sticky header, banner included, over the note column', async ({ page, request }) => {
-  const current = await resetCurrentNote(request)
+  const current = await resetLatestNote(request)
   await request.put(`/api/notes/${current.id}`, { data: { title: 'Boiler', body: `Manual: ${URL_TYPED}` } })
   await page.goto('/')
   const note = editor(page)

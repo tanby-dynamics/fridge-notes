@@ -26,23 +26,15 @@ export function notesRoutes(notes: NotesStore, attachments: AttachmentStore): Fa
   const found = (note: Note | undefined) => note && full(note)
 
   return async (app) => {
-    app.get('/api/current', async () => full(notes.current()))
-
-    app.put<{ Body: { id: number } }>(
-      '/api/current',
-      {
-        schema: {
-          body: { ...idParams, additionalProperties: false },
-        },
-      },
-      async (req, reply) => found(notes.setCurrent(req.body.id)) ?? reply.code(404).send({ error: 'note not found' }),
-    )
-
     app.get<{ Querystring: { q?: string } }>(
       '/api/notes',
       { schema: { querystring: { type: 'object', properties: { q: { type: 'string' } } } } },
       async (req) => (req.query.q?.trim() ? notes.search(req.query.q) : notes.list()),
     )
+
+    // What a Device with no Current note of its own (or one that's gone) shows.
+    // Each Device remembers its own Current note; the server keeps none.
+    app.get('/api/notes/latest', async () => full(notes.latestEdited()))
 
     app.post('/api/notes', async (_req, reply) => reply.code(201).send(full(notes.create())))
 
@@ -59,7 +51,7 @@ export function notesRoutes(notes: NotesStore, attachments: AttachmentStore): Fa
         found(notes.save(req.params.id, req.body)) ?? reply.code(404).send({ error: 'note not found' }),
     )
 
-    // Returns the Current note afterwards, which may be another Note or a new empty one.
+    // Returns the Note the deleting Device shows next: the Latest edited remaining Note, or a new empty one.
     app.delete<{ Params: { id: number } }>(
       '/api/notes/:id',
       { schema: { params: idParams } },

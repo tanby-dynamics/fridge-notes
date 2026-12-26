@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { createNote, getCurrentNote, setCurrentNote, type Note } from './api/notes'
+import { createNote, getLatestNote, getNote, type Note } from './api/notes'
 import { CurrentNote } from './CurrentNote'
 import { creatingNote, existingNote, madeNote, type PendingNote } from './pending-note'
+import { loadDeviceNote, rememberNote } from './remembered-note'
 import { AppMenu } from './shell/AppMenu'
 import { Drawer } from './shell/Drawer'
 import { noteMenuItems } from './shell/note-menu-items'
@@ -18,7 +19,7 @@ interface EditorSession {
   /** The editor's React key: new whenever a different Note (or a reloaded copy) is shown, so each gets a fresh editor. */
   editorKey: number
   pending: PendingNote
-  /** Made with ✎ New. */
+  /** Made with New note. */
   isNew: boolean
 }
 
@@ -29,8 +30,7 @@ interface EditorSession {
 export function App() {
   const [session, setSession] = useState<EditorSession | null>(null)
   const editorKeys = useRef(0)
-  // Settles once the server has made the last ✎ New Note, so opening another
-  // Note can't be overtaken by that one becoming the Current note.
+  // Settles once the server has made the last new Note, so New notes are made in the order they were asked for.
   const creating = useRef<Promise<unknown>>(Promise.resolve())
   const list = useNotesList()
   const { refresh: refreshList } = list
@@ -48,8 +48,11 @@ export function App() {
   )
 
   useEffect(() => {
-    getCurrentNote().then(
-      (note) => setSession({ editorKey: ++editorKeys.current, pending: existingNote(note), isNew: false }),
+    loadDeviceNote().then(
+      (note) => {
+        rememberNote(note.id)
+        setSession({ editorKey: ++editorKeys.current, pending: existingNote(note), isNew: false })
+      },
       (err: unknown) => setError(String(err)),
     )
     refreshList()
@@ -57,6 +60,7 @@ export function App() {
 
   const showNote = useCallback(
     (note: Note) => {
+      rememberNote(note.id)
       setActionError(null)
       setSession({ editorKey: ++editorKeys.current, pending: existingNote(note), isNew: false })
       refreshList()
@@ -73,9 +77,7 @@ export function App() {
   const openNote = (id: number) => {
     setDrawerOpen(false)
     if (id === note?.id) return
-    creating.current
-      .then(() => setCurrentNote(id))
-      .then(showNote, (err: unknown) => setActionError(`Couldn’t open that note: ${String(err)}`))
+    getNote(id).then(showNote, (err: unknown) => setActionError(`Couldn’t open that note: ${String(err)}`))
   }
   // The new Note's editor opens at once, with the cursor in it, so typing
   // straight after the tap is kept. It saves once the server has made the Note.
@@ -83,12 +85,14 @@ export function App() {
     setDrawerOpen(false)
     setActionError(null)
     const editorKey = ++editorKeys.current
-    // After any ✎ New still being made, so the server makes the last one the Current note.
+    // After any New note still being made.
     const created = creating.current.then(() => createNote())
     creating.current = created.catch(() => undefined)
     setSession({ editorKey, pending: creatingNote(created), isNew: true })
     created.then(
       (made) => {
+        // Unless another Note is showing by now, it's this Device's Current note.
+        if (editorKeys.current === editorKey) rememberNote(made.id)
         // The same editor, so what's been typed stays.
         setSession((s) => (s?.editorKey === editorKey ? { ...s, pending: madeNote(s.pending, made) } : s))
         refreshList()
@@ -97,9 +101,9 @@ export function App() {
         const message = `Couldn’t create a note: ${String(err)}`
         if (editorKeys.current !== editorKey) return setActionError(message)
         // Back to the Current note, fetched afresh: the one we left may have saved since.
-        getCurrentNote().then(
-          (current) => {
-            showNote(current)
+        loadDeviceNote().then(
+          (deviceNote) => {
+            showNote(deviceNote)
             setActionError(message)
           },
           (e: unknown) => setError(String(e)),
@@ -109,15 +113,16 @@ export function App() {
   }
 
   // A save found the Note in the editor `editorKey` deleted elsewhere: say so, and show
-  // the server's Current note instead, unless another Note is showing by now.
+  // the Latest edited note instead, unless another Note is showing by now.
   const deletedElsewhere = (editorKey: number) => {
-    getCurrentNote().then(
-      (current) => {
+    getLatestNote().then(
+      (latest) => {
         if (editorKeys.current !== editorKey) return
-        showNote(current)
+        showNote(latest)
         showMessage('This note was deleted elsewhere, so what you typed in it couldn’t be saved.')
       },
-      (err: unknown) => setActionError(`This note was deleted elsewhere, and loading the Current note failed: ${String(err)}`),
+      (err: unknown) =>
+        setActionError(`This note was deleted elsewhere, and loading the Latest edited note failed: ${String(err)}`),
     )
   }
 
@@ -132,7 +137,7 @@ export function App() {
       appMenu={<AppMenu theme={theme} onThemeChange={setTheme} />}
     />
   )
-  // A ✎ New Note the server hasn't made yet has no actions: there's nothing to delete or export.
+  // A new Note the server hasn't made yet has no actions: there's nothing to delete or export.
   const menuItems = (label: string, flush: () => Promise<void>) =>
     note ? noteMenuItems({ note, label, flush, showNote, openDialog, showMessage }) : []
 
@@ -150,10 +155,11 @@ export function App() {
           onSaved={refreshList}
           onReloaded={showNote}
           onDeletedElsewhere={() => deletedElsewhere(session.editorKey)}
-          topBar={(label, banner, flush, belowRef) => (
+          topBar={(label, banner, flush, belowRef, insertRef) => (
             <TopBar
               label={label}
               belowRef={belowRef}
+              insertRef={insertRef}
               onOpenList={() => setDrawerOpen(true)}
               onNew={newNote}
               menuItems={menuItems(label, flush)}
