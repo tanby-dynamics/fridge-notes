@@ -3,7 +3,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach } from 'vitest'
+import { afterEach, expect } from 'vitest'
 import { buildApp } from '../src/app.js'
 import { loadConfig } from '../src/config.js'
 import type { Db } from '../src/db/database.js'
@@ -60,6 +60,16 @@ export async function startApp(
   // Registered after tempDataDir, so it runs first (cleanups pop in reverse).
   cleanups.push(close)
   return { app, dataDir, close, logs }
+}
+
+/** Waits a moment: times are stored to the millisecond, so this keeps one edit clearly after another. */
+export const tick = () => new Promise((resolve) => setTimeout(resolve, 5))
+
+/** The Latest edited note (a new empty one on a fresh data directory), with its Attachments and Links. */
+export async function getLatestNote(app: App) {
+  const res = await app.inject({ method: 'GET', url: '/api/notes/latest' })
+  expect(res.statusCode).toBe(200)
+  return res.json()
 }
 
 /** One parsed JSON log line, as an operator would read it from stdout. */

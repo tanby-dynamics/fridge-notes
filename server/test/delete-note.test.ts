@@ -3,7 +3,7 @@
 import Database from 'better-sqlite3'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { startApp } from './harness.js'
+import { startApp, tick } from './harness.js'
 
 type App = Awaited<ReturnType<typeof startApp>>['app']
 
@@ -91,9 +91,6 @@ describe('deleting a Note', () => {
     expect(await listIds(app)).toEqual([kept])
   })
 })
-
-// updated_at has millisecond resolution; a tick keeps one edit clearly after another.
-const tick = () => new Promise((resolve) => setTimeout(resolve, 5))
 
 describe('what a delete returns: the Note the deleting Device shows next', () => {
   it('is the Latest edited remaining Note, not the newest created', async () => {
