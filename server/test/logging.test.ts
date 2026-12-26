@@ -24,19 +24,19 @@ describe('the startup log line', () => {
 describe('request logging', () => {
   it('writes one line per request, with the method, URL, status and time, and no body', async () => {
     const { app, logs } = await startApp({ env: { LOG_LEVEL: 'info' } })
-    const current = (await app.inject({ method: 'GET', url: '/api/current' })).json()
+    const note = (await app.inject({ method: 'GET', url: '/api/notes/latest' })).json()
     logs.length = 0
 
     await app.inject({
       method: 'PUT',
-      url: `/api/notes/${current.id}`,
+      url: `/api/notes/${note.id}`,
       payload: { title: 'Secret shopping list', body: 'wifi password hunter2' },
     })
 
     expect(logs).toHaveLength(1)
     expect(logs[0]).toMatchObject({
       method: 'PUT',
-      url: `/api/notes/${current.id}`,
+      url: `/api/notes/${note.id}`,
       statusCode: 200,
       responseTime: expect.any(Number),
     })

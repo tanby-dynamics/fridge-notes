@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type BrowserContext, type Page, type TestInfo } from '@playwright/test'
-import { autosaveOf, editor, latestNote, resetCurrentNote, unique } from './support'
+import { anotherDevice, autosaveOf, editor, latestNote, resetCurrentNote, unique } from './support'
 
 const others: BrowserContext[] = []
 
@@ -11,10 +11,9 @@ test.afterEach(async () => {
   while (others.length) await others.pop()!.close()
 })
 
-/** A second person: another browser context, with its own tab on the same app. */
-async function secondPerson(browser: Browser, testInfo: TestInfo): Promise<Page> {
-  const { baseURL, viewport, locale, timezoneId, isMobile, hasTouch, userAgent } = testInfo.project.use
-  const context = await browser.newContext({ baseURL, viewport, locale, timezoneId, isMobile, hasTouch, userAgent })
+/** Another Device, with its own tab on the same app. */
+async function otherDevice(browser: Browser, testInfo: TestInfo): Promise<Page> {
+  const context = await anotherDevice(browser, testInfo)
   others.push(context)
   return context.newPage()
 }
@@ -40,7 +39,7 @@ const banner = (page: Page) => page.getByRole('status').filter({ hasText: /chang
 test('the banner shows when the tab regains focus after someone else saved', async ({ page, browser }, testInfo) => {
   await page.goto('/')
   await expect(editor(page).root).toBeVisible()
-  const other = await secondPerson(browser, testInfo)
+  const other = await otherDevice(browser, testInfo)
   await other.goto('/')
 
   await typeAndSave(other, 'from the other tab')
@@ -53,7 +52,7 @@ test('the banner shows when the tab regains focus after someone else saved', asy
 test('the banner shows when my save follows someone else’s', async ({ page, browser }, testInfo) => {
   await page.goto('/')
   await expect(editor(page).root).toBeVisible()
-  const other = await secondPerson(browser, testInfo)
+  const other = await otherDevice(browser, testInfo)
   await other.goto('/')
   await typeAndSave(other, 'theirs')
 
@@ -65,7 +64,7 @@ test('the banner shows when my save follows someone else’s', async ({ page, br
 test('Reload shows the other tab’s text and hides the banner', async ({ page, browser }, testInfo) => {
   await page.goto('/')
   await expect(editor(page).root).toBeVisible()
-  const other = await secondPerson(browser, testInfo)
+  const other = await otherDevice(browser, testInfo)
   await other.goto('/')
   await typeAndSave(other, 'the latest list')
   await regainFocus(page)
@@ -85,7 +84,7 @@ test('Reload shows the other tab’s text and hides the banner', async ({ page, 
 test('ignoring the banner, typing still autosaves and the last write wins', async ({ page, browser, request }, testInfo) => {
   await page.goto('/')
   await expect(editor(page).root).toBeVisible()
-  const other = await secondPerson(browser, testInfo)
+  const other = await otherDevice(browser, testInfo)
   await other.goto('/')
   await typeAndSave(other, 'theirs')
   await regainFocus(page)

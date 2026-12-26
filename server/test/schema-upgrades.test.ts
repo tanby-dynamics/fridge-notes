@@ -96,7 +96,7 @@ describe('the pre-migration copy', () => {
     expect(preMigrationCopies(dataDir)).toEqual([`fridge-notes.pre-v${N + 1}.db`])
     expect(inspect(dataDir, `fridge-notes.pre-v${N + 1}.db`)).toEqual(before)
     expect(inspect(dataDir).version).toBe(N + 1)
-    expect((await app.inject({ method: 'GET', url: '/api/current' })).json().title).toBe('Milk')
+    expect((await app.inject({ method: 'GET', url: '/api/notes/latest' })).json().title).toBe('Milk')
   })
 
   it('keeps only the latest copy', async () => {
@@ -132,10 +132,32 @@ describe('the pre-migration copy', () => {
   })
 })
 
+describe('upgrading a database that has a shared Current note', () => {
+  it('drops the shared pointer and keeps every Note', async () => {
+    // Schema 4 is the last one with the shared Current note (#44).
+    const old = await startApp({ migrations: realMigrations.slice(0, 4) })
+    const made = (await old.app.inject({ method: 'POST', url: '/api/notes' })).json()
+    await old.app.inject({ method: 'PUT', url: `/api/notes/${made.id}`, payload: { title: 'Milk', body: 'and eggs' } })
+    await old.close()
+    const db = new Database(join(old.dataDir, DB))
+    db.prepare('INSERT OR REPLACE INTO current_note (id, note_id) VALUES (1, ?)').run(made.id)
+    db.close()
+
+    const { app } = await startApp({ dataDir: old.dataDir })
+
+    const tables = inspect(old.dataDir).schema.map((row) => (row as { name: string }).name)
+    expect(tables).not.toContain('current_note')
+    expect((await app.inject({ method: 'GET', url: `/api/notes/${made.id}` })).json()).toMatchObject({
+      title: 'Milk',
+      body: 'and eggs',
+    })
+  })
+})
+
 /** A data directory at the latest schema, holding one Note titled "Milk". */
 async function databaseWithANote(): Promise<string> {
   const { app, dataDir, close } = await startApp()
-  const { id } = (await app.inject({ method: 'GET', url: '/api/current' })).json()
+  const { id } = (await app.inject({ method: 'GET', url: '/api/notes/latest' })).json()
   const res = await app.inject({
     method: 'PUT',
     url: `/api/notes/${id}`,

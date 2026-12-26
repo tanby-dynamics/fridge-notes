@@ -4,8 +4,9 @@ import { startApp } from './harness.js'
 
 type App = Awaited<ReturnType<typeof startApp>>['app']
 
-async function getCurrent(app: App) {
-  const res = await app.inject({ method: 'GET', url: '/api/current' })
+/** The Latest edited note: a new empty one on a fresh data directory. */
+async function getLatest(app: App) {
+  const res = await app.inject({ method: 'GET', url: '/api/notes/latest' })
   expect(res.statusCode).toBe(200)
   return res.json()
 }
@@ -15,32 +16,41 @@ async function saveNote(app: App, id: number, note: { title: string | null; body
 }
 
 describe('the Current note', () => {
-  it('exists on a fresh data directory, as an empty untitled Note', async () => {
+  it('is not kept by the server: each Device remembers its own', async () => {
+    const { app } = await startApp()
+    const { id } = await getLatest(app)
+
+    expect((await app.inject({ method: 'GET', url: '/api/current' })).statusCode).toBe(404)
+    expect((await app.inject({ method: 'PUT', url: '/api/current', payload: { id } })).statusCode).toBe(404)
+  })
+})
+
+describe('a new Note', () => {
+  it('is empty and untitled, with its creation and edit times', async () => {
     const { app } = await startApp()
 
-    const current = await getCurrent(app)
+    const made = (await app.inject({ method: 'POST', url: '/api/notes' })).json()
 
-    expect(current).toMatchObject({ id: expect.any(Number), title: null, body: '' })
-    expect(Date.parse(current.createdAt)).not.toBeNaN()
-    expect(Date.parse(current.updatedAt)).not.toBeNaN()
+    expect(made).toMatchObject({ id: expect.any(Number), title: null, body: '' })
+    expect(Date.parse(made.createdAt)).not.toBeNaN()
+    expect(Date.parse(made.updatedAt)).not.toBeNaN()
   })
 
-  it('is the same Note every time it is asked for, including after a restart', async () => {
+  it('is still there after a restart', async () => {
     const first = await startApp()
-    const before = await getCurrent(first.app)
-    expect((await getCurrent(first.app)).id).toBe(before.id)
+    const made = (await first.app.inject({ method: 'POST', url: '/api/notes' })).json()
     await first.close()
 
     const { app } = await startApp({ dataDir: first.dataDir })
 
-    expect((await getCurrent(app)).id).toBe(before.id)
+    expect((await app.inject({ method: 'GET', url: `/api/notes/${made.id}` })).json()).toMatchObject({ id: made.id })
   })
 })
 
 describe('saving a Note', () => {
   it('returns the same Title and body when it is read back', async () => {
     const { app } = await startApp()
-    const { id } = await getCurrent(app)
+    const { id } = await getLatest(app)
 
     const saved = await saveNote(app, id, { title: 'Shopping', body: 'milk\neggs\n\nbread' })
     expect(saved.statusCode).toBe(200)
@@ -48,7 +58,7 @@ describe('saving a Note', () => {
     const read = await app.inject({ method: 'GET', url: `/api/notes/${id}` })
     expect(read.statusCode).toBe(200)
     expect(read.json()).toMatchObject({ id, title: 'Shopping', body: 'milk\neggs\n\nbread' })
-    expect((await getCurrent(app)).title).toBe('Shopping')
+    expect((await getLatest(app)).title).toBe('Shopping')
   })
 
   it.each([
@@ -57,7 +67,7 @@ describe('saving a Note', () => {
     ['null', null],
   ])('returns the Title as null when it is saved as %s', async (_, title) => {
     const { app } = await startApp()
-    const { id } = await getCurrent(app)
+    const { id } = await getLatest(app)
 
     await saveNote(app, id, { title, body: 'just a body' })
 
@@ -67,7 +77,7 @@ describe('saving a Note', () => {
 
   it('lets the last write win', async () => {
     const { app } = await startApp()
-    const { id } = await getCurrent(app)
+    const { id } = await getLatest(app)
 
     await saveNote(app, id, { title: 'First', body: 'one' })
     await saveNote(app, id, { title: 'Second', body: 'two' })
@@ -78,7 +88,7 @@ describe('saving a Note', () => {
 
   it('moves the revision forward and keeps the creation time', async () => {
     const { app } = await startApp()
-    const loaded = await getCurrent(app)
+    const loaded = await getLatest(app)
 
     const saved = (await saveNote(app, loaded.id, { title: 'T', body: 'b' })).json()
 
@@ -90,7 +100,7 @@ describe('saving a Note', () => {
     // The editor relies on "one past": a save that comes back more than one past
     // the revision it last saw means someone else saved in between.
     const { app } = await startApp()
-    const loaded = await getCurrent(app)
+    const loaded = await getLatest(app)
 
     const revisions: number[] = []
     for (const body of ['one', 'two', 'three']) {
@@ -101,12 +111,12 @@ describe('saving a Note', () => {
     expect(revisions).toEqual([loaded.revision + 1, loaded.revision + 2, loaded.revision + 3])
     const read = await app.inject({ method: 'GET', url: `/api/notes/${loaded.id}` })
     expect(read.json()).toMatchObject({ revision: loaded.revision + 3, body: 'three' })
-    expect((await getCurrent(app)).revision).toBe(loaded.revision + 3)
+    expect((await getLatest(app)).revision).toBe(loaded.revision + 3)
   })
 
   it('is refused when the body is missing', async () => {
     const { app } = await startApp()
-    const { id } = await getCurrent(app)
+    const { id } = await getLatest(app)
 
     const res = await app.inject({ method: 'PUT', url: `/api/notes/${id}`, payload: { title: 'x' } })
 
@@ -126,7 +136,7 @@ describe('a Note that does not exist', () => {
 describe('a Note with Links', () => {
   it('stores its URLs unchanged, as plain text, and they are found again from that text', async () => {
     const { app } = await startApp()
-    const { id } = await getCurrent(app)
+    const { id } = await getLatest(app)
     const body = 'Manual: https://example.com/boiler (page 4).\nwww.example.org/wifi, and https://example.com/boiler again'
 
     expect((await saveNote(app, id, { title: 'Boiler', body })).statusCode).toBe(200)

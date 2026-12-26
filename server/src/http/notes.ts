@@ -26,18 +26,6 @@ export function notesRoutes(notes: NotesStore, attachments: AttachmentStore): Fa
   const found = (note: Note | undefined) => note && full(note)
 
   return async (app) => {
-    app.get('/api/current', async () => full(notes.current()))
-
-    app.put<{ Body: { id: number } }>(
-      '/api/current',
-      {
-        schema: {
-          body: { ...idParams, additionalProperties: false },
-        },
-      },
-      async (req, reply) => found(notes.setCurrent(req.body.id)) ?? reply.code(404).send({ error: 'note not found' }),
-    )
-
     app.get<{ Querystring: { q?: string } }>(
       '/api/notes',
       { schema: { querystring: { type: 'object', properties: { q: { type: 'string' } } } } },
@@ -45,6 +33,7 @@ export function notesRoutes(notes: NotesStore, attachments: AttachmentStore): Fa
     )
 
     // What a Device with no Current note of its own (or one that's gone) shows.
+    // Each Device remembers its own Current note; the server keeps none.
     app.get('/api/notes/latest', async () => full(notes.latestEdited()))
 
     app.post('/api/notes', async (_req, reply) => reply.code(201).send(full(notes.create())))

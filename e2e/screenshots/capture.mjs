@@ -92,9 +92,9 @@ function put(id, title, body) {
   })
 }
 
-/** Three Notes; the last one made, "Pizza dough", is the Current note. */
+/** Three Notes; the last one made, "Pizza dough", is the Latest edited note, which a fresh Device opens to. */
 async function seed(picture) {
-  const chores = await api('/api/current')
+  const chores = await api('/api/notes/latest')
   await put(
     chores.id,
     'Bin night & chores',

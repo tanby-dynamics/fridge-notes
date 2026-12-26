@@ -19,7 +19,7 @@ async function upload(app: App, noteId: number, kind: 'image' | 'file', filename
 describe('a Note read, for the Attachments and links sheet', () => {
   it("carries the body's Links in text order with duplicates removed, never running into a token", async () => {
     const { app } = await startApp()
-    const { id } = (await app.inject({ method: 'GET', url: '/api/current' })).json()
+    const { id } = (await app.inject({ method: 'GET', url: '/api/notes/latest' })).json()
     const file = await upload(app, id, 'file', 'manual.txt')
     const body = [
       `Manual https://example.com/manual${attachmentToken(file.id)}`,
@@ -36,7 +36,7 @@ describe('a Note read, for the Attachments and links sheet', () => {
 
   it('lists every complete Attachment, including one whose token was removed from the text', async () => {
     const { app } = await startApp()
-    const { id } = (await app.inject({ method: 'GET', url: '/api/current' })).json()
+    const { id } = (await app.inject({ method: 'GET', url: '/api/notes/latest' })).json()
     const image = await upload(app, id, 'image', 'fridge.png')
     const file = await upload(app, id, 'file', 'manual.txt')
     await app.inject({

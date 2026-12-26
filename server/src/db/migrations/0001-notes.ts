@@ -20,7 +20,8 @@ export const migration0001: Migration = {
         revision   INTEGER NOT NULL DEFAULT 1
       );
 
-      -- Single-row table holding the Current note.
+      -- Single-row table holding the one Current note shared by every Device.
+      -- Dropped by 0005: the Current note is per Device now.
       CREATE TABLE current_note (
         id      INTEGER PRIMARY KEY CHECK (id = 1),
         note_id INTEGER NOT NULL REFERENCES notes(id)

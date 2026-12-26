@@ -1,5 +1,5 @@
 // Deleting a Note through the HTTP API (#26): its Attachments go with it, and
-// there is always exactly one Current note afterwards.
+// the deleting Device is handed the Note to show next.
 import Database from 'better-sqlite3'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -28,7 +28,6 @@ async function createNote(app: App, title: string, body = '') {
   return id as number
 }
 
-const current = async (app: App) => (await app.inject({ method: 'GET', url: '/api/current' })).json()
 const deleteNote = (app: App, id: number) => app.inject({ method: 'DELETE', url: `/api/notes/${id}` })
 const listIds = async (app: App, q?: string) =>
   (await app.inject({ method: 'GET', url: q ? `/api/notes?q=${encodeURIComponent(q)}` : '/api/notes' }))
@@ -85,11 +84,11 @@ describe('deleting a Note', () => {
 
   it('returns 404 for a Note that does not exist, and changes nothing', async () => {
     const { app } = await startApp()
-    const before = await current(app)
+    const kept = await createNote(app, 'Kept')
 
     expect((await deleteNote(app, 999)).statusCode).toBe(404)
 
-    expect((await current(app)).id).toBe(before.id)
+    expect(await listIds(app)).toEqual([kept])
   })
 })
 
@@ -115,17 +114,6 @@ describe('what a delete returns: the Note the deleting Device shows next', () =>
     expect(await listIds(app)).not.toContain(doomed)
   })
 
-  it('leaves the shared Current note alone when a Note that is not it is deleted', async () => {
-    const { app } = await startApp()
-    const older = (await current(app)).id
-    const other = await createNote(app, 'Other')
-    await app.inject({ method: 'PUT', url: '/api/current', payload: { id: older } })
-
-    await deleteNote(app, other)
-
-    expect((await current(app)).id).toBe(older)
-  })
-
   it('is one new empty Note when the only Note is deleted', async () => {
     const { app } = await startApp()
     const only = await createNote(app, 'Only one', 'some text')
@@ -136,7 +124,6 @@ describe('what a delete returns: the Note the deleting Device shows next', () =>
     const fresh = res.json()
     expect(fresh).toMatchObject({ title: null, body: '', attachments: [] })
     expect(fresh.id).not.toBe(only)
-    expect((await current(app)).id).toBe(fresh.id)
     expect(await listIds(app)).toEqual([fresh.id])
   })
 })

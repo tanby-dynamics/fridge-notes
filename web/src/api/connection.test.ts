@@ -73,7 +73,7 @@ describe('connection', () => {
     server.stop()
 
     let settled = false
-    const got = connection.fetch('/api/current').then((res) => {
+    const got = connection.fetch('/api/notes/latest').then((res) => {
       settled = true
       return res
     })
@@ -83,7 +83,7 @@ describe('connection', () => {
     server.start()
     await vi.advanceTimersByTimeAsync(1000)
     expect((await got).status).toBe(200)
-    expect(server.calls.filter((c) => c === '/api/current')).toHaveLength(2)
+    expect(server.calls.filter((c) => c === '/api/notes/latest')).toHaveLength(2)
     connection.dispose()
   })
 
