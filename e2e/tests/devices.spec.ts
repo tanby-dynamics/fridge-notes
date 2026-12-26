@@ -1,24 +1,10 @@
 // Each Device (browser context) remembers its own Current note.
-import { expect, test, type APIRequestContext, type BrowserContext, type Page } from '@playwright/test'
-import { anotherDevice, editor, resetCurrentNote, shell, unique, type ApiNote } from './support'
-
-const devices: BrowserContext[] = []
+import { expect, type Page } from '@playwright/test'
+import { editor, noteTitled, resetLatestNote, shell, test, unique } from './support'
 
 test.beforeEach(async ({ request }) => {
-  await resetCurrentNote(request)
+  await resetLatestNote(request)
 })
-
-test.afterEach(async () => {
-  while (devices.length) await devices.pop()!.close()
-})
-
-/** Makes a Note with a Title through the API. It becomes the Latest edited note. */
-async function noteTitled(request: APIRequestContext, title: string): Promise<ApiNote> {
-  const made: ApiNote = await (await request.post('/api/notes')).json()
-  const res = await request.put(`/api/notes/${made.id}`, { data: { title, body: `${title} body` } })
-  expect(res.ok()).toBe(true)
-  return res.json()
-}
 
 /** Opens a Note from the notes list (behind ☰ on a phone). */
 async function openFromList(page: Page, title: string) {
@@ -30,16 +16,14 @@ async function openFromList(page: Page, title: string) {
 
 test('two Devices that open different Notes each still show their own after a reload', async ({
   page,
-  browser,
+  anotherDevice,
   request,
-}, testInfo) => {
+}) => {
   const kitchen = unique('Kitchen')
   const hallway = unique('Hallway')
   await noteTitled(request, kitchen)
   await noteTitled(request, hallway)
-  const context = await anotherDevice(browser, testInfo)
-  devices.push(context)
-  const other = await context.newPage()
+  const other = await anotherDevice()
   // Neither Device asks the server to change a shared Current note.
   const sharedCurrent: string[] = []
   for (const p of [page, other])
@@ -103,12 +87,10 @@ test('a Device whose remembered Note was deleted elsewhere opens the Latest edit
   await expect(editor(page).title).toHaveText(latest)
 })
 
-test('New note on one Device doesn\u2019t change what another Device opens to', async ({ page, browser, request }, testInfo) => {
+test('New note on one Device doesn’t change what another Device opens to', async ({ page, anotherDevice, request }) => {
   const shared = unique('Both open this')
   await noteTitled(request, shared)
-  const context = await anotherDevice(browser, testInfo)
-  devices.push(context)
-  const other = await context.newPage()
+  const other = await anotherDevice()
   await other.goto('/')
   await expect(editor(other).title).toHaveText(shared)
   await page.goto('/')

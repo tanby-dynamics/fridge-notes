@@ -1,4 +1,4 @@
-import { expect, type APIRequestContext, type Browser, type Page, type TestInfo } from '@playwright/test'
+import { test as base, expect, type APIRequestContext, type BrowserContext, type Page } from '@playwright/test'
 
 export interface ApiNote {
   id: number
@@ -19,21 +19,38 @@ export async function latestNote(request: APIRequestContext): Promise<ApiNote> {
  * Empties the Latest edited note through the API, so each test starts from a
  * blank Note. Each test's page is a fresh Device, which opens to that Note.
  */
-export async function resetCurrentNote(request: APIRequestContext): Promise<ApiNote> {
+export async function resetLatestNote(request: APIRequestContext): Promise<ApiNote> {
   const latest = await latestNote(request)
   const res = await request.put(`/api/notes/${latest.id}`, { data: { title: null, body: '' } })
   expect(res.ok()).toBe(true)
   return res.json()
 }
 
-/**
- * Another Device: a browser context of its own (its own local storage), set up
- * like the test's project. The caller closes it.
- */
-export async function anotherDevice(browser: Browser, testInfo: TestInfo) {
-  const { baseURL, viewport, locale, timezoneId, isMobile, hasTouch, userAgent } = testInfo.project.use
-  return browser.newContext({ baseURL, viewport, locale, timezoneId, isMobile, hasTouch, userAgent })
+/** Makes a Note with a Title through the API. It becomes the Latest edited note. */
+export async function noteTitled(request: APIRequestContext, title: string, body = `${title} body`): Promise<ApiNote> {
+  const made: ApiNote = await (await request.post('/api/notes')).json()
+  const res = await request.put(`/api/notes/${made.id}`, { data: { title, body } })
+  expect(res.ok()).toBe(true)
+  return res.json()
 }
+
+/**
+ * Playwright's test, plus `anotherDevice()`: opens a page on another Device, a
+ * browser context of its own (its own local storage) set up like the test's
+ * project. Each one is closed after the test.
+ */
+export const test = base.extend<{ anotherDevice: () => Promise<Page> }>({
+  anotherDevice: async ({ browser }, use, testInfo) => {
+    const contexts: BrowserContext[] = []
+    await use(async () => {
+      const { baseURL, viewport, locale, timezoneId, isMobile, hasTouch, userAgent } = testInfo.project.use
+      const context = await browser.newContext({ baseURL, viewport, locale, timezoneId, isMobile, hasTouch, userAgent })
+      contexts.push(context)
+      return context.newPage()
+    })
+    for (const context of contexts) await context.close()
+  },
+})
 
 /** The editor's parts, as someone using the app sees them. */
 export function editor(page: Page) {

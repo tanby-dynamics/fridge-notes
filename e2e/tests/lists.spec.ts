@@ -1,8 +1,8 @@
 import { expect, test, type Locator } from '@playwright/test'
-import { autosaveOf, editor, latestNote, resetCurrentNote } from './support'
+import { autosaveOf, editor, latestNote, resetLatestNote } from './support'
 
 test.beforeEach(async ({ request }) => {
-  await resetCurrentNote(request)
+  await resetLatestNote(request)
 })
 
 /** What shows in a list item's marker's place: its ::before content, unquoted. */

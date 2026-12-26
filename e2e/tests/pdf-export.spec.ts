@@ -1,9 +1,9 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
-import { editor, resetCurrentNote, shell, unique } from './support'
+import { editor, resetLatestNote, shell, unique } from './support'
 
 test.beforeEach(async ({ request }) => {
-  await resetCurrentNote(request)
+  await resetLatestNote(request)
 })
 
 const PDF_REQUEST = /\/api\/notes\/\d+\/pdf\?/

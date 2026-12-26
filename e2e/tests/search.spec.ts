@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test'
-import { editor, resetCurrentNote, shell } from './support'
+import { editor, resetLatestNote, shell } from './support'
 
 test.beforeEach(async ({ request }) => {
-  await resetCurrentNote(request)
+  await resetLatestNote(request)
 })
 
 /** A made-up word only this test's Notes contain. */

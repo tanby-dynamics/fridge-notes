@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { autosaveOf, editor, latestNote } from './support'
 
 test.beforeEach(async ({ request }) => {
-  // A fresh Current note each time: Attachments stay with their Note, so a
+  // A new Latest edited note each time, for the fresh Device to open: Attachments stay with their Note, so a
   // reused one would carry the last test's.
   expect((await request.post('/api/notes')).ok()).toBe(true)
 })

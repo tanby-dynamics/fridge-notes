@@ -1,22 +1,9 @@
-import { expect, test, type Browser, type BrowserContext, type Page, type TestInfo } from '@playwright/test'
-import { anotherDevice, autosaveOf, editor, latestNote, resetCurrentNote, unique } from './support'
-
-const others: BrowserContext[] = []
+import { expect, type Page } from '@playwright/test'
+import { autosaveOf, editor, latestNote, noteTitled, resetLatestNote, test, unique } from './support'
 
 test.beforeEach(async ({ request }) => {
-  await resetCurrentNote(request)
+  await resetLatestNote(request)
 })
-
-test.afterEach(async () => {
-  while (others.length) await others.pop()!.close()
-})
-
-/** Another Device, with its own tab on the same app. */
-async function otherDevice(browser: Browser, testInfo: TestInfo): Promise<Page> {
-  const context = await anotherDevice(browser, testInfo)
-  others.push(context)
-  return context.newPage()
-}
 
 /** Types `text` at the end of the Note's body and waits for it to be autosaved. */
 async function typeAndSave(page: Page, text: string) {
@@ -36,10 +23,10 @@ async function regainFocus(page: Page) {
 
 const banner = (page: Page) => page.getByRole('status').filter({ hasText: /changed elsewhere/i })
 
-test('the banner shows when the tab regains focus after someone else saved', async ({ page, browser }, testInfo) => {
+test('the banner shows when the tab regains focus after someone else saved', async ({ page, anotherDevice }) => {
   await page.goto('/')
   await expect(editor(page).root).toBeVisible()
-  const other = await otherDevice(browser, testInfo)
+  const other = await anotherDevice()
   await other.goto('/')
 
   await typeAndSave(other, 'from the other tab')
@@ -49,10 +36,10 @@ test('the banner shows when the tab regains focus after someone else saved', asy
   await expect(banner(other)).toBeHidden()
 })
 
-test('the banner shows when my save follows someone else’s', async ({ page, browser }, testInfo) => {
+test('the banner shows when my save follows someone else’s', async ({ page, anotherDevice }) => {
   await page.goto('/')
   await expect(editor(page).root).toBeVisible()
-  const other = await otherDevice(browser, testInfo)
+  const other = await anotherDevice()
   await other.goto('/')
   await typeAndSave(other, 'theirs')
 
@@ -61,10 +48,10 @@ test('the banner shows when my save follows someone else’s', async ({ page, br
   await expect(banner(page)).toBeVisible()
 })
 
-test('Reload shows the other tab’s text and hides the banner', async ({ page, browser }, testInfo) => {
+test('Reload shows the other tab’s text and hides the banner', async ({ page, anotherDevice }) => {
   await page.goto('/')
   await expect(editor(page).root).toBeVisible()
-  const other = await otherDevice(browser, testInfo)
+  const other = await anotherDevice()
   await other.goto('/')
   await typeAndSave(other, 'the latest list')
   await regainFocus(page)
@@ -81,10 +68,10 @@ test('Reload shows the other tab’s text and hides the banner', async ({ page, 
   await expect(banner(page)).toBeHidden()
 })
 
-test('ignoring the banner, typing still autosaves and the last write wins', async ({ page, browser, request }, testInfo) => {
+test('ignoring the banner, typing still autosaves and the last write wins', async ({ page, anotherDevice, request }) => {
   await page.goto('/')
   await expect(editor(page).root).toBeVisible()
-  const other = await otherDevice(browser, testInfo)
+  const other = await anotherDevice()
   await other.goto('/')
   await typeAndSave(other, 'theirs')
   await regainFocus(page)
@@ -116,12 +103,9 @@ test('typing into a Note someone else deleted says so once, then shows and remem
 }) => {
   const fallback = unique('Edited last')
   const createdLast = unique('Created last')
-  const kept = await (await request.post('/api/notes')).json()
-  await request.put(`/api/notes/${kept.id}`, { data: { title: unique('Created early'), body: 'early' } })
-  const newest = await (await request.post('/api/notes')).json()
-  await request.put(`/api/notes/${newest.id}`, { data: { title: createdLast, body: 'newest created' } })
-  const doomed = await (await request.post('/api/notes')).json()
-  await request.put(`/api/notes/${doomed.id}`, { data: { title: unique('Doomed'), body: 'going' } })
+  const kept = await noteTitled(request, unique('Created early'), 'early')
+  const newest = await noteTitled(request, createdLast, 'newest created')
+  const doomed = await noteTitled(request, unique('Doomed'), 'going')
   const puts: string[] = []
   page.on('request', (r) => {
     if (r.method() === 'PUT' && new URL(r.url()).pathname === `/api/notes/${doomed.id}`) puts.push(r.url())

@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
-import { editor, latestNote, resetCurrentNote, shell, unique, type ApiNote } from './support'
+import { editor, latestNote, noteTitled, resetLatestNote, shell, unique, type ApiNote } from './support'
 
 test.beforeEach(async ({ request }) => {
-  await resetCurrentNote(request)
+  await resetLatestNote(request)
 })
 
 function deleting(page: Page) {
@@ -72,12 +72,9 @@ test('after deleting its Current note, a Device shows the Latest edited remainin
   const editedLast = unique('Edited last')
   const createdLast = unique('Created last')
   const doomed = unique('Doomed')
-  const early: ApiNote = await (await request.post('/api/notes')).json()
-  await request.put(`/api/notes/${early.id}`, { data: { title: unique('Created early'), body: 'early' } })
-  const newest: ApiNote = await (await request.post('/api/notes')).json()
-  await request.put(`/api/notes/${newest.id}`, { data: { title: createdLast, body: 'newest created' } })
-  const shown: ApiNote = await (await request.post('/api/notes')).json()
-  await request.put(`/api/notes/${shown.id}`, { data: { title: doomed, body: 'going away' } })
+  const early = await noteTitled(request, unique('Created early'), 'early')
+  const newest = await noteTitled(request, createdLast, 'newest created')
+  const shown = await noteTitled(request, doomed, 'going away')
 
   await page.goto('/')
   const note = editor(page)

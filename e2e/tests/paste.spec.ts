@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
-import { autosaveOf, editor, latestNote, resetCurrentNote } from './support'
+import { autosaveOf, editor, latestNote, resetLatestNote } from './support'
 
 test.beforeEach(async ({ request }) => {
-  await resetCurrentNote(request)
+  await resetLatestNote(request)
 })
 
 /** Pastes clipboard HTML (and its plain-text version) where the cursor is, as a browser paste does. */
