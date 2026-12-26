@@ -6,7 +6,7 @@ import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import sharp from 'sharp'
-import { startApp } from './harness.js'
+import { getLatestNote, startApp } from './harness.js'
 
 type App = Awaited<ReturnType<typeof startApp>>['app']
 
@@ -24,12 +24,8 @@ function multipart(filename: string, type: string, bytes: Buffer) {
   }
 }
 
-async function latestNoteId(app: App): Promise<number> {
-  return (await app.inject({ method: 'GET', url: '/api/notes/latest' })).json().id
-}
-
 async function uploadImage(app: App, filename: string, type: string, bytes: Buffer) {
-  const noteId = await latestNoteId(app)
+  const noteId = (await getLatestNote(app)).id
   const res = await app.inject({
     method: 'POST',
     url: `/api/notes/${noteId}/attachments?kind=image`,

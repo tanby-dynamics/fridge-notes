@@ -7,7 +7,7 @@ import { PassThrough } from 'node:stream'
 import { describe, expect, it } from 'vitest'
 import { migrations } from '../src/db/migrations/index.js'
 import { openUpgradedDatabase } from '../src/db/upgrade.js'
-import { multipart, startApp, tempDataDir } from './harness.js'
+import { getLatestNote, multipart, startApp, tempDataDir } from './harness.js'
 
 type App = Awaited<ReturnType<typeof startApp>>['app']
 
@@ -20,10 +20,6 @@ function patterned(size: number): Buffer {
   return bytes
 }
 
-async function latestNoteId(app: App): Promise<number> {
-  return (await app.inject({ method: 'GET', url: '/api/notes/latest' })).json().id
-}
-
 function upload(app: App, noteId: number, file: { filename: string; type?: string; bytes: Buffer }) {
   return app.inject({ method: 'POST', url: `/api/notes/${noteId}/attachments?kind=file`, ...multipart(file) })
 }
@@ -31,7 +27,7 @@ function upload(app: App, noteId: number, file: { filename: string; type?: strin
 describe('uploading a File', () => {
   it('returns the complete Attachment, and its bytes read back exactly', async () => {
     const { app } = await startApp()
-    const noteId = await latestNoteId(app)
+    const noteId = (await getLatestNote(app)).id
     const bytes = patterned(2 * MiB + 12345)
 
     const res = await upload(app, noteId, { filename: 'boiler-manual.pdf', type: 'application/pdf', bytes })
@@ -57,7 +53,7 @@ describe('uploading a File', () => {
 describe('uploading an Image', () => {
   it('returns a complete Attachment of kind image, listed with the Note and served as the original', async () => {
     const { app } = await startApp()
-    const noteId = await latestNoteId(app)
+    const noteId = (await getLatestNote(app)).id
     const bytes = patterned(5000)
 
     const res = await app.inject({
@@ -77,7 +73,7 @@ describe('uploading an Image', () => {
 
   it('refuses a kind that is neither image nor file', async () => {
     const { app } = await startApp()
-    const noteId = await latestNoteId(app)
+    const noteId = (await getLatestNote(app)).id
 
     const res = await app.inject({
       method: 'POST',
@@ -104,7 +100,7 @@ describe('a Note’s Attachments', () => {
 
   it('leave out an upload that is still in progress', async () => {
     const { app } = await startApp()
-    const noteId = await latestNoteId(app)
+    const noteId = (await getLatestNote(app)).id
     const { headers, payload } = multipart({ filename: 'big.bin', bytes: patterned(3 * MiB) })
     const body = new PassThrough()
 
@@ -136,7 +132,7 @@ describe('how a download is served', () => {
   async function served(filename: string, type: string) {
     const { app } = await startApp()
     const bytes = Buffer.from(type === 'image/png' ? '\x89PNG\r\n\x1a\n' : '<script>alert(1)</script>')
-    const { id } = (await upload(app, await latestNoteId(app), { filename, type, bytes })).json()
+    const { id } = (await upload(app, (await getLatestNote(app)).id, { filename, type, bytes })).json()
     return (await app.inject({ method: 'GET', url: `/api/attachments/${id}` })).headers
   }
 
@@ -182,7 +178,7 @@ describe('how a download is served', () => {
   it('answers a Range request for a video inline, so it can be seeked', async () => {
     const { app } = await startApp()
     const bytes = patterned(3 * MiB)
-    const { id } = (await upload(app, await latestNoteId(app), { filename: 'clip.mp4', type: 'video/mp4', bytes })).json()
+    const { id } = (await upload(app, (await getLatestNote(app)).id, { filename: 'clip.mp4', type: 'video/mp4', bytes })).json()
 
     const res = await app.inject({ method: 'GET', url: `/api/attachments/${id}`, headers: { range: `bytes=${2 * MiB}-${2 * MiB + 9}` } })
 
@@ -211,7 +207,7 @@ describe('how a download is served', () => {
 describe('an upload over MAX_UPLOAD_MB', () => {
   it('is refused with 413, and none of it is kept', async () => {
     const { app, dataDir } = await startApp({ env: { MAX_UPLOAD_MB: '1' } })
-    const noteId = await latestNoteId(app)
+    const noteId = (await getLatestNote(app)).id
 
     const res = await upload(app, noteId, { filename: 'too-big.iso', bytes: patterned(MiB + 1) })
 
@@ -224,7 +220,7 @@ describe('an upload over MAX_UPLOAD_MB', () => {
   it('is accepted when it is exactly the cap', async () => {
     const { app } = await startApp({ env: { MAX_UPLOAD_MB: '1' } })
 
-    const res = await upload(app, await latestNoteId(app), { filename: 'just-fits.bin', bytes: patterned(MiB) })
+    const res = await upload(app, (await getLatestNote(app)).id, { filename: 'just-fits.bin', bytes: patterned(MiB) })
 
     expect(res.statusCode).toBe(201)
     expect(res.json().size).toBe(MiB)
@@ -246,7 +242,7 @@ describe('a full disk', () => {
 
   it('refuses an upload with 507, frees its chunks at once and logs a warning', async () => {
     const { app, dataDir, logs } = await startApp({ env: { LOG_LEVEL: 'info' }, ...fullAfter(3 * MiB) })
-    const noteId = await latestNoteId(app)
+    const noteId = (await getLatestNote(app)).id
 
     const res = await upload(app, noteId, { filename: 'huge.mkv', bytes: patterned(5 * MiB) })
 
@@ -263,7 +259,7 @@ describe('a full disk', () => {
 
   it('refuses any other write with 507', async () => {
     const { app } = await startApp(fullAfter(64 * 1024))
-    const noteId = await latestNoteId(app)
+    const noteId = (await getLatestNote(app)).id
 
     const res = await app.inject({
       method: 'PUT',
@@ -343,7 +339,7 @@ describe('Range requests', () => {
   async function uploaded(size: number) {
     const { app } = await startApp()
     const bytes = patterned(size)
-    const { id } = (await upload(app, await latestNoteId(app), { filename: 'video.mp4', type: 'video/mp4', bytes })).json()
+    const { id } = (await upload(app, (await getLatestNote(app)).id, { filename: 'video.mp4', type: 'video/mp4', bytes })).json()
     const get = (range: string) =>
       app.inject({ method: 'GET', url: `/api/attachments/${id}`, headers: { range } })
     return { bytes, get }

@@ -3,7 +3,7 @@ import { png } from './png'
 import { editor, latestNote } from './support'
 
 test.beforeEach(async ({ request }) => {
-  // A fresh Current note each time: Attachments stay with their Note.
+  // A new Latest edited note each time, for the fresh Device to open: Attachments stay with their Note.
   expect((await request.post('/api/notes')).ok()).toBe(true)
 })
 

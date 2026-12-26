@@ -81,11 +81,11 @@ export function createNotesStore(
      WHERE id = ? RETURNING *`,
   )
 
-  const selectLatestEdited = db.prepare<[], NoteRow>(
-    'SELECT * FROM notes ORDER BY updated_at DESC, id DESC LIMIT 1',
-  )
+  // The Latest edited note: saved or created most recently (updated_at starts as created_at).
+  const LATEST_EDITED_FIRST = 'ORDER BY updated_at DESC, id DESC'
+  const selectLatestEdited = db.prepare<[], NoteRow>(`SELECT * FROM notes ${LATEST_EDITED_FIRST} LIMIT 1`)
   const selectLatestEditedOther = db.prepare<[number], NoteRow>(
-    'SELECT * FROM notes WHERE id != ? ORDER BY updated_at DESC, id DESC LIMIT 1',
+    `SELECT * FROM notes WHERE id != ? ${LATEST_EDITED_FIRST} LIMIT 1`,
   )
   // Its Attachments, their chunks (and Image variants) go by ON DELETE CASCADE.
   const deleteNoteRow = db.prepare<[number]>('DELETE FROM notes WHERE id = ?')

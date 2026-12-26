@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test'
-import { autosaveOf, editor, latestNote, resetCurrentNote, shell, unique } from './support'
+import { autosaveOf, editor, latestNote, resetLatestNote, shell, unique } from './support'
 
 test.beforeEach(async ({ request }) => {
-  await resetCurrentNote(request)
+  await resetLatestNote(request)
 })
 
 test('on a phone: open the drawer, create a second Note, switch back to the first, and reload onto it', async ({
@@ -82,7 +82,7 @@ test('on a wide screen: the list is a sidebar, with no ☰, and the Current note
 })
 
 test('an untitled Note shows its creation date in the list and in the top bar', async ({ page, request }) => {
-  const current = await resetCurrentNote(request)
+  const current = await resetLatestNote(request)
   await page.goto('/')
   const app = shell(page)
   const note = editor(page)

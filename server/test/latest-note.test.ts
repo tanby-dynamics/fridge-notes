@@ -1,16 +1,9 @@
+// The Latest edited note (#42), through GET /api/notes/latest: the Note saved or
+// created most recently, which a Device shows when it remembers no Note of its own.
 import { describe, expect, it } from 'vitest'
-import { startApp } from './harness.js'
+import { getLatestNote, startApp, tick } from './harness.js'
 
 type App = Awaited<ReturnType<typeof startApp>>['app']
-
-// updated_at has millisecond resolution; a tick keeps one edit clearly after another.
-const tick = () => new Promise((resolve) => setTimeout(resolve, 5))
-
-async function getLatest(app: App) {
-  const res = await app.inject({ method: 'GET', url: '/api/notes/latest' })
-  expect(res.statusCode).toBe(200)
-  return res.json()
-}
 
 async function create(app: App) {
   const res = await app.inject({ method: 'POST', url: '/api/notes' })
@@ -33,7 +26,7 @@ describe('the Latest edited note', () => {
 
     await save(app, early.id, 'Edited last')
 
-    expect(await getLatest(app)).toMatchObject({ id: early.id, title: 'Edited last' })
+    expect(await getLatestNote(app)).toMatchObject({ id: early.id, title: 'Edited last' })
   })
 
   it('is the Note created most recently, when nothing was saved after it', async () => {
@@ -45,7 +38,7 @@ describe('the Latest edited note', () => {
 
     const made = await create(app)
 
-    expect(await getLatest(app)).toMatchObject({ id: made.id, title: null, body: '' })
+    expect(await getLatestNote(app)).toMatchObject({ id: made.id, title: null, body: '' })
   })
 
   it('comes with its Attachments and Links, like any Note', async () => {
@@ -53,7 +46,7 @@ describe('the Latest edited note', () => {
     const { id } = await create(app)
     await app.inject({ method: 'PUT', url: `/api/notes/${id}`, payload: { title: null, body: 'see https://example.com' } })
 
-    expect(await getLatest(app)).toMatchObject({ id, attachments: [], links: ['https://example.com'] })
+    expect(await getLatestNote(app)).toMatchObject({ id, attachments: [], links: ['https://example.com'] })
   })
 
   it('is a new empty Note when there are none, and the same one when asked again', async () => {
@@ -61,10 +54,10 @@ describe('the Latest edited note', () => {
     const { app } = await startApp()
     expect((await app.inject({ method: 'GET', url: '/api/notes' })).json()).toEqual([])
 
-    const latest = await getLatest(app)
+    const latest = await getLatestNote(app)
 
     expect(latest).toMatchObject({ id: expect.any(Number), title: null, body: '' })
-    expect((await getLatest(app)).id).toBe(latest.id)
+    expect((await getLatestNote(app)).id).toBe(latest.id)
     expect((await app.inject({ method: 'GET', url: '/api/notes' })).json()).toHaveLength(1)
   })
 })
