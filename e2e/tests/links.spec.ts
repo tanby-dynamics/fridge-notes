@@ -17,7 +17,7 @@ async function press(target: Locator) {
   else await target.click()
 }
 
-test('a typed URL becomes a Link that opens only from the pill’s Open button', async ({ page, context, request }) => {
+test('a typed URL becomes a Link that a tap doesn’t open, but the pill’s Open button does', async ({ page, context, request }) => {
   await page.goto('/')
   const appUrl = page.url()
   const note = editor(page)
@@ -50,6 +50,21 @@ test('a typed URL becomes a Link that opens only from the pill’s Open button',
   // The URL is stored as it was typed, as plain text.
   const current = await latestNote(request)
   expect(current.body).toBe(`Manual: ${URL_TYPED} see page 4`)
+})
+
+test('Ctrl-clicking a Link opens it in a new tab, staying in the app', async ({ page, context, request }) => {
+  test.skip(test.info().project.name === 'phone', 'Ctrl-click needs a keyboard')
+  const current = await resetLatestNote(request)
+  await request.put(`/api/notes/${current.id}`, { data: { title: 'Boiler', body: `Manual: ${URL_TYPED}` } })
+  await page.goto('/')
+  const appUrl = page.url()
+
+  const opened = context.waitForEvent('page')
+  await editor(page).root.getByRole('link', { name: URL_TYPED }).click({ modifiers: ['ControlOrMeta'] })
+  const tab = await opened
+  await expect(tab).toHaveURL(URL_TYPED)
+  await expect(page).toHaveURL(appUrl)
+  expect(context.pages()).toHaveLength(2)
 })
 
 test('the pill goes away when the cursor leaves the Link', async ({ page }) => {

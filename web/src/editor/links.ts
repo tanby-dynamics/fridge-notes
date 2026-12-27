@@ -77,18 +77,39 @@ function linkifyPlugin(type: MarkType) {
   })
 }
 
+/**
+ * Ctrl-click (Cmd-click on a Mac) opens a Link in a new tab, as it would
+ * anywhere else; a plain click still just places the cursor.
+ */
+const modClickPlugin = () =>
+  new Plugin({
+    props: {
+      handleDOMEvents: {
+        click(view, event) {
+          if (event.button !== 0 || !(event.ctrlKey || event.metaKey)) return false
+          const link = (event.target as Element | null)?.closest?.('a[href]')
+          if (!link || !view.dom.contains(link)) return false
+          event.preventDefault()
+          window.open(link.getAttribute('href')!, '_blank', 'noopener,noreferrer')
+          return true
+        },
+      },
+    },
+  })
+
 export const Links = Link.extend({
   // Typing just after a Link doesn't extend it; the rule decides where it ends.
   inclusive: () => false,
   // The linkify plugin finds every Link, pasted ones included.
   addPasteRules: () => [],
   addProseMirrorPlugins() {
-    return [...(this.parent?.() ?? []), linkifyPlugin(this.type)]
+    return [...(this.parent?.() ?? []), linkifyPlugin(this.type), modClickPlugin()]
   },
 }).configure({
   autolink: false,
   linkOnPaste: false,
-  // Tapping a Link while editing places the cursor; the Link pill opens it.
+  // Tapping a Link while editing places the cursor; the Link pill opens it,
+  // and so does Ctrl-click (modClickPlugin).
   openOnClick: false,
   defaultProtocol: 'https',
 })
