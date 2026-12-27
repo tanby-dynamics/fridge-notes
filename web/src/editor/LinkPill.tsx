@@ -1,8 +1,8 @@
 // The Link pill: while the cursor is in a Link, it shows the full URL, wrapped
-// onto as many lines as it needs, and an Open button, which is the only way a
-// Link opens while editing. The editor renders it into the top bar's slot, so
-// it floats just under the whole sticky header (banner included), over the
-// note column.
+// onto as many lines as it needs, and an Open button, which opens it (on a
+// desktop, Ctrl-clicking the Link opens it too). The editor renders it into
+// the top bar's slot, so it floats just under the whole sticky header (banner
+// included), over the note column.
 
 export function LinkPill({ href }: { href: string }) {
   return (
