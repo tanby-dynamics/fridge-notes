@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { autosaveOf, editor, latestNote, resetLatestNote, shell, unique } from './support'
+import { autosaveOf, editor, latestNote, noteTitled, resetLatestNote, shell, unique } from './support'
 
 test.beforeEach(async ({ request }) => {
   await resetLatestNote(request)
@@ -79,6 +79,33 @@ test('on a wide screen: the list is a sidebar, with no ☰, and the Current note
   // It's this Device's Current note now.
   await page.reload()
   await expect(editor(page).title).toHaveText(older)
+})
+
+test('Notes made, saved and deleted elsewhere show in the list without a reload', async ({ page, request }) => {
+  const renamed = await noteTitled(request, unique('Before rename'))
+  const doomed = await noteTitled(request, unique('Deleted elsewhere'))
+  // What this Device opens, so the Notes changed below aren't the one it's showing.
+  const shown = await noteTitled(request, unique('Shown'))
+  await page.goto('/')
+  await expect(editor(page).title).toHaveText(shown.title!)
+  const app = shell(page)
+  if (await app.menuButton.isVisible()) await app.menuButton.click()
+  await expect(app.row(doomed.title!)).toHaveCount(1)
+
+  // Someone on another Device makes a Note, renames one and deletes another.
+  const made = unique('Made elsewhere')
+  await noteTitled(request, made, 'made on another Device')
+  const after = unique('After rename')
+  await request.put(`/api/notes/${renamed.id}`, { data: { title: after, body: '' } })
+  await request.delete(`/api/notes/${doomed.id}`)
+
+  // The list polls every few seconds.
+  const poll = { timeout: 15_000 }
+  await expect(app.rows.nth(0)).toContainText(made, poll)
+  await expect(app.row(made)).toContainText('made on another Device')
+  await expect(app.row(after)).toHaveCount(1, poll)
+  await expect(app.row(renamed.title!)).toHaveCount(0)
+  await expect(app.row(doomed.title!)).toHaveCount(0, poll)
 })
 
 test('an untitled Note shows its creation date in the list and in the top bar', async ({ page, request }) => {
