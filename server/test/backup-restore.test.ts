@@ -1,5 +1,6 @@
-// Restoring a Backup (#55): POST /api/restore?mode=keep-both takes the zip as
-// its body and adds every backed-up Note alongside the Notes already there.
+// Restoring a Backup (#55, #56): POST /api/restore?mode=… takes the zip as its
+// body. Keep both adds every backed-up Note alongside the Notes already there;
+// Keep existing skips the Duplicates.
 // A Restore applies completely or changes nothing.
 import Database from 'better-sqlite3'
 import { randomBytes } from 'node:crypto'
@@ -137,6 +138,32 @@ describe('restoring a Backup into an app that has Notes', () => {
     const titles = (await allNotes(app)).map((n) => n.title)
     expect(titles.filter((t) => t?.toLowerCase() === 'shopping')).toHaveLength(2)
     expect(titles).toContain('Ideas')
+  })
+
+  it('in Keep existing, skips every Duplicate with its Attachments, adds the rest, and leaves the existing Notes unchanged', async () => {
+    const source = (await startApp()).app
+    const shopping = await createNote(source, 'Shopping', 'from the backup')
+    await attach(source, shopping, 'file', { filename: 'list.txt', type: 'text/plain', bytes: Buffer.from('milk') })
+    await createNote(source, '', 'untitled, from the backup')
+    const { app, dataDir } = await startApp()
+    // The same untitled Note, created at the same moment, is already here.
+    await restore(app, await backupOf(source), 'keep-both')
+    const untitled = (await allNotes(app)).find((n) => n.title === null && n.body !== '')
+    await createNote(source, 'Ideas', 'a boat')
+    await createNote(source, 'IDEAS', 'a bigger boat')
+    const mine = await createNote(app, '  shopping ', 'mine')
+    const before = await allNotes(app)
+
+    const res = await restore(app, await backupOf(source), 'keep-existing')
+
+    // Shopping and the untitled Note are skipped; both Ideas are added, as backed-up Notes never match each other.
+    expect(res.statusCode).toBe(200)
+    expect(res.json()).toEqual({ added: 2, replaced: 0, skipped: 2 })
+    const added = (await allNotes(app)).filter((n) => !before.some((b) => b.id === n.id))
+    expect(added.map((n) => n.body)).toEqual(['a boat', 'a bigger boat'])
+    for (const note of before) expect((await app.inject({ method: 'GET', url: `/api/notes/${note.id}` })).json()).toEqual(note)
+    expect(before.map((n) => n.id)).toEqual(expect.arrayContaining([mine, untitled.id]))
+    expect(leftovers(dataDir)).toEqual({ uploading: 0, files: [] })
   })
 
   it('is not an edit: the Latest edited note stays, unless a restored Note was saved more recently', async () => {

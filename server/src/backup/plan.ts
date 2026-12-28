@@ -1,13 +1,15 @@
-// Deciding what a Restore does with each backed-up Note (#55): add it, have it
+// Deciding what a Restore does with each backed-up Note (#55, #56): add it, have it
 // replace an existing Note, or skip it. A pure function of the mode, the
 // backed-up Notes and the Notes there before the Restore started, so each
 // mode's rules are tested on their own. Backed-up Notes are compared only with
 // those existing Notes, never with each other (GLOSSARY.md, Duplicate).
 //
-// Only Keep both so far: every backed-up Note is added. Modes that compare
-// (Keep existing, Replace if newer) add their Duplicate rules here; Replace
-// everything adds every Note and leaves the deleting to the final transaction.
+// Keep both adds every backed-up Note; Keep existing skips the Duplicates found
+// by duplicates.ts. Replace if newer picks within those Duplicate groups;
+// Replace everything adds every Note and leaves the deleting to the final
+// transaction.
 import type { RestoreMode, RestoreSummary } from '@fridge-notes/shared'
+import { groupDuplicates } from './duplicates.js'
 
 /** What the plan needs of a backed-up Note. */
 export interface PlannedNote {
@@ -42,6 +44,11 @@ export function planRestore<T extends PlannedNote>(
     case 'keep-both':
       void existing // Keep both never compares
       return { add: [...backedUp], replace: [], skip: [] }
+    case 'keep-existing': {
+      const { unmatched } = groupDuplicates(backedUp, existing)
+      const add = new Set(unmatched)
+      return { add: unmatched, replace: [], skip: backedUp.filter((note) => !add.has(note)) }
+    }
   }
 }
 
