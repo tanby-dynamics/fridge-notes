@@ -89,6 +89,8 @@ docker compose run --rm --no-deps fridge-notes sh -c \
 
 For an offline backup of the whole data directory, put the copied directory's contents back instead, with `cp -a /backups/fridge-notes-2026-01-31/. /data/` in place of the `cp` above.
 
+**From the app.** A Backup downloaded from the app is restored from the app too, on this server or another, while it keeps running: open the app menu, choose Backup/Restore, pick the `.zip` and choose "Restore". Every backed-up Note is added alongside the Notes already there, keeping its creation and last-saved times, so a Note that's in both appears twice. The dialog ends with how many Notes were added. A Restore applies completely or not at all: a damaged file, a Backup from a newer version of fridge-notes or a failure partway (a full disk, say) changes no Note. Other Devices can keep saving while it runs. The upload isn't limited by `MAX_UPLOAD_MB`, but it needs free disk of about twice the Backup's size in the data directory: the zip is kept there as a temporary file (`restore-*.zip.tmp`, deleted when the Restore ends) while its Attachments are copied into the database.
+
 **Restoring a pre-migration copy.** A database is upgraded as soon as a newer image starts, and an older image refuses to open it, exiting with this as the `msg` of its last log line (with `restart: unless-stopped`, it keeps restarting until you stop it):
 
 ```
