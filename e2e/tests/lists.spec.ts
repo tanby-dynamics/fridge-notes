@@ -258,3 +258,25 @@ test('Left at the start of a checkbox’s text moves to the line before, and Bac
   await expect(boxes(page)).toHaveCount(0)
   expect((await latestNote(request)).body).toBe('before!\nmilk')
 })
+
+test('Enter straight after the cursor moves splits the line where the cursor is now', async ({ page, request }) => {
+  const { id } = await latestNote(request)
+  await request.put(`/api/notes/${id}`, { data: { title: null, body: 'milk' } })
+  await page.goto('/')
+  const note = editor(page)
+
+  await note.paragraphs.first().click()
+  await page.keyboard.press('End')
+  await page.keyboard.type('s')
+  await expect(note.paragraphs).toHaveText(['milks'])
+  // In one task, so the browser hasn't yet said the cursor moved: how Enter arrives in Chrome on Android.
+  await note.root.evaluate((root) => {
+    getSelection()!.collapse(root.querySelector('p')!.firstChild, 2)
+    const init = { bubbles: true, cancelable: true }
+    // Handled on desktop; on Android it's left to the beforeinput that follows.
+    if (root.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, ...init }))) {
+      root.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertParagraph', ...init }))
+    }
+  })
+  await expect(note.paragraphs).toHaveText(['mi', 'lks'])
+})
