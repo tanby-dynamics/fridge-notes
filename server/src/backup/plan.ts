@@ -6,8 +6,8 @@
 //
 // Keep both adds every backed-up Note; Keep existing skips the Duplicates found
 // by duplicates.ts. Replace if newer picks within those Duplicate groups;
-// Replace everything adds every Note and leaves the deleting to the final
-// transaction.
+// Replace everything adds every Note, with no Duplicate check, and leaves the
+// deleting to the final transaction.
 import type { RestoreMode, RestoreSummary } from '@fridge-notes/shared'
 import { groupDuplicates } from './duplicates.js'
 
@@ -33,6 +33,12 @@ export interface RestorePlan<T extends PlannedNote> {
   replace: Array<{ note: T; existingId: number }>
   /** Backed-up Notes left out. */
   skip: T[]
+  /**
+   * Delete every Note but those the Restore adds, Archived notes included,
+   * with its Attachments, in the final transaction: every Note there by then,
+   * not only those the plan was given.
+   */
+  deleteExisting: boolean
 }
 
 export function planRestore<T extends PlannedNote>(
@@ -43,11 +49,11 @@ export function planRestore<T extends PlannedNote>(
   switch (mode) {
     case 'keep-both':
       void existing // Keep both never compares
-      return { add: [...backedUp], replace: [], skip: [] }
+      return { add: [...backedUp], replace: [], skip: [], deleteExisting: false }
     case 'keep-existing': {
       const { unmatched } = groupDuplicates(backedUp, existing)
       const add = new Set(unmatched)
-      return { add: unmatched, replace: [], skip: backedUp.filter((note) => !add.has(note)) }
+      return { add: unmatched, replace: [], skip: backedUp.filter((note) => !add.has(note)), deleteExisting: false }
     }
     case 'replace-if-newer': {
       const { groups, unmatched } = groupDuplicates(backedUp, existing)
@@ -59,8 +65,10 @@ export function planRestore<T extends PlannedNote>(
         if (note.updatedAt > mine.updatedAt) replace.push({ note, existingId: mine.id })
       }
       const kept = new Set([...unmatched, ...replace.map((r) => r.note)])
-      return { add: unmatched, replace, skip: backedUp.filter((note) => !kept.has(note)) }
+      return { add: unmatched, replace, skip: backedUp.filter((note) => !kept.has(note)), deleteExisting: false }
     }
+    case 'replace-everything':
+      return { add: [...backedUp], replace: [], skip: [], deleteExisting: true }
   }
 }
 

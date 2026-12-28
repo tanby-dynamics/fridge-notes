@@ -22,7 +22,7 @@ describe('planning a Keep both Restore', () => {
   it('adds every backed-up Note, Duplicates included, and replaces or skips none', () => {
     const plan = planRestore('keep-both', backedUp, existing)
 
-    expect(plan).toEqual({ add: backedUp, replace: [], skip: [] })
+    expect(plan).toEqual({ add: backedUp, replace: [], skip: [], deleteExisting: false })
     expect(summaryOf(plan)).toEqual({ added: 3, replaced: 0, skipped: 0 })
   })
 
@@ -94,7 +94,7 @@ describe('planning a Keep existing Restore', () => {
   it('skips every Duplicate and adds every other backed-up Note', () => {
     const plan = planRestore('keep-existing', backedUp, existing)
 
-    expect(plan).toEqual({ add: [backedUp[2]], replace: [], skip: [backedUp[0], backedUp[1]] })
+    expect(plan).toEqual({ add: [backedUp[2]], replace: [], skip: [backedUp[0], backedUp[1]], deleteExisting: false })
     expect(summaryOf(plan)).toEqual({ added: 1, replaced: 0, skipped: 2 })
   })
 
@@ -107,7 +107,7 @@ describe('planning a Keep existing Restore', () => {
   it('adds both of two backed-up Notes with the same Title that match no existing Note', () => {
     const twins = [backedUpNote('Ideas'), backedUpNote('ideas')]
 
-    expect(planRestore('keep-existing', twins, [existingNote(1, 'Shopping')])).toEqual({ add: twins, replace: [], skip: [] })
+    expect(planRestore('keep-existing', twins, [existingNote(1, 'Shopping')])).toEqual({ add: twins, replace: [], skip: [], deleteExisting: false })
   })
 
   it('adds every backed-up Note into an empty app', () => {
@@ -125,20 +125,20 @@ describe('planning a Replace if newer Restore', () => {
 
     const plan = planRestore('replace-if-newer', [newer, ideas], [mine])
 
-    expect(plan).toEqual({ add: [ideas], replace: [{ note: newer, existingId: 1 }], skip: [] })
+    expect(plan).toEqual({ add: [ideas], replace: [{ note: newer, existingId: 1 }], skip: [], deleteExisting: false })
     expect(summaryOf(plan)).toEqual({ added: 1, replaced: 1, skipped: 0 })
   })
 
   it('keeps a Duplicate whose existing copy was saved more recently, skipping the backed-up copy', () => {
     const older = saved(backedUpNote('Shopping'), 9)
 
-    expect(planRestore('replace-if-newer', [older], [saved(existingNote(1, 'Shopping'), 10)])).toEqual({ add: [], replace: [], skip: [older] })
+    expect(planRestore('replace-if-newer', [older], [saved(existingNote(1, 'Shopping'), 10)])).toEqual({ add: [], replace: [], skip: [older], deleteExisting: false })
   })
 
   it('keeps a Duplicate saved at the same moment as its backed-up copy', () => {
     const same = saved(backedUpNote('Shopping'), 10)
 
-    expect(planRestore('replace-if-newer', [same], [saved(existingNote(1, 'Shopping'), 10)])).toEqual({ add: [], replace: [], skip: [same] })
+    expect(planRestore('replace-if-newer', [same], [saved(existingNote(1, 'Shopping'), 10)])).toEqual({ add: [], replace: [], skip: [same], deleteExisting: false })
   })
 
   it('with several matches, replaces only the most recently saved existing Note, with only the most recently saved backed-up Note', () => {
@@ -151,7 +151,7 @@ describe('planning a Replace if newer Restore', () => {
 
     const plan = planRestore('replace-if-newer', [a, b, c], [oldest, newest, middle])
 
-    expect(plan).toEqual({ add: [], replace: [{ note: b, existingId: 2 }], skip: [a, c] })
+    expect(plan).toEqual({ add: [], replace: [{ note: b, existingId: 2 }], skip: [a, c], deleteExisting: false })
   })
 
   it('with several matches, skips the whole group when the most recently saved existing Note is newer than every backed-up one', () => {
@@ -160,13 +160,22 @@ describe('planning a Replace if newer Restore', () => {
 
     const plan = planRestore('replace-if-newer', [a, b], [saved(existingNote(1, 'Shopping'), 5), saved(existingNote(2, 'Shopping'), 13)])
 
-    expect(plan).toEqual({ add: [], replace: [], skip: [a, b] })
+    expect(plan).toEqual({ add: [], replace: [], skip: [a, b], deleteExisting: false })
   })
 
   it('treats each group on its own', () => {
     const plan = planRestore('replace-if-newer', backedUp, existing)
 
     // Shopping's backed-up copy is newer; the untitled Note was saved at the same moment.
-    expect(plan).toEqual({ add: [backedUp[2]], replace: [{ note: backedUp[0], existingId: 1 }], skip: [backedUp[1]] })
+    expect(plan).toEqual({ add: [backedUp[2]], replace: [{ note: backedUp[0], existingId: 1 }], skip: [backedUp[1]], deleteExisting: false })
+  })
+})
+
+describe('planning a Replace everything Restore', () => {
+  it('adds every backed-up Note, Duplicates included, with no Duplicate check, and deletes every existing Note', () => {
+    const plan = planRestore('replace-everything', backedUp, existing)
+
+    expect(plan).toEqual({ add: backedUp, replace: [], skip: [], deleteExisting: true })
+    expect(summaryOf(plan)).toEqual({ added: 3, replaced: 0, skipped: 0 })
   })
 })

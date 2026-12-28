@@ -190,7 +190,16 @@ export function App() {
           onBackupRestore={() => {
             // On a phone the menu is in the drawer; the dialog replaces it, as opening a Note does.
             setDrawerOpen(false)
-            openDialog((close) => <BackupRestoreDialog onClose={close} onRestored={refreshList} />)
+            openDialog((close) => (
+              <BackupRestoreDialog
+                onClose={close}
+                onRestored={(mode) => {
+                  // Replace everything deleted the Current note: show the Latest edited note, as after a Delete.
+                  if (mode === 'replace-everything') loadDeviceNote().then(showNote, (err: unknown) => setError(String(err)))
+                  else refreshList()
+                }}
+              />
+            ))
           }}
         />
       }

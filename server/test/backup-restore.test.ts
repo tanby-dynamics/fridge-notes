@@ -1,7 +1,8 @@
 // Restoring a Backup (#55, #56): POST /api/restore?mode=… takes the zip as its
 // body. Keep both adds every backed-up Note alongside the Notes already there;
 // Keep existing skips the Duplicates; Replace if newer (#57) replaces one in
-// place when its backed-up copy was saved more recently.
+// place when its backed-up copy was saved more recently; Replace everything
+// (#58) deletes every Note there instead.
 // A Restore applies completely or changes nothing.
 import Database from 'better-sqlite3'
 import { randomBytes } from 'node:crypto'
@@ -183,6 +184,147 @@ describe('restoring a Backup into an app that has Notes', () => {
     await createNote(source, 'Newer', '')
     await restore(app, await backupOf(source))
     expect((await getLatestNote(app)).title).toBe('Newer')
+  })
+})
+
+/** Rows and free pages left in the database, read directly. */
+function storage(dataDir: string) {
+  const db = new Database(join(dataDir, 'fridge-notes.db'), { readonly: true })
+  try {
+    const count = (table: string) => (db.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n
+    return {
+      notes: count('notes'),
+      attachments: count('attachments'),
+      chunks: count('attachment_chunks'),
+      freePages: db.pragma('freelist_count', { simple: true }) as number,
+    }
+  } finally {
+    db.close()
+  }
+}
+
+describe('a Replace everything Restore', () => {
+  /** A source app with two Notes, one Archived, and an Attachment; and its Backup. */
+  async function backedUpSource() {
+    const source = (await startApp()).app
+    const recipes = await createNote(source, 'Recipes', 'soup')
+    await attach(source, recipes, 'file', { filename: 'soup.pdf', type: 'application/pdf', bytes: randomBytes(1000) })
+    await tick()
+    const old = await createNote(source, 'Old recipes', 'stew')
+    await archiveNote(source, old)
+    return { source, zip: await backupOf(source) }
+  }
+
+  /** An app holding Notes of its own, an Archived one included, with big Attachments. */
+  async function appWithNotes(options: Parameters<typeof startApp>[0] = {}) {
+    const started = await startApp(options)
+    const { app } = started
+    const mine = await createNote(app, 'Mine', 'zucchini')
+    const big = await attach(app, mine, 'file', { filename: 'big.bin', type: 'application/octet-stream', bytes: randomBytes(3 * MiB) })
+    const archived = await createNote(app, 'Put away', 'quince')
+    await attach(app, archived, 'file', { filename: 'old.bin', type: 'application/octet-stream', bytes: randomBytes(2 * MiB) })
+    await archiveNote(app, archived)
+    return { ...started, mine, archived, big }
+  }
+
+  it('leaves exactly the Backup’s Notes and Attachments, deleting every Note there, Archived notes included', async () => {
+    const { source, zip } = await backedUpSource()
+    const before = await allNotes(source)
+    const { app, dataDir, mine, archived, big } = await appWithNotes()
+
+    const res = await restore(app, zip, 'replace-everything')
+
+    expect(res.statusCode).toBe(200)
+    expect(res.json()).toEqual({ added: 2, replaced: 0, skipped: 0 })
+    const after = await allNotes(app)
+    const pick = (n: { title: string | null; body: string; createdAt: string; updatedAt: string; archived: boolean; attachments: Array<{ filename: string; size: number }> }) => ({
+      title: n.title,
+      body: n.body,
+      createdAt: n.createdAt,
+      updatedAt: n.updatedAt,
+      archived: n.archived,
+      attachments: n.attachments.map((a) => ({ filename: a.filename, size: a.size })),
+    })
+    expect(after.map(pick)).toEqual(before.map(pick))
+    for (const id of [mine, archived]) expect((await app.inject({ method: 'GET', url: `/api/notes/${id}` })).statusCode).toBe(404)
+    expect((await app.inject({ method: 'GET', url: `/api/attachments/${big.id}` })).statusCode).toBe(404)
+    expect(await listIds(app, 'zucchini')).toEqual([])
+    expect(await listIds(app, 'soup')).toEqual([after[0].id])
+    expect(storage(dataDir)).toMatchObject({ notes: 2, attachments: 1, chunks: 1 })
+  })
+
+  it('frees the deleted Notes’ space once it has committed', async () => {
+    const { zip } = await backedUpSource()
+    const { app, dataDir } = await appWithNotes()
+
+    await restore(app, zip, 'replace-everything')
+
+    expect(storage(dataDir).freePages).toBe(0)
+  })
+
+  it('moves a Device whose Current note was deleted to the Latest edited note', async () => {
+    const { zip } = await backedUpSource()
+    const { app, mine } = await appWithNotes()
+
+    await restore(app, zip, 'replace-everything')
+
+    // A Device asking for its Current note hears it's gone, and falls back to the Latest edited note.
+    expect((await app.inject({ method: 'GET', url: `/api/notes/${mine}` })).statusCode).toBe(404)
+    expect((await getLatestNote(app)).title).toBe('Recipes')
+  })
+
+  it('that is refused leaves every Note and Attachment in place', async () => {
+    const { app, dataDir } = await appWithNotes()
+    const before = await allNotes(app)
+    const rows = storage(dataDir)
+
+    const res = await restore(app, await zipOf({ 'notes.json': '{ nope' }), 'replace-everything')
+
+    expect(res.statusCode).toBe(400)
+    expect(await allNotes(app)).toEqual(before)
+    expect(storage(dataDir)).toEqual(rows)
+  })
+
+  it('that runs out of disk partway leaves every Note and Attachment in place', async () => {
+    const source = (await startApp()).app
+    const id = await createNote(source, 'Videos', '')
+    await attach(source, id, 'file', { filename: 'one.bin', type: 'application/octet-stream', bytes: randomBytes(2 * MiB) })
+    await attach(source, id, 'file', { filename: 'two.bin', type: 'application/octet-stream', bytes: randomBytes(4 * MiB) })
+    const zip = await backupOf(source)
+    let db!: Database.Database
+    const { app, dataDir } = await appWithNotes({ configureDatabase: (d) => (db = d) })
+    const before = await allNotes(app)
+    const pageSize = db.pragma('page_size', { simple: true }) as number
+    const pages = db.pragma('page_count', { simple: true }) as number
+    db.pragma(`max_page_count = ${pages + Math.ceil((3 * MiB) / pageSize)}`)
+
+    const res = await restore(app, zip, 'replace-everything')
+
+    expect(res.statusCode).toBe(507)
+    expect(await allNotes(app)).toEqual(before)
+    expect(storage(dataDir)).toMatchObject({ notes: 2 })
+    expect(leftovers(dataDir)).toEqual({ uploading: 0, files: [] })
+  })
+
+  it('that fails in its final transaction, after the deletes, leaves every Note and Attachment in place', async () => {
+    const source = (await startApp()).app
+    await createNote(source, 'Fine', '')
+    await tick()
+    await createNote(source, 'Poison', '')
+    const zip = await backupOf(source)
+    // Adding the second backed-up Note fails, after the existing Notes were deleted.
+    const poison = (d: Database.Database) =>
+      d.exec(`CREATE TEMP TRIGGER poison BEFORE INSERT ON notes WHEN NEW.title = 'Poison' BEGIN SELECT RAISE(ABORT, 'poisoned'); END`)
+    const { app, dataDir } = await appWithNotes({ configureDatabase: poison })
+    const before = await allNotes(app)
+    const rows = storage(dataDir)
+
+    const res = await restore(app, zip, 'replace-everything')
+
+    expect(res.statusCode).toBe(500)
+    expect(await allNotes(app)).toEqual(before)
+    expect(storage(dataDir)).toMatchObject({ notes: rows.notes, attachments: rows.attachments, chunks: rows.chunks })
+    expect(leftovers(dataDir)).toEqual({ uploading: 0, files: [] })
   })
 })
 

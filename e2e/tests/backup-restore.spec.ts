@@ -1,10 +1,13 @@
 // Backup/Restore (#53): the app menu opens a dialog. Its Backup section's
 // "Download backup" saves fridge-notes-YYYY-MM-DD.zip, a zip of notes.json and
 // each Attachment's bytes (ADR 0004). Its Restore section loads one back (#55),
-// in Keep existing (the default), Keep both (#56) or Replace if newer (#57).
+// in Keep existing (the default), Keep both (#56), Replace if newer (#57) or
+// Replace everything (#58).
 //
 // The specs share one server, so a Restore here adds copies of every spec's
-// Notes. Specs never count Notes they didn't make, so that's harmless.
+// Notes, and Replace everything deletes every Note made since its Backup.
+// Specs make their own Notes in each test and never count Notes they didn't
+// make, so that's harmless to the specs that run after.
 import { expect, type APIRequestContext, type Page } from '@playwright/test'
 import { randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -187,6 +190,73 @@ test('while a Restore runs the dialog shows progress and can’t be closed, and 
   await page.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
 })
+
+test('Replace everything asks first, counting Archived notes, then leaves exactly the Backup’s Notes and moves each Device to the Latest edited note', async ({
+  page,
+  request,
+  anotherDevice,
+}) => {
+  const keptTitle = unique('Kept by the backup')
+  const kept = await noteTitled(request, keptTitle, 'kept body')
+  const bytes = randomBytes(100_000)
+  const upload = await request.post(`/api/notes/${kept.id}/attachments?kind=file`, {
+    multipart: { file: { name: 'kept.pdf', mimeType: 'application/pdf', buffer: bytes } },
+  })
+  expect(upload.status()).toBe(201)
+  const zip = Buffer.from(await (await request.get('/api/backup')).body())
+  const backedUpTitles = (await allTitles(request)).sort()
+  // Made after the Backup, so a Replace everything deletes them.
+  const goneTitle = unique('Not in the backup')
+  const gone = await noteTitled(request, goneTitle)
+  const archivedGone = await noteTitled(request, unique('Archived, not in the backup'))
+  await request.post(`/api/notes/${archivedGone.id}/archive`)
+  await request.put(`/api/notes/${gone.id}`, { data: { title: goneTitle, body: 'latest' } })
+
+  // Both Devices are on the Note the Restore will delete.
+  const other = await anotherDevice()
+  await other.goto('/')
+  await expect(editor(other).title).toHaveText(goneTitle)
+  await page.goto('/')
+  await expect(editor(page).title).toHaveText(goneTitle)
+  const dialog = await openBackupRestore(page)
+  await dialog.getByLabel('Backup file').setInputFiles({ name: 'backup.zip', mimeType: 'application/zip', buffer: zip })
+  await dialog.getByRole('radio', { name: 'Replace everything' }).check()
+  const count = (await allTitles(request)).length
+  await dialog.getByRole('button', { name: 'Restore', exact: true }).click()
+
+  const confirm = page.getByRole('dialog', { name: 'Replace everything?' })
+  await expect(confirm).toBeVisible()
+  const download = page.waitForEvent('download')
+  await confirm.getByRole('link', { name: 'Download a backup first' }).click()
+  expect((await download).suggestedFilename()).toMatch(/^fridge-notes-\d{4}-\d{2}-\d{2}\.zip$/)
+  // Cancelling changes nothing.
+  await confirm.getByRole('button', { name: 'Cancel' }).click()
+  await expect(confirm).toBeHidden()
+  await expect(dialog).toBeVisible()
+  expect((await request.get(`/api/notes/${gone.id}`)).status()).toBe(200)
+  expect(await allTitles(request)).toHaveLength(count)
+
+  await dialog.getByRole('button', { name: 'Restore', exact: true }).click()
+  await confirm.getByRole('button', { name: `Delete ${count} notes and restore` }).click()
+
+  await expect(dialog.getByRole('status')).toContainText(`Restored: ${backedUpTitles.length} added, 0 replaced, 0 skipped`)
+  expect((await allTitles(request)).sort()).toEqual(backedUpTitles)
+  for (const id of [gone.id, archivedGone.id]) expect((await request.get(`/api/notes/${id}`)).status()).toBe(404)
+  const [restored] = await notesTitled(request, keptTitle)
+  expect(restored!.attachments).toEqual([expect.objectContaining({ filename: 'kept.pdf', size: bytes.length })])
+  // This Device is on the Latest edited note now; the other gets there on its next load.
+  await expect(editor(page).title).toHaveText(keptTitle)
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  await expect((await openList(page)).row(goneTitle)).toHaveCount(0)
+  await other.reload()
+  await expect(editor(other).title).toHaveText(keptTitle)
+})
+
+/** Every Note's Title, Archived notes included. */
+async function allTitles(request: APIRequestContext): Promise<Array<string | null>> {
+  const list: Array<{ title: string | null }> = await (await request.get('/api/notes?archived=include')).json()
+  return list.map((n) => n.title)
+}
 
 type RestoredNote = { id: number; title: string | null; body: string; attachments: Array<{ id: number; filename: string; size: number }> }
 
