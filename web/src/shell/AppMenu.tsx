@@ -1,13 +1,11 @@
-// The app menu: the app icon left of the search box, opening the theme choice
-// (System, Light or Dark) and, at the bottom, a link to the project's website.
-// Choosing either closes the menu; so do an outside tap and Escape.
+// The app menu: the app icon left of the search box, opening the Dark mode
+// toggle and, at the bottom, a link to the project's website. The toggle leaves
+// the menu open, to show its new state; the link, an outside tap and Escape close it.
 import { useRef, useState } from 'react'
 import type { Theme } from '../theme'
 import { useDismiss } from '../use-dismiss'
 
 const WEBSITE_URL = 'https://fridgenotes.tanbydynamics.co'
-
-const THEME_LABELS: Record<Theme, string> = { system: 'System', light: 'Light', dark: 'Dark' }
 
 export interface AppMenuProps {
   theme: Theme
@@ -37,23 +35,21 @@ export function AppMenu({ theme, onThemeChange }: AppMenuProps) {
           aria-label="App"
           className="absolute left-0 top-full z-50 mt-1 w-56 overflow-hidden rounded-xl bg-white shadow-xl ring-1 ring-stone-200 dark:bg-stone-900 dark:ring-stone-700"
         >
-          <p className="heading px-4 pb-1 pt-3 text-xs uppercase text-stone-500 dark:text-stone-400">Theme</p>
-          {(Object.keys(THEME_LABELS) as Theme[]).map((t) => (
-            <button
-              key={t}
-              type="button"
-              role="menuitemradio"
-              aria-checked={t === theme}
-              className="flex w-full items-center justify-between px-4 py-3 text-left hover:bg-stone-50 dark:hover:bg-stone-800"
-              onClick={() => {
-                setOpen(false)
-                onThemeChange(t)
-              }}
+          <button
+            type="button"
+            role="menuitemcheckbox"
+            aria-checked={theme === 'dark'}
+            className="flex w-full items-center justify-between px-4 py-3 text-left hover:bg-stone-50 dark:hover:bg-stone-800"
+            onClick={() => onThemeChange(theme === 'dark' ? 'light' : 'dark')}
+          >
+            Dark mode
+            <span
+              aria-hidden="true"
+              className="flex h-6 w-10 shrink-0 items-center rounded-full bg-stone-300 p-0.5 dark:bg-stone-500"
             >
-              {THEME_LABELS[t]}
-              {t === theme && <span aria-hidden="true">✓</span>}
-            </button>
-          ))}
+              <span className="h-5 w-5 rounded-full bg-white shadow transition-transform dark:translate-x-4" />
+            </span>
+          </button>
           <div role="separator" className="border-t border-stone-200 dark:border-stone-700" />
           <a
             href={WEBSITE_URL}

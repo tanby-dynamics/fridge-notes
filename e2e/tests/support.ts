@@ -77,7 +77,7 @@ export function shell(page: Page) {
       await page.getByRole('menuitem', { name: 'New note' }).click()
     },
     list,
-    /** The app icon left of the search box, opening the theme choice. */
+    /** The app icon left of the search box, opening the app menu. */
     appMenuButton: list.getByRole('button', { name: 'App menu' }),
     rows,
     /** The row whose label or preview contains `text`. */
