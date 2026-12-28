@@ -74,6 +74,17 @@ const cases: Array<{ name: string; text: NoteText; document: object }> = [
     ),
   },
   {
+    name: 'checkboxes, ticked and not, exactly as they were written',
+    text: { title: 'Shopping', body: '- [ ] milk\n- [x] eggs\n- [X] bread\n- [ ] ' },
+    document: doc(
+      title('Shopping'),
+      { ...p('milk'), attrs: { listMarker: '- [ ] ' } },
+      { ...p('eggs'), attrs: { listMarker: '- [x] ' } },
+      { ...p('bread'), attrs: { listMarker: '- [X] ' } },
+      { ...p(), attrs: { listMarker: '- [ ] ' } },
+    ),
+  },
+  {
     name: 'a URL in the Title, which is never a Link',
     text: { title: 'https://example.com', body: '' },
     document: doc(title('https://example.com'), p()),
