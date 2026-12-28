@@ -1,5 +1,5 @@
 // Downloading a Backup (#54): GET /api/backup streams the zip, named for the
-// date the client gives (its own calendar day), or today in UTC.
+// date the Device gives (its calendar day), or today in UTC.
 import { BACKUP_PATH } from '@fridge-notes/shared'
 import type { FastifyPluginAsync } from 'fastify'
 import { backupFilename } from '../backup/format.js'

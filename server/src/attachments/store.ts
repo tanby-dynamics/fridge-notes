@@ -48,7 +48,8 @@ export interface AttachmentStore {
    * when there's no such Note. If anything goes wrong (the stream throws, the
    * disk fills up) the partial upload is deleted before the error is rethrown.
    * It rejects with NoteDeletedError when the Note is deleted while the bytes
-   * arrive, and UploadAbandonedError when the sweep takes it.
+   * arrive, NoteReplacedError when a Restore replaces the Note, and
+   * UploadAbandonedError when the sweep takes it.
    */
   upload(attachment: NewAttachment, bytes: AsyncIterable<Buffer>): Promise<Attachment | undefined>
   /** A complete Attachment; undefined while it's uploading or when there's none. */
@@ -73,12 +74,13 @@ export interface AttachmentStore {
   /** Starts staging Attachments whose Notes don't exist yet, for a Restore. Close it when done. */
   startStaging(): Staging
   /**
-   * Deletes a Note's complete Attachments, with their bytes, and reindexes
-   * the Note: a Restore replacing it in place (#57). Uploads to it still
-   * arriving are left to finish. Synchronous, for the Restore's final
-   * transaction; give the space back after it commits. Returns how many went.
+   * Deletes a Note's Attachments, with their bytes, and reindexes the Note: a
+   * Restore replacing it in place (#57), so its Attachments become exactly the
+   * backed-up ones. An upload to it still arriving goes too, and fails with
+   * NoteReplacedError. Synchronous, for the Restore's final transaction; give
+   * the space back after it commits. Returns how many went.
    */
-  deleteComplete(noteId: number): number
+  deleteAllOf(noteId: number): number
 }
 
 /** What an Attachment is before it has a Note. */
@@ -134,6 +136,15 @@ export class NoteDeletedError extends Error {
   }
 }
 
+/** A Restore replaced the upload's Note in place while its bytes were arriving, taking the upload with it (#57). */
+export class NoteReplacedError extends Error {
+  override name = 'NoteReplacedError'
+  readonly statusCode = 409
+  constructor() {
+    super('the note was replaced by a restore while this file was uploading')
+  }
+}
+
 /** An upload still 'uploading' this long after it started is abandoned. */
 export const ABANDONED_AFTER_MS = 60 * 60_000
 export const SWEEP_EVERY_MS = 15 * 60_000
@@ -170,6 +181,44 @@ const FROM = 'attachments a LEFT JOIN display_variants v ON v.attachment_id = a.
 
 /** The variant's filename: the original's, as .webp. */
 const variantFilename = (filename: string) => `${filename.replace(/\.[^./\\]*$/, '') || 'image'}.webp`
+
+/** What a Backup records of a complete Attachment. */
+export interface BackedUpAttachment {
+  id: number
+  noteId: number
+  kind: AttachmentKind
+  filename: string
+  mimeType: string
+  size: number
+  width: number | null
+  height: number | null
+}
+
+/**
+ * Every complete Attachment, by Note then oldest first, read on `db`: a
+ * Backup's own snapshot connection, which the store (bound to the app's) can't use.
+ */
+export function readAttachmentsForBackup(db: Db): BackedUpAttachment[] {
+  return db
+    .prepare<[], BackedUpAttachment>(
+      `SELECT id, note_id AS noteId, kind, filename, mime_type AS mimeType, size, width, height FROM attachments
+       WHERE status = 'complete' ORDER BY note_id, id`,
+    )
+    .all()
+}
+
+/**
+ * Reads an Attachment's chunk `seq` on `db` (a Backup's snapshot connection);
+ * undefined past its last. One .get() per chunk, never .iterate(): an open
+ * iterator would block the connection's other statements, and these reads
+ * span awaits.
+ */
+export function chunkReaderForBackup(db: Db): (attachmentId: number, seq: number) => Buffer | undefined {
+  const select = db
+    .prepare<[number, number], Buffer>('SELECT data FROM attachment_chunks WHERE attachment_id = ? AND seq = ?')
+    .pluck()
+  return (attachmentId, seq) => select.get(attachmentId, seq)
+}
 
 export interface AttachmentStoreOptions {
   log: Pick<FastifyBaseLogger, 'info' | 'warn'>
@@ -213,8 +262,10 @@ export function createAttachmentStore(
     "UPDATE attachments SET note_id = ?, status = 'complete' WHERE id = ? AND status = 'uploading' AND note_id IS NULL",
   )
   const deleteStaged = db.prepare<[number]>("DELETE FROM attachments WHERE id = ? AND status = 'uploading'")
-  // Chunks and display variants go by ON DELETE CASCADE.
-  const deleteCompleteForNote = db.prepare<[number]>("DELETE FROM attachments WHERE note_id = ? AND status = 'complete'")
+  // Chunks and display variants go by ON DELETE CASCADE. Staged rows have no Note, so they stay.
+  const deleteAllForNote = db.prepare<[number], { id: number; status: string }>(
+    'DELETE FROM attachments WHERE note_id = ? RETURNING id, status',
+  )
   // The ids are a JSON array: those of every open Staging's rows.
   const deleteAbandoned = db.prepare<[string, string]>(
     `DELETE FROM attachments WHERE status = 'uploading' AND created_at < ?
@@ -261,8 +312,16 @@ export function createAttachmentStore(
   // Variants are made one at a time: each holds a whole decoded Image in memory.
   const oneAtATime = createSerialQueue()
 
-  /** Why an upload's row went while it was arriving: its Note was deleted, or the sweep took it. */
-  const cutOff = (noteId: number) => (noteExists.get(noteId) ? new UploadAbandonedError() : new NoteDeletedError())
+  // Uploads whose rows a Restore deleted when it replaced their Note, until each hears why.
+  const replacedUploads = new Set<number>()
+
+  /** Why an upload's row went while it was arriving: a Restore replaced its Note, its Note was deleted, or the sweep took it. */
+  const cutOff = (id: number, noteId: number) => {
+    if (replacedUploads.delete(id)) return new NoteReplacedError()
+    return noteExists.get(noteId) ? new UploadAbandonedError() : new NoteDeletedError()
+  }
+  const isCutOff = (err: unknown) =>
+    err instanceof UploadAbandonedError || err instanceof NoteDeletedError || err instanceof NoteReplacedError
 
   /**
    * Streams bytes into a row's 1 MiB chunks and returns the total size. One
@@ -309,11 +368,11 @@ export function createAttachmentStore(
   const held = new Set<number>()
 
   function startStaging(): Staging {
-    const mine = new Set<number>()
+    const stagedIds = new Set<number>()
     return {
       async stage({ kind, filename, mimeType }, bytes) {
         const { id } = insertAttachment.get(null, kind, filename, mimeType, now().toISOString())!
-        mine.add(id)
+        stagedIds.add(id)
         held.add(id)
         try {
           const size = await writeChunks(id, bytes)
@@ -321,23 +380,23 @@ export function createAttachmentStore(
           return id
         } catch (err) {
           deleteStaged.run(id) // its chunks and any variant go with it
-          mine.delete(id)
+          stagedIds.delete(id)
           held.delete(id)
           diskFull(err, { attachmentId: id }, 'a Restore')
           throw err
         }
       },
       complete(id, noteId) {
-        if (!mine.has(id) || completeStaged.run(noteId, id).changes === 0) throw new StagedAttachmentLostError(id)
+        if (!stagedIds.has(id) || completeStaged.run(noteId, id).changes === 0) throw new StagedAttachmentLostError(id)
         searchIndex.reindex(noteId)
       },
       close() {
         let deleted = 0
-        for (const id of mine) {
+        for (const id of stagedIds) {
           deleted += deleteStaged.run(id).changes
           held.delete(id)
         }
-        mine.clear()
+        stagedIds.clear()
         if (deleted > 0) reclaimSpace(db)
       },
     }
@@ -350,12 +409,12 @@ export function createAttachmentStore(
     try {
       const size = await writeChunks(id, bytes)
       const image = kind === 'image' ? await prepare(id, size) : undefined
-      if (!completeAndIndex(size, id, image)) throw cutOff(noteId)
+      if (!completeAndIndex(size, id, image)) throw cutOff(id, noteId)
       return toAttachment(selectComplete.get(id)!)
     } catch (err) {
-      // Swept, or its Note deleted, while it was arriving: its row (and so its
-      // next chunk's parent) is gone.
-      if (!isUploading.get(id)) throw err instanceof UploadAbandonedError || err instanceof NoteDeletedError ? err : cutOff(noteId)
+      // Swept, or its Note deleted or replaced, while it was arriving: its row
+      // (and so its next chunk's parent) is gone.
+      if (!isUploading.get(id)) throw isCutOff(err) ? err : cutOff(id, noteId)
       deleteAttachment.run(id) // its chunks go with it
       diskFull(err, { attachmentId: id, noteId }, 'an upload')
       throw err
@@ -426,10 +485,11 @@ export function createAttachmentStore(
       return () => clearInterval(timer)
     },
     startStaging,
-    deleteComplete(noteId) {
-      const { changes } = deleteCompleteForNote.run(noteId)
-      if (changes > 0) searchIndex.reindex(noteId)
-      return changes
+    deleteAllOf(noteId) {
+      const deleted = deleteAllForNote.all(noteId)
+      for (const { id, status } of deleted) if (status === 'uploading') replacedUploads.add(id)
+      if (deleted.length > 0) searchIndex.reindex(noteId)
+      return deleted.length
     },
   }
 

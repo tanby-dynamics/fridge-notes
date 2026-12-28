@@ -8,7 +8,21 @@
 // both unmatched. Keep existing skips every grouped Note; Replace if newer
 // (#57) picks within each group.
 import { normaliseTitle } from '@fridge-notes/shared'
-import type { ExistingNote, PlannedNote } from './plan.js'
+
+/** What matching and a Restore's plan need of a backed-up Note. */
+export interface PlannedNote {
+  /** null when untitled. */
+  title: string | null
+  /** ISO 8601, UTC. */
+  createdAt: string
+  /** When it was last saved: ISO 8601, UTC. */
+  updatedAt: string
+}
+
+/** What matching and a Restore's plan need of a Note already there. */
+export interface ExistingNote extends PlannedNote {
+  id: number
+}
 
 /** Backed-up Notes that are Duplicates of the same existing Notes. */
 export interface DuplicateGroup<T extends PlannedNote> {

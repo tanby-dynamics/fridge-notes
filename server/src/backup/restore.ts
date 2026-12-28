@@ -11,9 +11,9 @@
 //      Attachment tokens rewritten to the staged ids (ADR 0003), and makes the
 //      staged rows their complete Attachments. In Replace everything (#58) it
 //      then deletes every other Note. Replace if newer (#57) also replaces
-//      existing Notes in place there, deleting their old complete
-//      Attachments; uploads to them still arriving are left to finish, as
-//      they would after another Device's edit. Once it commits, the space
+//      existing Notes in place there, deleting their old Attachments, uploads
+//      to them still arriving included, so each replaced Note's Attachments
+//      are exactly the backed-up ones. Once it commits, the space
 //      anything deleted held is freed.
 //
 // Whatever happens, the Staging is closed, which deletes any row it staged
@@ -23,7 +23,7 @@ import type { Staging, AttachmentStore } from '../attachments/store.js'
 import { reclaimSpace, type Db } from '../db/database.js'
 import type { NotesStore } from '../notes/store.js'
 import type { BackupNoteV1 } from './format.js'
-import { planRestore, summaryOf } from './plan.js'
+import { planRestore } from './plan.js'
 import { openBackup, type BackupFile } from './reader.js'
 
 export interface RestoreDeps {
@@ -44,12 +44,12 @@ export async function restoreBackup({ db, notes, attachments }: RestoreDeps, zip
     for (const { note, existingId } of plan.replace) toReplace.push({ ...(await stageAttachments(backup, staging, note)), existingId })
 
     let replaced = 0
-    let deleted = 0
+    let freedSpace = false
     db.transaction(() => {
       const added: number[] = []
-      for (const { note, newIds } of toAdd) {
-        const id = notes.addRestored({ ...note, body: rewriteTokens(note.body, newIds) })
-        for (const newId of newIds.values()) staging.complete(newId, id)
+      for (const { note, stagedIds } of toAdd) {
+        const id = notes.addRestored(note)
+        for (const stagedId of stagedIds) staging.complete(stagedId, id)
         added.push(id)
       }
       // Replace everything's deletes go in the same transaction as the adds, so
@@ -57,40 +57,40 @@ export async function restoreBackup({ db, notes, attachments }: RestoreDeps, zip
       // adds so the added Notes get ids above the deleted ones: a Device still
       // on a deleted Note must find it gone, not another Note under its id.
       // And before any replace, which would otherwise be deleted with the rest.
-      if (plan.deleteExisting) deleted += notes.deleteAllBut(added)
+      if (plan.deleteExisting && notes.deleteAllBut(added) > 0) freedSpace = true
       // Replace if newer (#57). Checked again here: another Device may have
       // saved the Note, or deleted it, while the Restore staged. Then the
       // backed-up Note is skipped and its staged rows go when Staging closes.
-      for (const { note, newIds, existingId } of toReplace) {
-        if (!notes.replaceRestored(existingId, { ...note, body: rewriteTokens(note.body, newIds) })) continue
-        deleted += attachments.deleteComplete(existingId)
-        for (const newId of newIds.values()) staging.complete(newId, existingId)
+      for (const { note, stagedIds, existingId } of toReplace) {
+        if (!notes.replaceRestored(existingId, note)) continue
+        if (attachments.deleteAllOf(existingId) > 0) freedSpace = true
+        for (const stagedId of stagedIds) staging.complete(stagedId, existingId)
         replaced++
       }
     })()
     // What was deleted goes back to the filesystem once that has committed (ADR 0001).
-    if (deleted > 0) reclaimSpace(db)
-    const summary = summaryOf(plan)
-    return { ...summary, replaced, skipped: summary.skipped + summary.replaced - replaced }
+    if (freedSpace) reclaimSpace(db)
+    // Every backed-up Note was added, replaced one, or was skipped: by the plan, or because it was saved meanwhile.
+    return { added: toAdd.length, replaced, skipped: backup.notes.length - toAdd.length - replaced }
   } finally {
     staging.close()
     backup.close()
   }
 }
 
-/** A backed-up Note whose Attachments are staged, with their ids in the Backup mapped to their new ones. */
+/** A backed-up Note whose Attachments are staged, its body's tokens already pointing at their staged ids. */
 interface StagedNote {
   note: BackupNoteV1
-  newIds: Map<number, number>
+  stagedIds: number[]
 }
 
-/** Stages a backed-up Note's Attachments, one at a time. */
+/** Stages a backed-up Note's Attachments, one at a time, and rewrites its body's tokens to their new ids. */
 async function stageAttachments(backup: BackupFile, staging: Staging, note: BackupNoteV1): Promise<StagedNote> {
   const newIds = new Map<number, number>()
   for (const a of note.attachments) {
     newIds.set(a.id, await staging.stage({ kind: a.kind, filename: a.filename, mimeType: a.mimeType }, backup.attachment(a.id)))
   }
-  return { note, newIds }
+  return { note: { ...note, body: rewriteTokens(note.body, newIds) }, stagedIds: [...newIds.values()] }
 }
 
 /**

@@ -1,3 +1,4 @@
+import { RESTORE_MODE_RULES } from '@fridge-notes/shared'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createNote, getLatestNote, getNote, unarchiveNote, type Note } from './api/notes'
 import { CurrentNote } from './CurrentNote'
@@ -195,7 +196,7 @@ export function App() {
                 onClose={close}
                 onRestored={(mode) => {
                   // Replace everything deleted the Current note: show the Latest edited note, as after a Delete.
-                  if (mode === 'replace-everything') loadDeviceNote().then(showNote, (err: unknown) => setError(String(err)))
+                  if (RESTORE_MODE_RULES[mode].deletesEverything) loadDeviceNote().then(showNote, (err: unknown) => setError(String(err)))
                   else refreshList()
                 }}
               />

@@ -6,6 +6,7 @@ import Database from 'better-sqlite3'
 import { mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import yazl from 'yazl'
 import { openDatabase } from '../src/db/database.js'
 import { migrate, type Migration } from '../src/db/migrator.js'
 import { migrations as realMigrations } from '../src/db/migrations/index.js'
@@ -196,6 +197,28 @@ describe('upgrading a database from before Restore', () => {
     } finally {
       db.close()
     }
+  })
+})
+
+describe('upgrading a database from before restored saves', () => {
+  it('counts every existing Note as saved here: it still wins a tie with a restored Note for the Latest edited note', async () => {
+    // Schema 7 is the last one that doesn't know which saves a Restore made.
+    const { dataDir, id } = databaseWithANoteAt(7)
+    const { app } = await startApp({ dataDir })
+    const { createdAt, updatedAt } = (await app.inject({ method: 'GET', url: `/api/notes/${id}` })).json()
+    const zip = await new Promise<Buffer>((resolve) => {
+      const z = new yazl.ZipFile()
+      const notes = [{ title: 'Tied', body: '', createdAt, updatedAt, archived: false, attachments: [] }]
+      z.addBuffer(Buffer.from(JSON.stringify({ version: 1, createdAt: updatedAt, notes })), 'notes.json')
+      z.end()
+      const parts: Buffer[] = []
+      z.outputStream.on('data', (p: Buffer) => parts.push(p)).on('end', () => resolve(Buffer.concat(parts)))
+    })
+
+    const res = await app.inject({ method: 'POST', url: '/api/restore?mode=keep-both', headers: { 'content-type': 'application/zip' }, payload: zip })
+
+    expect(res.json()).toMatchObject({ added: 1 })
+    expect((await app.inject({ method: 'GET', url: '/api/notes/latest' })).json().id).toBe(id)
   })
 })
 

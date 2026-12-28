@@ -1,18 +1,18 @@
 // Restoring a Backup (#55, #56): POST /api/restore?mode=… takes the zip as its
 // body. Keep both adds every backed-up Note alongside the Notes already there;
-// Keep existing skips the Duplicates; Replace if newer (#57) replaces one in
-// place when its backed-up copy was saved more recently; Replace everything
+// Keep existing skips the Duplicates; Replace if newer (#57) replaces a
+// matching Note in place when its Duplicate was saved more recently; Replace everything
 // (#58) deletes every Note there instead.
 // A Restore applies completely or changes nothing.
 import Database from 'better-sqlite3'
 import { randomBytes } from 'node:crypto'
-import { readdirSync } from 'node:fs'
+import { readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import sharp from 'sharp'
 import { describe, expect, it } from 'vitest'
 import yazl from 'yazl'
-import { archiveNote, createNote, getLatestNote, listIds, multipart, startApp, tick } from './harness.js'
+import { archiveNote, createNote, getLatestNote, listIds, multipart, startApp, tempDataDir, tick } from './harness.js'
 
 type App = Awaited<ReturnType<typeof startApp>>['app']
 
@@ -184,6 +184,17 @@ describe('restoring a Backup into an app that has Notes', () => {
     await createNote(source, 'Newer', '')
     await restore(app, await backupOf(source))
     expect((await getLatestNote(app)).title).toBe('Newer')
+  })
+
+  it('keeps the Latest edited note when a restored Note was saved at the very same moment', async () => {
+    const { app } = await startApp()
+    const mine = await createNote(app, 'Mine', '')
+    const { updatedAt } = (await app.inject({ method: 'GET', url: `/api/notes/${mine}` })).json()
+    const tied = { title: 'Tied', body: '', createdAt: updatedAt, updatedAt, archived: false, attachments: [] }
+
+    expect((await restore(app, await zipOf({ 'notes.json': notesJson([tied]) }))).json()).toMatchObject({ added: 1 })
+
+    expect((await getLatestNote(app)).id).toBe(mine)
   })
 })
 
@@ -386,6 +397,16 @@ describe('a Restore that is refused or fails', () => {
     expect(res.json()).toEqual({ added: 1, replaced: 0, skipped: 0 })
   })
 
+  it('leaves no temporary file behind a crash: the next start deletes it', async () => {
+    const dataDir = tempDataDir()
+    writeFileSync(join(dataDir, 'restore-0f8e2c1a.zip.tmp'), 'half a backup')
+    writeFileSync(join(dataDir, 'restore-notes.txt'), 'not ours')
+
+    await startApp({ dataDir })
+
+    expect(leftovers(dataDir).files).toEqual(['restore-notes.txt'])
+  })
+
   it('refuses a mode it doesn’t know', async () => {
     const { app } = await startApp()
     expect((await restore(app, await zipOf({ 'notes.json': notesJson([]) }), 'merge')).statusCode).toBe(400)
@@ -503,7 +524,7 @@ describe('restoring in Replace if newer', () => {
     expect(await listIds(app, 'old')).toEqual([])
   })
 
-  it('keeps a Duplicate saved more recently than its backed-up copy, and skips the copy', async () => {
+  it('keeps a matching Note saved more recently than its Duplicate, and skips the Duplicate', async () => {
     const source = (await startApp()).app
     await createNote(source, 'Shopping', 'from the backup')
     const zip = await backupOf(source)
@@ -530,6 +551,21 @@ describe('restoring in Replace if newer', () => {
     expect((await getLatestNote(app)).id).toBe(latest)
   })
 
+  it('doesn’t make a replaced Note the Latest edited note when another was saved at the very same moment', async () => {
+    const { app } = await startApp()
+    const latest = await createNote(app, 'Latest', '')
+    await tick()
+    const mine = await createNote(app, 'Shopping', 'mine')
+    await tick()
+    const { updatedAt } = (await save(app, latest, 'Latest', 'saved last')).json()
+    const theirs = { title: 'Shopping', body: 'theirs', createdAt: updatedAt, updatedAt, archived: false, attachments: [] }
+
+    expect((await restore(app, await zipOf({ 'notes.json': notesJson([theirs]) }), 'replace-if-newer')).json()).toMatchObject({ replaced: 1 })
+
+    expect((await app.inject({ method: 'GET', url: `/api/notes/${mine}` })).json()).toMatchObject({ body: 'theirs', updatedAt })
+    expect((await getLatestNote(app)).id).toBe(latest)
+  })
+
   it('that runs out of disk partway leaves the would-be replacement and its Attachments unchanged', async () => {
     let db!: Database.Database
     const { app, dataDir } = await startApp({ configureDatabase: (d) => (db = d) })
@@ -553,7 +589,7 @@ describe('restoring in Replace if newer', () => {
     expect(leftovers(dataDir)).toEqual({ uploading: 0, files: [] })
   })
 
-  it('skips the backed-up copy when another Device saves the Duplicate while the Restore runs', async () => {
+  it('skips the Duplicate when another Device saves the matching Note while the Restore runs', async () => {
     const { app } = await startApp()
     const mine = await createNote(app, 'Big', 'mine')
     await tick()
@@ -566,7 +602,7 @@ describe('restoring in Replace if newer', () => {
 
     let done = false
     const restoring = restore(app, zip, 'replace-if-newer').finally(() => (done = true))
-    // Saved while the Restore is staging, so it's now newer than the backed-up copy.
+    // Saved while the Restore is staging, so it's now newer than its Duplicate.
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(done).toBe(false)
     expect((await save(app, mine, 'Big', 'saved meanwhile')).statusCode).toBe(200)
@@ -576,7 +612,7 @@ describe('restoring in Replace if newer', () => {
     expect((await app.inject({ method: 'GET', url: `/api/notes/${mine}` })).json()).toMatchObject({ body: 'saved meanwhile', attachments: [] })
   })
 
-  it('lets an upload to the replaced Note that is still arriving finish, as one of its Attachments', async () => {
+  it('stops an upload to the replaced Note that is still arriving, so its Attachments are exactly the backed-up ones', async () => {
     const { app, dataDir } = await startApp()
     const { mine, zip } = await newerShopping(app)
     let release!: () => void
@@ -601,8 +637,10 @@ describe('restoring in Replace if newer', () => {
     release()
 
     const late = await uploading
-    expect(late.statusCode).toBe(201)
+    expect(late.statusCode).toBe(409)
+    expect(late.json().message).toMatch(/replaced by a restore/i)
     const after = (await app.inject({ method: 'GET', url: `/api/notes/${mine}` })).json()
-    expect(after.attachments.map((a: { filename: string }) => a.filename).sort()).toEqual(['fridge.png', 'late.txt'])
+    expect(after.attachments.map((a: { filename: string }) => a.filename)).toEqual(['fridge.png'])
+    expect(leftovers(dataDir)).toEqual({ uploading: 0, files: [] })
   })
 })

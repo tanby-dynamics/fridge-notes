@@ -4,8 +4,8 @@
 // in Keep existing (the default), Keep both (#56), Replace if newer (#57) or
 // Replace everything (#58).
 //
-// The specs share one server, so a Restore here adds copies of every spec's
-// Notes, and Replace everything deletes every Note made since its Backup.
+// The specs share one server, so a Restore here adds Duplicates of every
+// spec's Notes, and Replace everything deletes every Note made since its Backup.
 // Specs make their own Notes in each test and never count Notes they didn't
 // make, so that's harmless to the specs that run after.
 import { expect, type APIRequestContext, type Page } from '@playwright/test'
@@ -101,7 +101,7 @@ test('Download backup saves a dated zip holding every Note, Archived notes inclu
   expect(entries.get(`attachments/${attachment.id}`)!.equals(bytes)).toBe(true)
 })
 
-test('a downloaded Backup restores alongside the Notes already there, keeping both copies', async ({ page, request }) => {
+test('a downloaded Backup restores alongside the Notes already there, keeping both of any that match', async ({ page, request }) => {
   const title = unique('Round trip')
   const note = await noteTitled(request, title, 'round trip body')
   const bytes = randomBytes(200_000)
@@ -124,16 +124,16 @@ test('a downloaded Backup restores alongside the Notes already there, keeping bo
   await restore.click()
 
   await expect(dialog.getByRole('status')).toContainText(/Restored: \d+ added, 0 replaced, 0 skipped/)
-  const copies = await notesTitled(request, title)
-  expect(copies).toHaveLength(2)
-  for (const copy of copies) {
-    expect(copy.body).toBe('round trip body')
-    expect(copy.attachments).toEqual([expect.objectContaining({ filename: 'warranty.pdf', size: bytes.length })])
-    const served = await request.get(`/api/attachments/${copy.attachments[0].id}`)
+  const both = await notesTitled(request, title)
+  expect(both).toHaveLength(2)
+  for (const n of both) {
+    expect(n.body).toBe('round trip body')
+    expect(n.attachments).toEqual([expect.objectContaining({ filename: 'warranty.pdf', size: bytes.length })])
+    const served = await request.get(`/api/attachments/${n.attachments[0].id}`)
     expect(Buffer.from(await served.body()).equals(bytes)).toBe(true)
   }
   await dialog.getByRole('button', { name: 'Close' }).click()
-  // The list shows the restored copy without a reload.
+  // The list shows the restored Note without a reload.
   await expect((await openList(page)).row(title)).toHaveCount(2)
 })
 

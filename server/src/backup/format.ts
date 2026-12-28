@@ -64,7 +64,8 @@ export const NOT_A_BACKUP = 'This file isn’t a backup made by fridge-notes, or
 export const NEWER_BACKUP =
   'This backup was made by a newer version of fridge-notes: update this server to restore it'
 
-const notABackup = (why: string) => new BackupRefusedError(`${NOT_A_BACKUP} (${why})`)
+/** A refusal because the file isn't a Backup, or is a damaged one, saying `why`. */
+export const notABackup = (why: string) => new BackupRefusedError(`${NOT_A_BACKUP} (${why})`)
 
 /**
  * Reads notes.json, at any format version up to CURRENT_VERSION, as the
