@@ -6,13 +6,13 @@
 // A Restore applies completely or changes nothing.
 import Database from 'better-sqlite3'
 import { randomBytes } from 'node:crypto'
-import { readdirSync } from 'node:fs'
+import { readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import sharp from 'sharp'
 import { describe, expect, it } from 'vitest'
 import yazl from 'yazl'
-import { archiveNote, createNote, getLatestNote, listIds, multipart, startApp, tick } from './harness.js'
+import { archiveNote, createNote, getLatestNote, listIds, multipart, startApp, tempDataDir, tick } from './harness.js'
 
 type App = Awaited<ReturnType<typeof startApp>>['app']
 
@@ -395,6 +395,16 @@ describe('a Restore that is refused or fails', () => {
     const { app } = await startApp()
     const res = await restore(app, await zipOf({ 'notes.json': notesJson([note([listAttachment])]), 'attachments/7': 'list' }))
     expect(res.json()).toEqual({ added: 1, replaced: 0, skipped: 0 })
+  })
+
+  it('leaves no temporary file behind a crash: the next start deletes it', async () => {
+    const dataDir = tempDataDir()
+    writeFileSync(join(dataDir, 'restore-0f8e2c1a.zip.tmp'), 'half a backup')
+    writeFileSync(join(dataDir, 'restore-notes.txt'), 'not ours')
+
+    await startApp({ dataDir })
+
+    expect(leftovers(dataDir).files).toEqual(['restore-notes.txt'])
   })
 
   it('refuses a mode it doesn’t know', async () => {
