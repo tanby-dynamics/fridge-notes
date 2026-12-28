@@ -14,6 +14,7 @@ import { documentToText, textToDocument, TITLE_NODE } from '../note-text/convert
 import { EnterOnly } from './enter'
 import { AttachmentsContext } from './attachments-context'
 import { FileNode } from './files'
+import { Headings } from './headings'
 import { InsertMenu } from './InsertMenu'
 import { useImageStrip } from './ImageStrip'
 import { ImageNode, ImageViewContext } from './images'
@@ -69,6 +70,7 @@ export function NoteEditor({
       Document.extend({ content: 'title block+' }),
       Title,
       ListParagraph,
+      Headings,
       Text,
       Links,
       UndoRedo,

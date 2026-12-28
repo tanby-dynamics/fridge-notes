@@ -10,6 +10,7 @@ import { KINDS, kindOfNode } from '../attachment-kinds'
 import { FilePillLabel, filePillClass } from '../editor/FilePill'
 import { NoteImage } from '../editor/NoteImage'
 import { textToDocument } from '../note-text/convert'
+import { headingClass, headingLevel, outlineLevel } from '../note-text/headings'
 import { listMarker } from '../note-text/lists'
 
 /**
@@ -72,6 +73,16 @@ export function PrintedNote({ note, options }: { note: PrintableNote; options: P
     // An empty paragraph keeps its line, and a list item shows its bullet,
     // number or checkbox, as in the editor.
     const list = typeof b.attrs?.listMarker === 'string' ? listMarker(b.attrs.listMarker) : null
+    // A heading keeps its hashes, as in the editor.
+    const level = list ? null : headingLevel(b.content?.[0]?.text ?? '')
+    if (level) {
+      const Heading = `h${outlineLevel(level)}` as const
+      return (
+        <Heading key={key} className={headingClass(level)}>
+          {b.content?.map(inline)}
+        </Heading>
+      )
+    }
     return (
       <p key={key} className={list ? 'note-list-item' : undefined} data-marker={list?.shown}>
         {list?.kind === 'checkbox' && (
