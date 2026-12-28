@@ -34,7 +34,7 @@ _Avoid_: Hidden note, trashed note, deleted note
 
 **Unarchive**:
 To make an **Archived note** an ordinary **Note** again. Like archiving, it does not count as an edit.
-_Avoid_: Restore, unhide
+_Avoid_: Restore (that is loading a **Backup**), unhide
 
 **Attachment**:
 A file stored with a **Note** and referenced from its text. Either an **Image** or a **File**. A file becomes an Attachment only once its upload completes; a half-finished upload is not one. It lasts until its **Note** is deleted, even after its reference is removed from the text.
@@ -51,3 +51,15 @@ _Avoid_: Document, binary
 **Link**:
 A URL that appears in a **Note**'s text and is made clickable. It is not stored by the app beyond the text itself. Only addresses that start with `http://`, `https://` or `www.` count as Links.
 _Avoid_: URL, hyperlink, bookmark
+
+**Backup**:
+A downloaded file holding a copy of every **Note**, **Archived notes** included, with their **Attachments**. It is a snapshot taken at one moment, not kept in step with later edits.
+_Avoid_: Export, dump, archive
+
+**Restore**:
+To load a **Backup**'s **Notes** into the app, merging them with the Notes already there or replacing them all. It is all or nothing: if it fails, no Note changes.
+_Avoid_: Import, upload, unarchive
+
+**Duplicate**:
+A **Note** in a **Backup** that matches a Note already in the app: both have the same **Title**, ignoring letter case and spaces at either end, or both are untitled and were created at the same moment. A titled Note is never a Duplicate of an untitled one.
+_Avoid_: Conflict, clash, copy
