@@ -54,7 +54,7 @@ test('until a theme is chosen the app follows the device, including when it chan
   expect(await page.evaluate(() => localStorage.getItem('fridge-notes.theme'))).toBeNull()
 })
 
-test('the app menu ends with a link to the website, which opens in a new tab and closes the menu', async ({
+test('the app menu links to the website, which opens in a new tab and closes the menu', async ({
   page,
   context,
 }) => {
@@ -72,6 +72,27 @@ test('the app menu ends with a link to the website, which opens in a new tab and
   await link.click()
   const tab = await popup
   await expect(tab).toHaveURL(/^https:\/\/fridgenotes\.tanbydynamics\.co\/?$/)
+  await expect(menu).toBeHidden()
+})
+
+test('the app menu ends with a Support link to GitHub Issues, which opens in a new tab and closes the menu', async ({
+  page,
+  context,
+}) => {
+  // Answered here, so the test never depends on GitHub being up.
+  await context.route('https://github.com/**', (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<title>Issues</title>' }),
+  )
+  await page.goto('/')
+  const menu = await openAppMenu(page)
+  const link = menu.getByRole('menuitem').last()
+  await expect(link).toHaveAccessibleName('Support')
+  await expect(link).toHaveAttribute('target', '_blank')
+
+  const popup = context.waitForEvent('page')
+  await link.click()
+  const tab = await popup
+  await expect(tab).toHaveURL('https://github.com/tanby-dynamics/fridge-notes/issues')
   await expect(menu).toBeHidden()
 })
 

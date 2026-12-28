@@ -1,11 +1,13 @@
 // The app menu: the app icon left of the search box, opening the Dark mode
-// toggle and, at the bottom, a link to the project's website. The toggle leaves
-// the menu open, to show its new state; the link, an outside tap and Escape close it.
+// toggle and, at the bottom, links to the project's website and its GitHub
+// Issues for support. The toggle leaves the menu open, to show its new state; a
+// link, an outside tap and Escape close it.
 import { useRef, useState } from 'react'
 import type { Theme } from '../theme'
 import { useDismiss } from '../use-dismiss'
 
 const WEBSITE_URL = 'https://fridgenotes.tanbydynamics.co'
+const SUPPORT_URL = 'https://github.com/tanby-dynamics/fridge-notes/issues'
 
 export interface AppMenuProps {
   theme: Theme
@@ -60,6 +62,17 @@ export function AppMenu({ theme, onThemeChange }: AppMenuProps) {
             onClick={() => setOpen(false)}
           >
             Fridge Notes website
+            <span aria-hidden="true">↗</span>
+          </a>
+          <a
+            href={SUPPORT_URL}
+            target="_blank"
+            rel="noopener"
+            role="menuitem"
+            className="flex w-full items-center justify-between px-4 py-3 text-left hover:bg-stone-50 dark:hover:bg-stone-800"
+            onClick={() => setOpen(false)}
+          >
+            Support
             <span aria-hidden="true">↗</span>
           </a>
         </div>
