@@ -77,3 +77,7 @@ export const deleteNote = (id: number): Promise<Note> =>
  */
 export const archiveNote = (id: number): Promise<Note> =>
   connection.fetch(`/api/notes/${id}/archive`, { method: 'POST' }).then((r) => json<Note>(r))
+
+/** Makes an Archived note an ordinary Note again, for everyone. Not an edit. Returns the Note. */
+export const unarchiveNote = (id: number): Promise<Note> =>
+  connection.fetch(`/api/notes/${id}/unarchive`, { method: 'POST' }).then((r) => json<Note>(r))

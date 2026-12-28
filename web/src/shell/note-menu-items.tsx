@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react'
 import { archiveNote, deleteNote, type Note } from '../api/notes'
 import { noteLabel } from '@fridge-notes/shared'
-import { ArchiveIcon, AttachmentsIcon, DeleteIcon, ExportPdfIcon, type Icon } from '../icons'
+import { ArchiveIcon, AttachmentsIcon, DeleteIcon, ExportPdfIcon, UnarchiveIcon, type Icon } from '../icons'
 import { exportPdf } from '../pdf/export'
 import { AttachmentsSheet } from './AttachmentsSheet'
 import { DeleteNoteDialog } from './DeleteNoteDialog'
@@ -36,14 +36,23 @@ export interface NoteMenuContext {
   openDialog: (render: (close: () => void) => ReactNode) => void
   /** Shows a short message at the top of the screen for a few seconds. */
   showMessage: (message: ReactNode) => void
+  /** It's an Archived note, as this Device last heard. */
+  archived: boolean
+  /** Unarchives it and stays on it (the same as the notice's Unarchive). */
+  unarchive: () => void
 }
 
 /**
  * The Note's items, in the order shown after New note: Attachments and links,
- * Export PDF, Archive, Delete note (danger).
+ * Export PDF, Archive (Unarchive on an Archived note), Delete note (danger).
  */
 export function noteMenuItems(context: NoteMenuContext): NoteMenuItem[] {
-  return [attachmentsItem(context), exportPdfItem(context), archiveItem(context), deleteNoteItem(context)]
+  return [
+    attachmentsItem(context),
+    exportPdfItem(context),
+    context.archived ? unarchiveItem(context) : archiveItem(context),
+    deleteNoteItem(context),
+  ]
 }
 
 function attachmentsItem({ note, label, flush, openDialog }: NoteMenuContext): NoteMenuItem {
@@ -78,6 +87,10 @@ function archiveItem({ note, label, flush, showNote, showMessage }: NoteMenuCont
       )
     },
   }
+}
+
+function unarchiveItem({ unarchive }: NoteMenuContext): NoteMenuItem {
+  return { key: 'unarchive', label: 'Unarchive', icon: UnarchiveIcon, onSelect: unarchive }
 }
 
 function deleteNoteItem({ note, label, flush, showNote, openDialog, showMessage }: NoteMenuContext): NoteMenuItem {
