@@ -185,6 +185,17 @@ describe('restoring a Backup into an app that has Notes', () => {
     await restore(app, await backupOf(source))
     expect((await getLatestNote(app)).title).toBe('Newer')
   })
+
+  it('keeps the Latest edited note when a restored Note was saved at the very same moment', async () => {
+    const { app } = await startApp()
+    const mine = await createNote(app, 'Mine', '')
+    const { updatedAt } = (await app.inject({ method: 'GET', url: `/api/notes/${mine}` })).json()
+    const tied = { title: 'Tied', body: '', createdAt: updatedAt, updatedAt, archived: false, attachments: [] }
+
+    expect((await restore(app, await zipOf({ 'notes.json': notesJson([tied]) }))).json()).toMatchObject({ added: 1 })
+
+    expect((await getLatestNote(app)).id).toBe(mine)
+  })
 })
 
 /** Rows and free pages left in the database, read directly. */
@@ -527,6 +538,21 @@ describe('restoring in Replace if newer', () => {
     await restore(app, zip, 'replace-if-newer')
     await app.inject({ method: 'POST', url: `/api/notes/${mine}/unarchive` })
 
+    expect((await getLatestNote(app)).id).toBe(latest)
+  })
+
+  it('doesn’t make a replaced Note the Latest edited note when another was saved at the very same moment', async () => {
+    const { app } = await startApp()
+    const latest = await createNote(app, 'Latest', '')
+    await tick()
+    const mine = await createNote(app, 'Shopping', 'mine')
+    await tick()
+    const { updatedAt } = (await save(app, latest, 'Latest', 'saved last')).json()
+    const theirs = { title: 'Shopping', body: 'theirs', createdAt: updatedAt, updatedAt, archived: false, attachments: [] }
+
+    expect((await restore(app, await zipOf({ 'notes.json': notesJson([theirs]) }), 'replace-if-newer')).json()).toMatchObject({ replaced: 1 })
+
+    expect((await app.inject({ method: 'GET', url: `/api/notes/${mine}` })).json()).toMatchObject({ body: 'theirs', updatedAt })
     expect((await getLatestNote(app)).id).toBe(latest)
   })
 

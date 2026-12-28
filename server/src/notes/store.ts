@@ -134,23 +134,24 @@ export function createNotesStore(
     `INSERT INTO notes (title, body, created_at, updated_at) VALUES (NULL, '', ?, ?) RETURNING *`,
   )
   const insertRestored = db.prepare<[string | null, string, string, string, string | null], { id: number }>(
-    `INSERT INTO notes (title, body, created_at, updated_at, archived_at) VALUES (?, ?, ?, ?, ?) RETURNING id`,
+    `INSERT INTO notes (title, body, created_at, updated_at, archived_at, restored) VALUES (?, ?, ?, ?, ?, 1) RETURNING id`,
   )
   const selectAll = db.prepare<[], NoteRow>('SELECT * FROM notes ORDER BY id')
   // An archived Note that stays archived keeps when it was archived.
   const replaceWithRestored = db.prepare<[string | null, string, string, number, string, number, string]>(
-    `UPDATE notes SET title = ?, body = ?, updated_at = ?, revision = revision + 1,
+    `UPDATE notes SET title = ?, body = ?, updated_at = ?, revision = revision + 1, restored = 1,
        archived_at = CASE WHEN ? THEN coalesce(archived_at, ?) ELSE NULL END
      WHERE id = ? AND updated_at < ?`,
   )
   const updateNote = db.prepare<[string | null, string, string, number], NoteRow>(
-    `UPDATE notes SET title = ?, body = ?, updated_at = ?, revision = revision + 1
+    `UPDATE notes SET title = ?, body = ?, updated_at = ?, revision = revision + 1, restored = 0
      WHERE id = ? RETURNING *`,
   )
 
   // The Latest edited note: saved or created most recently (updated_at starts
-  // as created_at), and never an Archived note.
-  const LATEST_EDITED_FIRST = 'ORDER BY updated_at DESC, id DESC'
+  // as created_at), and never an Archived note. A Note whose save time came
+  // from a Backup loses a tie with one saved here (migration 8).
+  const LATEST_EDITED_FIRST = 'ORDER BY updated_at DESC, restored ASC, id DESC'
   const selectLatestEdited = db.prepare<[], NoteRow>(
     `SELECT * FROM notes WHERE archived_at IS NULL ${LATEST_EDITED_FIRST} LIMIT 1`,
   )
