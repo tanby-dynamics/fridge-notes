@@ -1,7 +1,7 @@
 // Backup/Restore (#53): the app menu opens a dialog. Its Backup section's
 // "Download backup" saves fridge-notes-YYYY-MM-DD.zip, a zip of notes.json and
 // each Attachment's bytes (ADR 0004). Its Restore section loads one back (#55),
-// in Keep existing (the default) or Keep both (#56).
+// in Keep existing (the default), Keep both (#56) or Replace if newer (#57).
 //
 // The specs share one server, so a Restore here adds copies of every spec's
 // Notes. Specs never count Notes they didn't make, so that's harmless.
@@ -9,7 +9,8 @@ import { expect, type APIRequestContext, type Page } from '@playwright/test'
 import { randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import yauzl from 'yauzl'
-import { noteTitled, openAppMenu, openList, resetLatestNote, test, unique } from './support'
+import { png } from './png'
+import { editor, noteTitled, openAppMenu, openList, regainFocus, resetLatestNote, test, unique } from './support'
 
 test.beforeEach(async ({ request }) => {
   await resetLatestNote(request)
@@ -187,7 +188,7 @@ test('while a Restore runs the dialog shows progress and can’t be closed, and 
   await expect(dialog).toBeHidden()
 })
 
-type RestoredNote = { title: string | null; body: string; attachments: Array<{ id: number; filename: string; size: number }> }
+type RestoredNote = { id: number; title: string | null; body: string; attachments: Array<{ id: number; filename: string; size: number }> }
 
 /** Every Note with this Title, Archived notes included, as the API returns it. */
 async function notesTitled(request: APIRequestContext, title: string): Promise<RestoredNote[]> {
@@ -195,3 +196,53 @@ async function notesTitled(request: APIRequestContext, title: string): Promise<R
   const ids = list.filter((n) => n.title === title).map((n) => n.id)
   return Promise.all(ids.map(async (id) => (await request.get(`/api/notes/${id}`)).json()))
 }
+
+test('Replace if newer replaces a matching Note in place, and a Device that has it open sees it changed elsewhere', async ({
+  page,
+  request,
+  anotherDevice,
+}) => {
+  const title = unique('Replaced')
+  const image = async (noteId: number, name: string) => {
+    const res = await request.post(`/api/notes/${noteId}/attachments?kind=image`, {
+      multipart: { file: { name, mimeType: 'image/png', buffer: png(60, 40) } },
+    })
+    expect(res.status()).toBe(201)
+    return `[[attachment:${(await res.json()).id}]]`
+  }
+  // Mine, and a Duplicate saved after it, which only the Backup keeps.
+  const mine = await noteTitled(request, title, 'older text')
+  const mineImage = await image(mine.id, 'older.png')
+  expect((await request.put(`/api/notes/${mine.id}`, { data: { title, body: `older text\n${mineImage}` } })).ok()).toBe(true)
+  await page.waitForTimeout(5)
+  const newer = await noteTitled(request, title.toLowerCase(), 'newer text')
+  const newerImage = await image(newer.id, 'newer.png')
+  expect((await request.put(`/api/notes/${newer.id}`, { data: { title: title.toLowerCase(), body: `newer text\n${newerImage}` } })).ok()).toBe(true)
+  const backup = Buffer.from(await (await request.get('/api/backup')).body())
+  expect((await request.delete(`/api/notes/${newer.id}`)).ok()).toBe(true)
+
+  // This Device has mine open: it's the Latest edited note again.
+  await page.goto('/')
+  await expect(editor(page).root.getByRole('img', { name: 'older.png' })).toBeVisible()
+
+  const other = await anotherDevice()
+  await other.goto('/')
+  const dialog = await openBackupRestore(other)
+  await dialog.getByLabel('Backup file').setInputFiles({ name: 'backup.zip', mimeType: 'application/zip', buffer: backup })
+  await dialog.getByRole('radio', { name: 'Replace if newer' }).check()
+  await dialog.getByRole('button', { name: 'Restore', exact: true }).click()
+  await expect(dialog.getByRole('status')).toContainText(/Restored: \d+ added, 1 replaced, \d+ skipped/)
+
+  const [replaced, ...others] = await notesTitled(request, title.toLowerCase())
+  expect(others).toEqual([])
+  expect(await notesTitled(request, title)).toEqual([])
+  expect(replaced).toMatchObject({ id: mine.id, body: expect.stringMatching(/^newer text\n\[\[attachment:\d+\]\]$/) })
+  expect(replaced.attachments.map((a) => a.filename)).toEqual(['newer.png'])
+
+  await regainFocus(page)
+  const banner = page.getByRole('status').filter({ hasText: /changed elsewhere/i })
+  await expect(banner).toBeVisible()
+  await banner.getByRole('button', { name: 'Reload' }).click()
+  await expect(editor(page).root.getByRole('img', { name: 'newer.png' })).toBeVisible()
+  await expect(editor(page).root.getByRole('img', { name: 'older.png' })).toHaveCount(0)
+})
