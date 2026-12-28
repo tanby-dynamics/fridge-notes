@@ -17,12 +17,24 @@ One browser on one machine. Each Device remembers its own **Current note**; tabs
 _Avoid_: Client, user, session
 
 **Current note**:
-The one **Note** a **Device** shows. Each Device remembers its own; when it has none, or the one it remembers no longer exists, it shows the **Latest edited note**, which then becomes its Current note. Opening or creating a **Note** makes it that Device's Current note, and no other Device's. Deleting it moves the Device to the Latest edited note.
+The one **Note** a **Device** shows. Each Device remembers its own; when it has none, or the one it remembers no longer exists, it shows the **Latest edited note**, which then becomes its Current note. Opening or creating a **Note** makes it that Device's Current note, and no other Device's. Deleting or **Archiving** it moves the Device to the Latest edited note.
 _Avoid_: Active note, selected note, open note
 
 **Latest edited note**:
-The **Note** most recently created or saved, by anyone. When there are no Notes, a new empty one is made to be it.
+The **Note** most recently created or saved, by anyone, that is not an **Archived note**. When there is no such Note, a new empty one is made to be it.
 _Avoid_: Most recent note, newest note
+
+**Archive**:
+To put a **Note** away without losing it: it becomes an **Archived note**. Archiving does not change the Note's text and does not count as an edit. Unlike deleting, it can be undone with **Unarchive**.
+_Avoid_: Hide, trash, soft-delete
+
+**Archived note**:
+A **Note** that has been **Archived**. It is left out of the notes list and search unless the list is showing Archived notes. It can still be opened and edited, and it keeps its **Attachments**.
+_Avoid_: Hidden note, trashed note, deleted note
+
+**Unarchive**:
+To make an **Archived note** an ordinary **Note** again. Like archiving, it does not count as an edit.
+_Avoid_: Restore, unhide
 
 **Attachment**:
 A file stored with a **Note** and referenced from its text. Either an **Image** or a **File**. A file becomes an Attachment only once its upload completes; a half-finished upload is not one. It lasts until its **Note** is deleted, even after its reference is removed from the text.
