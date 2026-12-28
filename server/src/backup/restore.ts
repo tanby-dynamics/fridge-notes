@@ -1,0 +1,75 @@
+// Restoring a Backup (#55): applies completely or changes no Note, without
+// holding the database's write lock for long, so other Devices keep saving.
+//
+//   1. Open and check the zip (reader.ts) before writing anything.
+//   2. Plan what to do with each backed-up Note (plan.ts), against the Notes
+//      there now: those are the "Notes there before the Restore started".
+//   3. Stage the Attachments of every Note the plan keeps: their bytes go in
+//      as 'uploading' rows with no Note, a chunk per statement (see the
+//      Attachment store's Staging). Images' display variants are made here.
+//   4. One short, synchronous final transaction adds the Notes, with their
+//      Attachment tokens rewritten to the staged ids (ADR 0003), and makes the
+//      staged rows their complete Attachments.
+//
+// Whatever happens, the Staging is closed, which deletes any row it staged
+// but didn't complete. If the process dies first, the sweep deletes them.
+import { attachmentToken, splitAtTokens, type RestoreMode, type RestoreSummary } from '@fridge-notes/shared'
+import type { Staging, AttachmentStore } from '../attachments/store.js'
+import type { Db } from '../db/database.js'
+import type { NotesStore } from '../notes/store.js'
+import type { BackupNoteV1 } from './format.js'
+import { planRestore, summaryOf } from './plan.js'
+import { openBackup, type BackupFile } from './reader.js'
+
+export interface RestoreDeps {
+  db: Db
+  notes: NotesStore
+  attachments: AttachmentStore
+}
+
+/** Restores the Backup at `zipPath` in `mode`. Rejects with BackupRefusedError, having changed nothing, when it can't be read. */
+export async function restoreBackup({ db, notes, attachments }: RestoreDeps, zipPath: string, mode: RestoreMode): Promise<RestoreSummary> {
+  const backup = await openBackup(zipPath)
+  const staging = attachments.startStaging()
+  try {
+    const plan = planRestore(mode, backup.notes, notes.all())
+    const toAdd: StagedNote[] = []
+    for (const note of plan.add) toAdd.push(await stageAttachments(backup, staging, note))
+
+    db.transaction(() => {
+      for (const { note, newIds } of toAdd) {
+        const id = notes.addRestored({ ...note, body: rewriteTokens(note.body, newIds) })
+        for (const newId of newIds.values()) staging.complete(newId, id)
+      }
+    })()
+    return summaryOf(plan)
+  } finally {
+    staging.close()
+    backup.close()
+  }
+}
+
+/** A backed-up Note whose Attachments are staged, with their ids in the Backup mapped to their new ones. */
+interface StagedNote {
+  note: BackupNoteV1
+  newIds: Map<number, number>
+}
+
+/** Stages a backed-up Note's Attachments, one at a time. */
+async function stageAttachments(backup: BackupFile, staging: Staging, note: BackupNoteV1): Promise<StagedNote> {
+  const newIds = new Map<number, number>()
+  for (const a of note.attachments) {
+    newIds.set(a.id, await staging.stage({ kind: a.kind, filename: a.filename, mimeType: a.mimeType }, backup.attachment(a.id)))
+  }
+  return { note, newIds }
+}
+
+/**
+ * The body with the Note's own Attachment tokens pointing at their new ids.
+ * Tokens for any other id were literal text in the Backup and stay so.
+ */
+export function rewriteTokens(body: string, newIds: ReadonlyMap<number, number>): string {
+  return splitAtTokens(body, (id) => newIds.has(id))
+    .map((s) => ('text' in s ? s.text : attachmentToken(newIds.get(s.attachmentId)!)))
+    .join('')
+}

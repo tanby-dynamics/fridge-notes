@@ -60,6 +60,22 @@ export interface NotesStore {
    * the unarchiving Device to stay on. undefined when there's no such Note.
    */
   unarchive(id: number): Note | undefined
+  /** Every Note, Archived notes included, oldest first: what a Restore compares backed-up Notes with. */
+  all(): Note[]
+  /**
+   * Adds a Note from a Backup, keeping its creation and save times: a Restore
+   * isn't an edit. Synchronous, for a Restore's final transaction; returns the
+   * new Note's id. An archived one is archived as of now.
+   */
+  addRestored(note: RestoredNote): number
+}
+
+/** A Note as a Restore adds it. */
+export interface RestoredNote extends NoteText {
+  /** ISO 8601, UTC, kept exactly. */
+  createdAt: string
+  updatedAt: string
+  archived: boolean
 }
 
 
@@ -99,6 +115,10 @@ export function createNotesStore(
   const insertNote = db.prepare<[string, string], NoteRow>(
     `INSERT INTO notes (title, body, created_at, updated_at) VALUES (NULL, '', ?, ?) RETURNING *`,
   )
+  const insertRestored = db.prepare<[string | null, string, string, string, string | null], { id: number }>(
+    `INSERT INTO notes (title, body, created_at, updated_at, archived_at) VALUES (?, ?, ?, ?, ?) RETURNING id`,
+  )
+  const selectAll = db.prepare<[], NoteRow>('SELECT * FROM notes ORDER BY id')
   const updateNote = db.prepare<[string | null, string, string, number], NoteRow>(
     `UPDATE notes SET title = ?, body = ?, updated_at = ?, revision = revision + 1
      WHERE id = ? RETURNING *`,
@@ -189,7 +209,16 @@ export function createNotesStore(
     return latestEdited()
   })
 
+  // The Note and its search row are added together.
+  const addRestored = db.transaction(({ title, body, createdAt, updatedAt, archived }: RestoredNote): number => {
+    const { id } = insertRestored.get(normaliseTitle(title), body, createdAt, updatedAt, archived ? now().toISOString() : null)!
+    searchIndex.reindex(id)
+    return id
+  })
+
   return {
+    all: () => selectAll.all().map(toNote),
+    addRestored: (note) => addRestored(note),
     latestEdited: () => latestEdited(),
     create: () => create(),
     list: (options) => list(options),

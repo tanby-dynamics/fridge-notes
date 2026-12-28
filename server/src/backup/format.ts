@@ -54,5 +54,73 @@ export interface BackupAttachmentV1 {
   height: number | null
 }
 
+/** A Restore was refused before it changed anything: the file isn't a Backup this app can read. */
+export class BackupRefusedError extends Error {
+  override name = 'BackupRefusedError'
+  readonly statusCode = 400
+}
+
+export const NOT_A_BACKUP = 'This file isn’t a backup made by fridge-notes, or it’s damaged'
+export const NEWER_BACKUP =
+  'This backup was made by a newer version of fridge-notes: update this server to restore it'
+
+const notABackup = (why: string) => new BackupRefusedError(`${NOT_A_BACKUP} (${why})`)
+
+/**
+ * Reads notes.json, at any format version up to CURRENT_VERSION, as the
+ * current version's shape. Throws BackupRefusedError for anything else.
+ */
+export function readNotesJson(text: string): BackupV1 {
+  let json: unknown
+  try {
+    json = JSON.parse(text)
+  } catch {
+    throw notABackup('notes.json isn’t JSON')
+  }
+  const version = isObject(json) ? json.version : undefined
+  if (typeof version === 'number' && Number.isInteger(version) && version > CURRENT_VERSION) {
+    throw new BackupRefusedError(NEWER_BACKUP)
+  }
+  const reader = typeof version === 'number' ? readers[version] : undefined
+  if (!reader) throw notABackup('notes.json has no format version this app knows')
+  return reader(json)
+}
+
+/** One reader per format version, each turning that version into the current shape. Never edit a released one. */
+const readers: Record<number, (json: unknown) => BackupV1> = {
+  1: (json) => {
+    const shaped =
+      isObject(json) &&
+      typeof json.createdAt === 'string' &&
+      Array.isArray(json.notes) &&
+      json.notes.every(
+        (n) =>
+          isObject(n) &&
+          (n.title === null || typeof n.title === 'string') &&
+          typeof n.body === 'string' &&
+          typeof n.createdAt === 'string' &&
+          typeof n.updatedAt === 'string' &&
+          typeof n.archived === 'boolean' &&
+          Array.isArray(n.attachments) &&
+          n.attachments.every(
+            (a) =>
+              isObject(a) &&
+              Number.isInteger(a.id) &&
+              (a.kind === 'image' || a.kind === 'file') &&
+              typeof a.filename === 'string' &&
+              typeof a.mimeType === 'string' &&
+              Number.isInteger(a.size) &&
+              (a.width === null || Number.isInteger(a.width)) &&
+              (a.height === null || Number.isInteger(a.height)),
+          ),
+      )
+    if (!shaped) throw notABackup('notes.json isn’t in the shape of format version 1')
+    return json as unknown as BackupV1
+  },
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
 /** The `fridge-notes-YYYY-MM-DD.zip` a Backup downloads as. */
 export const backupFilename = (date: string): string => `fridge-notes-${date}.zip`
