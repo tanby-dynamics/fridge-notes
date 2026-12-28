@@ -82,6 +82,15 @@ export const RESTORE_PATH = '/api/restore'
 export const RESTORE_MODES = ['keep-existing', 'replace-if-newer', 'keep-both', 'replace-everything'] as const
 export type RestoreMode = (typeof RESTORE_MODES)[number]
 
+/** What each mode means beyond its own matching rules, for the server and the web alike. */
+export const RESTORE_MODE_RULES: Record<RestoreMode, { deletesEverything: boolean }> = {
+  'keep-existing': { deletesEverything: false },
+  'replace-if-newer': { deletesEverything: false },
+  'keep-both': { deletesEverything: false },
+  /** Every Note there goes, Archived notes included, so it's confirmed first and the Current note goes too. */
+  'replace-everything': { deletesEverything: true },
+}
+
 /** The mode the Restore section starts with. */
 export const DEFAULT_RESTORE_MODE: RestoreMode = 'keep-existing'
 

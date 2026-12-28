@@ -7,7 +7,7 @@
 // Replace everything (#58) first asks to confirm deleting every Note here.
 // It slides up on a phone and is centred from `sm` up; tapping the backdrop,
 // Close or Escape closes it, except while a Restore runs.
-import { DEFAULT_RESTORE_MODE, RESTORE_MODES, type RestoreMode, type RestoreSummary } from '@fridge-notes/shared'
+import { DEFAULT_RESTORE_MODE, RESTORE_MODE_RULES, RESTORE_MODES, type RestoreMode, type RestoreSummary } from '@fridge-notes/shared'
 import { useEffect, useId, useState } from 'react'
 import { backupUrl, restoreBackup } from '../api/backup'
 import { listNotes } from '../api/notes'
@@ -77,7 +77,7 @@ export function BackupRestoreDialog({ onClose, onRestored }: BackupRestoreDialog
   }
   // Replace everything says how many Notes it will delete, counted now, Archived notes included.
   const start = () => {
-    if (mode !== 'replace-everything') return run()
+    if (!RESTORE_MODE_RULES[mode].deletesEverything) return run()
     listNotes({ includeArchived: true }).then((all) => setRestore({ step: 'confirming', count: all.length }), failed)
   }
 

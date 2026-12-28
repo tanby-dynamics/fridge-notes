@@ -368,11 +368,11 @@ export function createAttachmentStore(
   const held = new Set<number>()
 
   function startStaging(): Staging {
-    const mine = new Set<number>()
+    const stagedIds = new Set<number>()
     return {
       async stage({ kind, filename, mimeType }, bytes) {
         const { id } = insertAttachment.get(null, kind, filename, mimeType, now().toISOString())!
-        mine.add(id)
+        stagedIds.add(id)
         held.add(id)
         try {
           const size = await writeChunks(id, bytes)
@@ -380,23 +380,23 @@ export function createAttachmentStore(
           return id
         } catch (err) {
           deleteStaged.run(id) // its chunks and any variant go with it
-          mine.delete(id)
+          stagedIds.delete(id)
           held.delete(id)
           diskFull(err, { attachmentId: id }, 'a Restore')
           throw err
         }
       },
       complete(id, noteId) {
-        if (!mine.has(id) || completeStaged.run(noteId, id).changes === 0) throw new StagedAttachmentLostError(id)
+        if (!stagedIds.has(id) || completeStaged.run(noteId, id).changes === 0) throw new StagedAttachmentLostError(id)
         searchIndex.reindex(noteId)
       },
       close() {
         let deleted = 0
-        for (const id of mine) {
+        for (const id of stagedIds) {
           deleted += deleteStaged.run(id).changes
           held.delete(id)
         }
-        mine.clear()
+        stagedIds.clear()
         if (deleted > 0) reclaimSpace(db)
       },
     }
