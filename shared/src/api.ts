@@ -63,3 +63,24 @@ export interface SearchResult extends NoteSummary {
  * client's own calendar day; without it the server's UTC day is used.
  */
 export const BACKUP_PATH = '/api/backup'
+
+/**
+ * Where a Restore uploads to: POST the Backup's zip as the raw body
+ * (Content-Type application/zip), with `?mode=` one of RESTORE_MODES.
+ * It answers with a RestoreSummary.
+ */
+export const RESTORE_PATH = '/api/restore'
+
+/**
+ * What a Restore does with the backed-up Notes. Keep both adds every one of
+ * them alongside the Notes already there, Duplicates included.
+ */
+export const RESTORE_MODES = ['keep-both'] as const
+export type RestoreMode = (typeof RESTORE_MODES)[number]
+
+/** How many backed-up Notes a Restore added, replaced existing Notes with, and skipped. */
+export interface RestoreSummary {
+  added: number
+  replaced: number
+  skipped: number
+}
