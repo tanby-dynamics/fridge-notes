@@ -9,13 +9,16 @@
 //      Attachment store's Staging). Images' display variants are made here.
 //   4. One short, synchronous final transaction adds the Notes, with their
 //      Attachment tokens rewritten to the staged ids (ADR 0003), and makes the
-//      staged rows their complete Attachments.
+//      staged rows their complete Attachments. Replace if newer (#57) also
+//      replaces existing Notes in place there, deleting their old complete
+//      Attachments; uploads to them still arriving are left to finish, as
+//      they would after another Device's edit.
 //
 // Whatever happens, the Staging is closed, which deletes any row it staged
 // but didn't complete. If the process dies first, the sweep deletes them.
 import { attachmentToken, splitAtTokens, type RestoreMode, type RestoreSummary } from '@fridge-notes/shared'
 import type { Staging, AttachmentStore } from '../attachments/store.js'
-import type { Db } from '../db/database.js'
+import { reclaimSpace, type Db } from '../db/database.js'
 import type { NotesStore } from '../notes/store.js'
 import type { BackupNoteV1 } from './format.js'
 import { planRestore, summaryOf } from './plan.js'
@@ -35,14 +38,29 @@ export async function restoreBackup({ db, notes, attachments }: RestoreDeps, zip
     const plan = planRestore(mode, backup.notes, notes.all())
     const toAdd: StagedNote[] = []
     for (const note of plan.add) toAdd.push(await stageAttachments(backup, staging, note))
+    const toReplace: Array<StagedNote & { existingId: number }> = []
+    for (const { note, existingId } of plan.replace) toReplace.push({ ...(await stageAttachments(backup, staging, note)), existingId })
 
+    let replaced = 0
+    let attachmentsDeleted = 0
     db.transaction(() => {
       for (const { note, newIds } of toAdd) {
         const id = notes.addRestored({ ...note, body: rewriteTokens(note.body, newIds) })
         for (const newId of newIds.values()) staging.complete(newId, id)
       }
+      // Replace if newer (#57). Checked again here: another Device may have
+      // saved the Note, or deleted it, while the Restore staged. Then the
+      // backed-up Note is skipped and its staged rows go when Staging closes.
+      for (const { note, newIds, existingId } of toReplace) {
+        if (!notes.replaceRestored(existingId, { ...note, body: rewriteTokens(note.body, newIds) })) continue
+        attachmentsDeleted += attachments.deleteComplete(existingId)
+        for (const newId of newIds.values()) staging.complete(newId, existingId)
+        replaced++
+      }
     })()
-    return summaryOf(plan)
+    if (attachmentsDeleted > 0) reclaimSpace(db)
+    const summary = summaryOf(plan)
+    return { ...summary, replaced, skipped: summary.skipped + summary.replaced - replaced }
   } finally {
     staging.close()
     backup.close()

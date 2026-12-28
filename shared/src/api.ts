@@ -73,10 +73,12 @@ export const RESTORE_PATH = '/api/restore'
 
 /**
  * What a Restore does with the backed-up Notes. Keep existing adds every one
- * that isn't a Duplicate and skips the rest. Keep both adds every one of them
+ * that isn't a Duplicate and skips the rest. Replace if newer also replaces an
+ * existing Duplicate in place with its backed-up copy when that was saved more
+ * recently. Keep both adds every one of them
  * alongside the Notes already there, Duplicates included.
  */
-export const RESTORE_MODES = ['keep-existing', 'keep-both'] as const
+export const RESTORE_MODES = ['keep-existing', 'replace-if-newer', 'keep-both'] as const
 export type RestoreMode = (typeof RESTORE_MODES)[number]
 
 /** The mode the Restore section starts with. */

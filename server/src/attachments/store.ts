@@ -72,6 +72,13 @@ export interface AttachmentStore {
   startSweeping(): () => void
   /** Starts staging Attachments whose Notes don't exist yet, for a Restore. Close it when done. */
   startStaging(): Staging
+  /**
+   * Deletes a Note's complete Attachments, with their bytes, and reindexes
+   * the Note: a Restore replacing it in place (#57). Uploads to it still
+   * arriving are left to finish. Synchronous, for the Restore's final
+   * transaction; give the space back after it commits. Returns how many went.
+   */
+  deleteComplete(noteId: number): number
 }
 
 /** What an Attachment is before it has a Note. */
@@ -206,6 +213,8 @@ export function createAttachmentStore(
     "UPDATE attachments SET note_id = ?, status = 'complete' WHERE id = ? AND status = 'uploading' AND note_id IS NULL",
   )
   const deleteStaged = db.prepare<[number]>("DELETE FROM attachments WHERE id = ? AND status = 'uploading'")
+  // Chunks and display variants go by ON DELETE CASCADE.
+  const deleteCompleteForNote = db.prepare<[number]>("DELETE FROM attachments WHERE note_id = ? AND status = 'complete'")
   // The ids are a JSON array: those of every open Staging's rows.
   const deleteAbandoned = db.prepare<[string, string]>(
     `DELETE FROM attachments WHERE status = 'uploading' AND created_at < ?
@@ -417,6 +426,11 @@ export function createAttachmentStore(
       return () => clearInterval(timer)
     },
     startStaging,
+    deleteComplete(noteId) {
+      const { changes } = deleteCompleteForNote.run(noteId)
+      if (changes > 0) searchIndex.reindex(noteId)
+      return changes
+    },
   }
 
   function sweep() {
