@@ -1,9 +1,12 @@
 // The notes list: the same content in the phone drawer and the wide-screen
 // sidebar. Rows are newest created first (the server's order); the Current
 // note's row is highlighted. The search box above them filters the rows in
-// place, and a matching row shows why it matched instead of its preview.
+// place, and a matching row shows why it matched instead of its preview. An
+// Archived note's row (shown with "Show archived notes") has the archive-box
+// icon left of its date.
 import { noteLabel, type NoteSummary, type SearchResult, type SnippetPart } from '@fridge-notes/shared'
 import type { ReactNode } from 'react'
+import { ArchiveIcon } from '../icons'
 import { listTimeLabel } from '../note-label'
 
 export interface NotesListProps {
@@ -51,6 +54,11 @@ export function NotesList({ notes, currentId, onOpen, query, onQueryChange, noMa
                   <span data-testid="row-label" className="min-w-0 flex-1 truncate font-semibold">
                     {noteLabel(n)}
                   </span>
+                  {n.archived && (
+                    <span role="img" aria-label="Archived" title="Archived" className="self-center">
+                      <ArchiveIcon className="h-4 w-4 shrink-0" />
+                    </span>
+                  )}
                   <time dateTime={n.createdAt} className="whitespace-nowrap text-xs text-stone-400 dark:text-stone-500">
                     {listTimeLabel(n.createdAt)}
                   </time>

@@ -33,7 +33,7 @@ export interface NoteSummary {
   preview: string
   /** ISO 8601, UTC. */
   createdAt: string
-  /** Whether it's an Archived note. The list and search leave those out today, so it's false. */
+  /** Whether it's an Archived note. The list and search leave those out unless asked with archived=include. */
   archived: boolean
 }
 

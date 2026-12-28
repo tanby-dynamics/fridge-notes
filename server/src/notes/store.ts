@@ -25,8 +25,11 @@ export interface NotesStore {
   latestEdited(): Note
   /** Creates an empty, untitled Note. */
   create(): Note
-  /** Every Note but the Archived ones, newest created first. Editing a Note never moves it. */
-  list(): NoteSummary[]
+  /**
+   * Every Note but the Archived ones, newest created first. Editing a Note
+   * never moves it. With `includeArchived`, the Archived notes too.
+   */
+  list(options?: ListOptions): NoteSummary[]
   /** undefined when there's no such Note. */
   get(id: number): Note | undefined
   /** Saves the Title and body; the last write wins. undefined when there's no such Note. */
@@ -34,9 +37,9 @@ export interface NotesStore {
   /**
    * The Notes matching what someone typed (every word must start a word in the
    * Title, body or an Attachment's filename), newest created first. Archived
-   * notes are left out.
+   * notes are left out, unless `includeArchived`.
    */
-  search(q: string): SearchResult[]
+  search(q: string, options?: ListOptions): SearchResult[]
   /**
    * Deletes a Note with its Attachments and its search row, then hands the
    * freed space back. Returns what the deleting Device shows next: the Latest
@@ -57,6 +60,11 @@ export interface NotesStore {
    * the unarchiving Device to stay on. undefined when there's no such Note.
    */
   unarchive(id: number): Note | undefined
+}
+
+export interface ListOptions {
+  /** Take in the Archived notes too ("Show archived notes"). */
+  includeArchived?: boolean
 }
 
 interface NoteRow {
@@ -117,26 +125,36 @@ export function createNotesStore(
   // Its Attachments, their chunks (and Image variants) go by ON DELETE CASCADE.
   const deleteNoteRow = db.prepare<[number]>('DELETE FROM notes WHERE id = ?')
 
-  const selectList = db.prepare<
-    [],
-    { id: number; title: string | null; head: string; created_at: string; attachment_ids: string | null }
-  >(
-    // The head of the body is plenty for a one-line preview. The Note's
-    // complete Attachments decide which of its tokens count.
-    `SELECT id, title, substr(body, 1, 2000) AS head, created_at,
-       ${OWN_ATTACHMENT_IDS} AS attachment_ids
-     FROM notes
-     WHERE archived_at IS NULL
-     ORDER BY created_at DESC, id DESC`,
-  )
+  // The head of the body is plenty for a one-line preview. The Note's
+  // complete Attachments decide which of its tokens count.
+  const selectListWhere = (where: string) =>
+    db.prepare<
+      [],
+      {
+        id: number
+        title: string | null
+        head: string
+        created_at: string
+        archived_at: string | null
+        attachment_ids: string | null
+      }
+    >(
+      `SELECT id, title, substr(body, 1, 2000) AS head, created_at, archived_at,
+         ${OWN_ATTACHMENT_IDS} AS attachment_ids
+       FROM notes
+       ${where}
+       ORDER BY created_at DESC, id DESC`,
+    )
+  const selectList = selectListWhere('WHERE archived_at IS NULL')
+  const selectListWithArchived = selectListWhere('')
 
-  const list = (): NoteSummary[] =>
-    selectList.all().map((row) => ({
+  const list = ({ includeArchived = false }: ListOptions = {}): NoteSummary[] =>
+    (includeArchived ? selectListWithArchived : selectList).all().map((row) => ({
       id: row.id,
       title: row.title,
       preview: previewOf(row.head, ownAttachmentIds(row.attachment_ids)),
       createdAt: row.created_at,
-      archived: false,
+      archived: row.archived_at !== null,
     }))
 
   const create = db.transaction((): Note => {
@@ -178,7 +196,7 @@ export function createNotesStore(
   return {
     latestEdited: () => latestEdited(),
     create: () => create(),
-    list: () => list(),
+    list: (options) => list(options),
     get(id) {
       const row = selectNote.get(id)
       return row && toNote(row)
@@ -195,10 +213,10 @@ export function createNotesStore(
       const row = unarchiveNoteRow.get(id)
       return row && toNote(row)
     },
-    search(q) {
+    search(q, options) {
       // Both are newest created first. The list is a household's worth of rows.
       const hits = new Map(searchIndex.search(q).map((hit) => [hit.id, hit.snippet]))
-      return list().flatMap((n) => {
+      return list(options).flatMap((n) => {
         const snippet = hits.get(n.id)
         return snippet ? [{ ...n, snippet }] : []
       })
