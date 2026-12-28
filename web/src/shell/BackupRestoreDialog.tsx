@@ -1,9 +1,10 @@
 // The Backup/Restore dialog (#53), opened from the app menu. Its Backup section
 // downloads every Note and Attachment as one zip; its Restore section uploads
-// one back (#55), adding every backed-up Note alongside those already here.
+// one back (#55) in the chosen mode: Keep existing, the default, skips
+// Duplicates; Keep both adds every backed-up Note alongside those here (#56).
 // It slides up on a phone and is centred from `sm` up; tapping the backdrop,
 // Close or Escape closes it, except while a Restore runs.
-import type { RestoreSummary } from '@fridge-notes/shared'
+import { DEFAULT_RESTORE_MODE, RESTORE_MODES, type RestoreMode, type RestoreSummary } from '@fridge-notes/shared'
 import { useEffect, useId, useState } from 'react'
 import { backupUrl, restoreBackup } from '../api/backup'
 import { useEscape } from '../use-escape'
@@ -12,6 +13,12 @@ export interface BackupRestoreDialogProps {
   onClose: () => void
   /** A Restore applied: the notes list (and perhaps the Current note) is out of date. */
   onRestored: () => void
+}
+
+/** What the mode choice shows for each mode: its name, and a line saying what it does. */
+const MODE_LABELS: Record<RestoreMode, { label: string; description: string }> = {
+  'keep-existing': { label: 'Keep existing', description: 'Skips any backed-up note that matches one already here.' },
+  'keep-both': { label: 'Keep both', description: 'Adds every backed-up note, keeping both copies of any that match.' },
 }
 
 type RestoreState =
@@ -26,7 +33,9 @@ export function BackupRestoreDialog({ onClose, onRestored }: BackupRestoreDialog
   const backupId = useId()
   const restoreId = useId()
   const fileId = useId()
+  const modeId = useId()
   const [file, setFile] = useState<File | null>(null)
+  const [mode, setMode] = useState<RestoreMode>(DEFAULT_RESTORE_MODE)
   const [restore, setRestore] = useState<RestoreState>({ step: 'idle' })
   const running = restore.step === 'running'
   // Mounted below the screen, then slid into place on the next frame.
@@ -43,7 +52,7 @@ export function BackupRestoreDialog({ onClose, onRestored }: BackupRestoreDialog
   const start = () => {
     if (!file) return
     setRestore({ step: 'running', progress: 0 })
-    restoreBackup(file, 'keep-both', (progress) => setRestore({ step: 'running', progress })).then(
+    restoreBackup(file, mode, (progress) => setRestore({ step: 'running', progress })).then(
       (summary) => {
         setRestore({ step: 'done', summary })
         onRestored()
@@ -99,8 +108,34 @@ export function BackupRestoreDialog({ onClose, onRestored }: BackupRestoreDialog
             Restore
           </h3>
           <p className="mb-3 text-sm text-stone-600 dark:text-stone-400">
-            Adds every note in a backup alongside the notes already here, keeping both copies of any that match.
+            Loads the notes in a backup back in. A backed-up note matches one already here when their titles are the
+            same, ignoring letter case, or both are untitled and were created at the same moment.
           </p>
+          <fieldset disabled={running} className="mb-3">
+            <legend className="mb-1 text-sm font-medium">Notes that match</legend>
+            {RESTORE_MODES.map((option) => (
+              <div key={option} className="flex items-start gap-2 py-1">
+                <input
+                  id={`-${option}`}
+                  type="radio"
+                  name={modeId}
+                  value={option}
+                  checked={mode === option}
+                  onChange={() => setMode(option)}
+                  aria-describedby={`-${option}-description`}
+                  className="mt-1 accent-sky-600 dark:accent-sky-500"
+                />
+                <div>
+                  <label htmlFor={`-${option}`} className="text-sm font-medium">
+                    {MODE_LABELS[option].label}
+                  </label>
+                  <p id={`-${option}-description`} className="text-sm text-stone-600 dark:text-stone-400">
+                    {MODE_LABELS[option].description}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </fieldset>
           <label htmlFor={fileId} className="mb-1 block text-sm font-medium">
             Backup file
           </label>
