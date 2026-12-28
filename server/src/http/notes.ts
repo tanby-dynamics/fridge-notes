@@ -26,10 +26,21 @@ export function notesRoutes(notes: NotesStore, attachments: AttachmentStore): Fa
   const found = (note: Note | undefined) => note && full(note)
 
   return async (app) => {
-    app.get<{ Querystring: { q?: string } }>(
+    // archived=include takes in the Archived notes too ("Show archived notes").
+    app.get<{ Querystring: { q?: string; archived?: 'include' } }>(
       '/api/notes',
-      { schema: { querystring: { type: 'object', properties: { q: { type: 'string' } } } } },
-      async (req) => (req.query.q?.trim() ? notes.search(req.query.q) : notes.list()),
+      {
+        schema: {
+          querystring: {
+            type: 'object',
+            properties: { q: { type: 'string' }, archived: { type: 'string', enum: ['include'] } },
+          },
+        },
+      },
+      async (req) => {
+        const options = { includeArchived: req.query.archived === 'include' }
+        return req.query.q?.trim() ? notes.search(req.query.q, options) : notes.list(options)
+      },
     )
 
     // What a Device with no Current note of its own (or one that's gone) shows.

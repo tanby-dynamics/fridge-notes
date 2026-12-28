@@ -134,7 +134,14 @@ export function App() {
       query={query}
       onQueryChange={changeQuery}
       noMatches={list.noMatches}
-      appMenu={<AppMenu theme={theme} onThemeChange={setTheme} />}
+      appMenu={
+        <AppMenu
+          theme={theme}
+          onThemeChange={setTheme}
+          showArchived={list.showArchived}
+          onShowArchivedChange={list.setShowArchived}
+        />
+      }
     />
   )
   // A new Note the server hasn't made yet has no actions: there's nothing to delete or export.

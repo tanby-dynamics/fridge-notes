@@ -54,12 +54,23 @@ export function saveNote(id: number, text: NoteText, options: { keepalive?: bool
   }).then((r) => json<Note>(r))
 }
 
-/** Every Note, newest created first. */
-export const listNotes = (): Promise<NoteSummary[]> => connection.fetch('/api/notes').then((r) => json<NoteSummary[]>(r))
+export interface ListOptions {
+  /** Take in the Archived notes too ("Show archived notes"). */
+  includeArchived?: boolean
+}
 
-/** The Notes matching `q` (every word must start a word), newest created first. */
-export const searchNotes = (q: string): Promise<SearchResult[]> =>
-  connection.fetch(`/api/notes?${new URLSearchParams({ q })}`).then((r) => json<SearchResult[]>(r))
+const listQuery = (params: Record<string, string>, { includeArchived = false }: ListOptions) =>
+  new URLSearchParams(includeArchived ? { ...params, archived: 'include' } : params).toString()
+
+/** Every Note but the Archived ones (unless `includeArchived`), newest created first. */
+export const listNotes = (options: ListOptions = {}): Promise<NoteSummary[]> => {
+  const query = listQuery({}, options)
+  return connection.fetch(query ? `/api/notes?${query}` : '/api/notes').then((r) => json<NoteSummary[]>(r))
+}
+
+/** The Notes matching `q` (every word must start a word), newest created first. Archived notes only with `includeArchived`. */
+export const searchNotes = (q: string, options: ListOptions = {}): Promise<SearchResult[]> =>
+  connection.fetch(`/api/notes?${listQuery({ q }, options)}`).then((r) => json<SearchResult[]>(r))
 
 /** Creates an empty Note. */
 export const createNote = (): Promise<Note> => connection.fetch('/api/notes', { method: 'POST' }).then((r) => json<Note>(r))
