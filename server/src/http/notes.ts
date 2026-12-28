@@ -57,5 +57,13 @@ export function notesRoutes(notes: NotesStore, attachments: AttachmentStore): Fa
       { schema: { params: idParams } },
       async (req, reply) => found(notes.delete(req.params.id)) ?? reply.code(404).send({ error: 'note not found' }),
     )
+
+    // Archives a Note (not an edit). Like a delete, returns the Note the archiving
+    // Device shows next: the Latest edited note, or a new empty one.
+    app.post<{ Params: { id: number } }>(
+      '/api/notes/:id/archive',
+      { schema: { params: idParams } },
+      async (req, reply) => found(notes.archive(req.params.id)) ?? reply.code(404).send({ error: 'note not found' }),
+    )
   }
 }

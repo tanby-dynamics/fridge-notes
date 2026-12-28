@@ -13,17 +13,19 @@ export interface Note extends NoteText {
   updatedAt: string
   /** Goes up on every save. */
   revision: number
+  /** Put away: left out of the notes list, search and the Latest edited note. */
+  archived: boolean
 }
 
 export interface NotesStore {
   /**
-   * The Latest edited note: the one most recently created or saved, by anyone.
-   * Creates an empty Note first if there are none.
+   * The Latest edited note: the one most recently created or saved, by anyone,
+   * never an Archived note. Creates an empty Note first if there are none.
    */
   latestEdited(): Note
   /** Creates an empty, untitled Note. */
   create(): Note
-  /** Every Note, newest created first. Editing a Note never moves it. */
+  /** Every Note but the Archived ones, newest created first. Editing a Note never moves it. */
   list(): NoteSummary[]
   /** undefined when there's no such Note. */
   get(id: number): Note | undefined
@@ -31,7 +33,8 @@ export interface NotesStore {
   save(id: number, content: NoteText): Note | undefined
   /**
    * The Notes matching what someone typed (every word must start a word in the
-   * Title, body or an Attachment's filename), newest created first.
+   * Title, body or an Attachment's filename), newest created first. Archived
+   * notes are left out.
    */
   search(q: string): SearchResult[]
   /**
@@ -41,6 +44,13 @@ export interface NotesStore {
    * undefined (and no change) when there's no such Note.
    */
   delete(id: number): Note | undefined
+  /**
+   * Archives a Note, keeping its text and Attachments. Not an edit: its
+   * revision and save time stay. Returns what the archiving Device shows next:
+   * the Latest edited note, or a new empty Note when every Note is archived.
+   * undefined (and no change) when there's no such Note.
+   */
+  archive(id: number): Note | undefined
 }
 
 interface NoteRow {
@@ -50,6 +60,8 @@ interface NoteRow {
   created_at: string
   updated_at: string
   revision: number
+  /** When it was archived; null while it isn't. */
+  archived_at: string | null
 }
 
 const toNote = (row: NoteRow): Note => ({
@@ -59,6 +71,7 @@ const toNote = (row: NoteRow): Note => ({
   createdAt: row.created_at,
   updatedAt: row.updated_at,
   revision: row.revision,
+  archived: row.archived_at !== null,
 })
 
 export interface NotesStoreOptions {
@@ -81,11 +94,18 @@ export function createNotesStore(
      WHERE id = ? RETURNING *`,
   )
 
-  // The Latest edited note: saved or created most recently (updated_at starts as created_at).
+  // The Latest edited note: saved or created most recently (updated_at starts
+  // as created_at), and never an Archived note.
   const LATEST_EDITED_FIRST = 'ORDER BY updated_at DESC, id DESC'
-  const selectLatestEdited = db.prepare<[], NoteRow>(`SELECT * FROM notes ${LATEST_EDITED_FIRST} LIMIT 1`)
+  const selectLatestEdited = db.prepare<[], NoteRow>(
+    `SELECT * FROM notes WHERE archived_at IS NULL ${LATEST_EDITED_FIRST} LIMIT 1`,
+  )
   const selectLatestEditedOther = db.prepare<[number], NoteRow>(
-    `SELECT * FROM notes WHERE id != ? ${LATEST_EDITED_FIRST} LIMIT 1`,
+    `SELECT * FROM notes WHERE archived_at IS NULL AND id != ? ${LATEST_EDITED_FIRST} LIMIT 1`,
+  )
+  // Leaves updated_at and revision alone: archiving isn't an edit.
+  const archiveNoteRow = db.prepare<[string, number]>(
+    'UPDATE notes SET archived_at = ? WHERE id = ? AND archived_at IS NULL',
   )
   // Its Attachments, their chunks (and Image variants) go by ON DELETE CASCADE.
   const deleteNoteRow = db.prepare<[number]>('DELETE FROM notes WHERE id = ?')
@@ -99,6 +119,7 @@ export function createNotesStore(
     `SELECT id, title, substr(body, 1, 2000) AS head, created_at,
        ${OWN_ATTACHMENT_IDS} AS attachment_ids
      FROM notes
+     WHERE archived_at IS NULL
      ORDER BY created_at DESC, id DESC`,
   )
 
@@ -108,6 +129,7 @@ export function createNotesStore(
       title: row.title,
       preview: previewOf(row.head, ownAttachmentIds(row.attachment_ids)),
       createdAt: row.created_at,
+      archived: false,
     }))
 
   const create = db.transaction((): Note => {
@@ -139,6 +161,13 @@ export function createNotesStore(
     return after
   })
 
+  const archive = db.transaction((id: number): Note | undefined => {
+    if (!selectNote.get(id)) return undefined
+    archiveNoteRow.run(now().toISOString(), id)
+    // Picked once it's archived, so never this Note.
+    return latestEdited()
+  })
+
   return {
     latestEdited: () => latestEdited(),
     create: () => create(),
@@ -154,6 +183,7 @@ export function createNotesStore(
       if (after) reclaimSpace(db)
       return after
     },
+    archive: (id) => archive(id),
     search(q) {
       // Both are newest created first. The list is a household's worth of rows.
       const hits = new Map(searchIndex.search(q).map((hit) => [hit.id, hit.snippet]))

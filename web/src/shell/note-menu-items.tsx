@@ -1,9 +1,9 @@
 // The ⋯ menu's items for the Current note. This is the one place to add them:
 // append an item to the list below, and widen NoteMenuContext if it needs more.
 import type { ReactNode } from 'react'
-import { deleteNote, type Note } from '../api/notes'
+import { archiveNote, deleteNote, type Note } from '../api/notes'
 import { noteLabel } from '@fridge-notes/shared'
-import { AttachmentsIcon, DeleteIcon, ExportPdfIcon, type Icon } from '../icons'
+import { ArchiveIcon, AttachmentsIcon, DeleteIcon, ExportPdfIcon, type Icon } from '../icons'
 import { exportPdf } from '../pdf/export'
 import { AttachmentsSheet } from './AttachmentsSheet'
 import { DeleteNoteDialog } from './DeleteNoteDialog'
@@ -38,9 +38,12 @@ export interface NoteMenuContext {
   showMessage: (message: ReactNode) => void
 }
 
-/** The Note's items, in the order shown after New note: Attachments and links, Export PDF, Delete note (danger). */
+/**
+ * The Note's items, in the order shown after New note: Attachments and links,
+ * Export PDF, Archive, Delete note (danger).
+ */
 export function noteMenuItems(context: NoteMenuContext): NoteMenuItem[] {
-  return [attachmentsItem(context), exportPdfItem(context), deleteNoteItem(context)]
+  return [attachmentsItem(context), exportPdfItem(context), archiveItem(context), deleteNoteItem(context)]
 }
 
 function attachmentsItem({ note, label, flush, openDialog }: NoteMenuContext): NoteMenuItem {
@@ -55,6 +58,26 @@ function attachmentsItem({ note, label, flush, openDialog }: NoteMenuContext): N
 
 function exportPdfItem({ note, flush }: NoteMenuContext): NoteMenuItem {
   return { key: 'export-pdf', label: 'Export PDF', icon: ExportPdfIcon, onSelect: () => exportPdf(note.id, flush) }
+}
+
+// At once, with no dialog: nothing is lost.
+function archiveItem({ note, label, flush, showNote, showMessage }: NoteMenuContext): NoteMenuItem {
+  return {
+    key: 'archive',
+    label: 'Archive',
+    icon: ArchiveIcon,
+    onSelect: async () => {
+      // A save still waiting lands on the Note before it's put away.
+      await flush()
+      const now = await archiveNote(note.id)
+      showNote(now)
+      showMessage(
+        <>
+          Archived <b>{label}</b>. Now showing <b>{noteLabel(now)}</b>.
+        </>,
+      )
+    },
+  }
 }
 
 function deleteNoteItem({ note, label, flush, showNote, openDialog, showMessage }: NoteMenuContext): NoteMenuItem {

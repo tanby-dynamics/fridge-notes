@@ -8,6 +8,8 @@ export interface Note extends NoteText {
   createdAt: string
   updatedAt: string
   revision: number
+  /** Put away: left out of the notes list, search and the Latest edited note. */
+  archived: boolean
   /** Its complete Attachments; an upload in progress isn't one yet. */
   attachments: Attachment[]
   /** The URLs of the body's Links, in text order with duplicates removed. */
@@ -68,3 +70,10 @@ export const createNote = (): Promise<Note> => connection.fetch('/api/notes', { 
  */
 export const deleteNote = (id: number): Promise<Note> =>
   connection.fetch(`/api/notes/${id}`, { method: 'DELETE' }).then((r) => json<Note>(r))
+
+/**
+ * Archives a Note for everyone, keeping its text and Attachments. Not an edit.
+ * Returns the Note to show next: the Latest edited note, or a new empty one.
+ */
+export const archiveNote = (id: number): Promise<Note> =>
+  connection.fetch(`/api/notes/${id}/archive`, { method: 'POST' }).then((r) => json<Note>(r))
