@@ -1,21 +1,39 @@
 // The Backup/Restore dialog (#53), opened from the app menu. Its Backup section
 // downloads every Note and Attachment as one zip; its Restore section uploads
-// one back (#55), adding every backed-up Note alongside those already here.
+// one back (#55) in the chosen mode. Keep both adds every backed-up Note
+// alongside those already here; Replace everything (#58) first asks to confirm
+// deleting every Note here.
 // It slides up on a phone and is centred from `sm` up; tapping the backdrop,
 // Close or Escape closes it, except while a Restore runs.
-import type { RestoreSummary } from '@fridge-notes/shared'
+import { RESTORE_MODES, type RestoreMode, type RestoreSummary } from '@fridge-notes/shared'
 import { useEffect, useId, useState } from 'react'
 import { backupUrl, restoreBackup } from '../api/backup'
+import { listNotes } from '../api/notes'
 import { useEscape } from '../use-escape'
+import { ReplaceEverythingDialog } from './ReplaceEverythingDialog'
+
+/** How the dialog offers each Restore mode. */
+const MODES: Record<RestoreMode, { label: string; description: string }> = {
+  'keep-both': {
+    label: 'Keep both',
+    description: 'Adds every note in the backup alongside the notes here, keeping both copies of any that match.',
+  },
+  'replace-everything': {
+    label: 'Replace everything',
+    description: 'Deletes every note here, archived notes included, and puts the backup’s notes in their place.',
+  },
+}
 
 export interface BackupRestoreDialogProps {
   onClose: () => void
-  /** A Restore applied: the notes list (and perhaps the Current note) is out of date. */
-  onRestored: () => void
+  /** A Restore applied in `mode`: the notes list (and perhaps the Current note) is out of date. */
+  onRestored: (mode: RestoreMode) => void
 }
 
 type RestoreState =
   | { step: 'idle' }
+  /** Replace everything is asking to delete `count` Notes first. */
+  | { step: 'confirming'; count: number }
   /** `progress` is the upload's, 0 to 1; once it's all sent the server is still restoring. */
   | { step: 'running'; progress: number }
   | { step: 'done'; summary: RestoreSummary }
@@ -26,30 +44,37 @@ export function BackupRestoreDialog({ onClose, onRestored }: BackupRestoreDialog
   const backupId = useId()
   const restoreId = useId()
   const fileId = useId()
+  const modeId = useId()
   const [file, setFile] = useState<File | null>(null)
+  const [mode, setMode] = useState<RestoreMode>('keep-both')
   const [restore, setRestore] = useState<RestoreState>({ step: 'idle' })
   const running = restore.step === 'running'
+  const confirming = restore.step === 'confirming'
   // Mounted below the screen, then slid into place on the next frame.
   const [shown, setShown] = useState(false)
   useEffect(() => {
     const frame = requestAnimationFrame(() => setShown(true))
     return () => cancelAnimationFrame(frame)
   }, [])
-  useEscape(onClose, !running)
+  // While confirming, Escape belongs to the confirmation, which it cancels.
+  useEscape(onClose, !running && !confirming)
   const close = () => {
-    if (!running) onClose()
+    if (!running && !confirming) onClose()
   }
 
-  const start = () => {
+  const failed = (err: unknown) => setRestore({ step: 'failed', message: err instanceof Error ? err.message : String(err) })
+  const run = () => {
     if (!file) return
     setRestore({ step: 'running', progress: 0 })
-    restoreBackup(file, 'keep-both', (progress) => setRestore({ step: 'running', progress })).then(
-      (summary) => {
-        setRestore({ step: 'done', summary })
-        onRestored()
-      },
-      (err: unknown) => setRestore({ step: 'failed', message: err instanceof Error ? err.message : String(err) }),
-    )
+    restoreBackup(file, mode, (progress) => setRestore({ step: 'running', progress })).then((summary) => {
+      setRestore({ step: 'done', summary })
+      onRestored(mode)
+    }, failed)
+  }
+  // Replace everything says how many Notes it will delete, counted now, Archived notes included.
+  const start = () => {
+    if (mode !== 'replace-everything') return run()
+    listNotes({ includeArchived: true }).then((all) => setRestore({ step: 'confirming', count: all.length }), failed)
   }
 
   return (
@@ -98,9 +123,6 @@ export function BackupRestoreDialog({ onClose, onRestored }: BackupRestoreDialog
           <h3 id={restoreId} className="heading mb-2 text-xs uppercase text-stone-500 dark:text-stone-400">
             Restore
           </h3>
-          <p className="mb-3 text-sm text-stone-600 dark:text-stone-400">
-            Adds every note in a backup alongside the notes already here, keeping both copies of any that match.
-          </p>
           <label htmlFor={fileId} className="mb-1 block text-sm font-medium">
             Backup file
           </label>
@@ -115,6 +137,34 @@ export function BackupRestoreDialog({ onClose, onRestored }: BackupRestoreDialog
             }}
             className="mb-3 block w-full text-sm text-stone-600 file:mr-3 file:rounded-lg file:border-0 file:bg-stone-100 file:px-3 file:py-2 file:text-stone-800 dark:text-stone-400 dark:file:bg-stone-800 dark:file:text-stone-100"
           />
+          <fieldset className="mb-3" disabled={running}>
+            <legend className="mb-1 text-sm font-medium">Mode</legend>
+            {RESTORE_MODES.map((m) => (
+              <div key={m} className="flex items-start gap-2 py-1">
+                <input
+                  id={`${modeId}-${m}`}
+                  type="radio"
+                  name={modeId}
+                  value={m}
+                  checked={mode === m}
+                  onChange={() => {
+                    setMode(m)
+                    setRestore({ step: 'idle' })
+                  }}
+                  aria-describedby={`${modeId}-${m}-description`}
+                  className="mt-1 accent-sky-600 dark:accent-sky-500"
+                />
+                <div>
+                  <label htmlFor={`${modeId}-${m}`} className="block text-sm font-medium">
+                    {MODES[m].label}
+                  </label>
+                  <p id={`${modeId}-${m}-description`} className="text-sm text-stone-600 dark:text-stone-400">
+                    {MODES[m].description}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </fieldset>
           <button
             type="button"
             className="rounded-lg bg-sky-600 px-4 py-2 font-semibold text-white disabled:opacity-50 dark:bg-sky-500 dark:text-stone-950"
@@ -149,6 +199,9 @@ export function BackupRestoreDialog({ onClose, onRestored }: BackupRestoreDialog
           )}
         </section>
       </div>
+      {restore.step === 'confirming' && (
+        <ReplaceEverythingDialog count={restore.count} onCancel={() => setRestore({ step: 'idle' })} onConfirm={run} />
+      )}
     </div>
   )
 }
