@@ -5,6 +5,9 @@
 // The server's contract: every save returns a revision exactly one past the one
 // it replaced. So a save that comes back more than one past the revision this tab
 // last saw means another save landed in between.
+//
+// Each focus check fetches the server's copy of the Note, so the same check
+// also passes on news that isn't a save, such as being archived elsewhere.
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { getNote, type Note } from '../api/notes'
 
@@ -13,7 +16,8 @@ export interface RevisionWatch {
   save<N extends { revision: number }>(run: () => Promise<N>): Promise<N>
   /**
    * Compares the server's current revision with the last one this tab saw.
-   * A result that overlaps one of this tab's own saves is ignored.
+   * `serverRevision` always runs, but a result that overlaps one of this
+   * tab's own saves is ignored.
    */
   check(serverRevision: () => Promise<number>): Promise<void>
   /** True once the server is known to hold someone else's save. */
@@ -48,10 +52,10 @@ export function createRevisionWatch(loadedRevision: number): RevisionWatch {
       }
     },
     async check(serverRevision) {
-      if (savesInFlight > 0) return
+      const overlapped = savesInFlight > 0
       const begun = savesBegun
       const revision = await serverRevision()
-      if (savesBegun !== begun || savesInFlight > 0) return
+      if (overlapped || savesBegun !== begun || savesInFlight > 0) return
       if (revision !== seen) markStale()
     },
     get stale() {
@@ -68,12 +72,13 @@ export function createRevisionWatch(loadedRevision: number): RevisionWatch {
  * Watches a loaded Note for saves made elsewhere: on each of this tab's saves
  * (through the returned `watch.save`) and whenever the tab regains focus.
  * `null` is a Note the server hasn't made yet: there's nothing to watch.
- * `onChecked` gets the server's copy fetched for each focus check, so other
- * news about the Note (such as being archived elsewhere) lands at the same moment.
+ * `onCheck` is called as each focus check begins, even while a save is on its
+ * way; what it returns gets the server's copy, so other news about the Note
+ * (such as being archived elsewhere) lands at the same moment.
  */
 export function useChangedElsewhere(
   note: Pick<Note, 'id' | 'revision'> | null,
-  onChecked?: (serverCopy: Note) => void,
+  onCheck?: () => (serverCopy: Note) => void,
 ): {
   stale: boolean
   watch: RevisionWatch
@@ -82,15 +87,16 @@ export function useChangedElsewhere(
   const revision = note?.revision ?? 0
   const watch = useMemo(() => createRevisionWatch(revision), [id, revision])
   const stale = useSyncExternalStore(watch.subscribe, () => watch.stale)
-  const checked = useRef(onChecked)
-  checked.current = onChecked
+  const checkBegun = useRef(onCheck)
+  checkBegun.current = onCheck
 
   useEffect(() => {
     if (id === undefined) return
     const check = () => {
+      const checked = checkBegun.current?.()
       const serverRevision = () =>
         getNote(id).then((n) => {
-          checked.current?.(n)
+          checked?.(n)
           return n.revision
         })
       watch.check(serverRevision).catch((err: unknown) => {
