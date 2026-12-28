@@ -4,9 +4,10 @@
 // mode's rules are tested on their own. Backed-up Notes are compared only with
 // those existing Notes, never with each other (GLOSSARY.md, Duplicate).
 //
-// Only Keep both so far: every backed-up Note is added. Modes that compare
-// (Keep existing, Replace if newer) add their Duplicate rules here; Replace
-// everything adds every Note and leaves the deleting to the final transaction.
+// Keep both adds every backed-up Note. Replace everything adds every one too,
+// with no Duplicate check, and leaves the deleting to the final transaction.
+// Modes that compare (Keep existing, Replace if newer) add their Duplicate
+// rules here.
 import type { RestoreMode, RestoreSummary } from '@fridge-notes/shared'
 
 /** What the plan needs of a backed-up Note. */
@@ -31,6 +32,12 @@ export interface RestorePlan<T extends PlannedNote> {
   replace: Array<{ note: T; existingId: number }>
   /** Backed-up Notes left out. */
   skip: T[]
+  /**
+   * Delete every Note but those the Restore adds, Archived notes included,
+   * with its Attachments, in the final transaction: every Note there by then,
+   * not only those the plan was given.
+   */
+  deleteExisting: boolean
 }
 
 export function planRestore<T extends PlannedNote>(
@@ -41,7 +48,9 @@ export function planRestore<T extends PlannedNote>(
   switch (mode) {
     case 'keep-both':
       void existing // Keep both never compares
-      return { add: [...backedUp], replace: [], skip: [] }
+      return { add: [...backedUp], replace: [], skip: [], deleteExisting: false }
+    case 'replace-everything':
+      return { add: [...backedUp], replace: [], skip: [], deleteExisting: true }
   }
 }
 

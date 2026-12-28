@@ -9,13 +9,14 @@
 //      Attachment store's Staging). Images' display variants are made here.
 //   4. One short, synchronous final transaction adds the Notes, with their
 //      Attachment tokens rewritten to the staged ids (ADR 0003), and makes the
-//      staged rows their complete Attachments.
+//      staged rows their complete Attachments. In Replace everything (#58) it
+//      then deletes every other Note, and once it commits their space is freed.
 //
 // Whatever happens, the Staging is closed, which deletes any row it staged
 // but didn't complete. If the process dies first, the sweep deletes them.
 import { attachmentToken, splitAtTokens, type RestoreMode, type RestoreSummary } from '@fridge-notes/shared'
 import type { Staging, AttachmentStore } from '../attachments/store.js'
-import type { Db } from '../db/database.js'
+import { reclaimSpace, type Db } from '../db/database.js'
 import type { NotesStore } from '../notes/store.js'
 import type { BackupNoteV1 } from './format.js'
 import { planRestore, summaryOf } from './plan.js'
@@ -36,12 +37,21 @@ export async function restoreBackup({ db, notes, attachments }: RestoreDeps, zip
     const toAdd: StagedNote[] = []
     for (const note of plan.add) toAdd.push(await stageAttachments(backup, staging, note))
 
-    db.transaction(() => {
+    const deleted = db.transaction(() => {
+      const added: number[] = []
       for (const { note, newIds } of toAdd) {
         const id = notes.addRestored({ ...note, body: rewriteTokens(note.body, newIds) })
         for (const newId of newIds.values()) staging.complete(newId, id)
+        added.push(id)
       }
+      // Replace everything's deletes go in the same transaction as the adds, so
+      // a Restore that fails leaves every Note as it was. They come after the
+      // adds so the added Notes get ids above the deleted ones: a Device still
+      // on a deleted Note must find it gone, not another Note under its id.
+      return plan.deleteExisting ? notes.deleteAllBut(added) : 0
     })()
+    // The deleted Notes' pages go back to the filesystem once that has committed (ADR 0001).
+    if (deleted > 0) reclaimSpace(db)
     return summaryOf(plan)
   } finally {
     staging.close()

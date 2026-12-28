@@ -20,11 +20,20 @@ describe('planning a Keep both Restore', () => {
   it('adds every backed-up Note, Duplicates included, and replaces or skips none', () => {
     const plan = planRestore('keep-both', backedUp, existing)
 
-    expect(plan).toEqual({ add: backedUp, replace: [], skip: [] })
+    expect(plan).toEqual({ add: backedUp, replace: [], skip: [], deleteExisting: false })
     expect(summaryOf(plan)).toEqual({ added: 3, replaced: 0, skipped: 0 })
   })
 
   it('adds every backed-up Note into an empty app', () => {
     expect(summaryOf(planRestore('keep-both', backedUp, []))).toEqual({ added: 3, replaced: 0, skipped: 0 })
+  })
+})
+
+describe('planning a Replace everything Restore', () => {
+  it('adds every backed-up Note, Duplicates included, with no Duplicate check, and deletes every existing Note', () => {
+    const plan = planRestore('replace-everything', backedUp, existing)
+
+    expect(plan).toEqual({ add: backedUp, replace: [], skip: [], deleteExisting: true })
+    expect(summaryOf(plan)).toEqual({ added: 3, replaced: 0, skipped: 0 })
   })
 })

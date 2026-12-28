@@ -68,6 +68,14 @@ export interface NotesStore {
    * new Note's id. An archived one is archived as of now.
    */
   addRestored(note: RestoredNote): number
+  /**
+   * Deletes every Note but `keep`, Archived notes included, with its
+   * Attachments and search row: how a Replace everything Restore clears out
+   * the Notes there. Synchronous, for the Restore's final transaction; it
+   * doesn't hand the freed space back, so the caller calls reclaimSpace once
+   * that has committed. Returns how many it deleted.
+   */
+  deleteAllBut(keep: readonly number[]): number
 }
 
 /** A Note as a Restore adds it. */
@@ -140,6 +148,10 @@ export function createNotesStore(
   const unarchiveNoteRow = db.prepare<[number], NoteRow>('UPDATE notes SET archived_at = NULL WHERE id = ? RETURNING *')
   // Its Attachments, their chunks (and Image variants) go by ON DELETE CASCADE.
   const deleteNoteRow = db.prepare<[number]>('DELETE FROM notes WHERE id = ?')
+  // A Restore's staged Attachments belong to no Note yet, so they stay.
+  const deleteNoteRowsBut = db.prepare<[string], { id: number }>(
+    'DELETE FROM notes WHERE id NOT IN (SELECT value FROM json_each(?)) RETURNING id',
+  )
 
   // The head of the body is plenty for a one-line preview. The Note's
   // complete Attachments decide which of its tokens count.
@@ -216,8 +228,16 @@ export function createNotesStore(
     return id
   })
 
+  // The Notes and their search rows go together.
+  const deleteAllBut = db.transaction((keep: readonly number[]): number => {
+    const deleted = deleteNoteRowsBut.all(JSON.stringify(keep))
+    for (const { id } of deleted) searchIndex.remove(id)
+    return deleted.length
+  })
+
   return {
     all: () => selectAll.all().map(toNote),
+    deleteAllBut: (keep) => deleteAllBut(keep),
     addRestored: (note) => addRestored(note),
     latestEdited: () => latestEdited(),
     create: () => create(),
