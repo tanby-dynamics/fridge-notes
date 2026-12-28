@@ -37,9 +37,13 @@ function findChromium() {
 const chromiumPath = findChromium()
 if (chromiumPath) console.log(`dev-server: PDF exports print with ${chromiumPath}`)
 
+// Under `npm run dev`, stdin is a pipe from concurrently. On Windows the server
+// hangs at startup if it shares that pipe with tsx watch, so only pass on a terminal.
+const stdin = process.stdin.isTTY ? 'inherit' : 'ignore'
+
 const server = spawn('npm run dev -w server', {
   shell: true,
-  stdio: 'inherit',
+  stdio: [stdin, 'inherit', 'inherit'],
   env: chromiumPath ? { ...process.env, CHROMIUM_PATH: chromiumPath } : process.env,
 })
 server.on('exit', (code, signal) => process.exit(code ?? (signal ? 1 : 0)))
