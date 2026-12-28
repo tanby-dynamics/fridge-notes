@@ -68,6 +68,30 @@ export const ExportPdfIcon: Icon = (props) => (
   </Svg>
 )
 
+/** An archive box: a lid over a box. */
+const archiveBox = (
+  <>
+    <rect x="2.5" y="4" width="19" height="5" rx="1.5" fill={MINT_DARK} />
+    <path fill={MINT} d="M4 9.5H20V18.5A2.5 2.5 0 0 1 17.5 21H6.5A2.5 2.5 0 0 1 4 18.5Z" />
+  </>
+)
+
+/** The archive box with a handle slot: put away. */
+export const ArchiveIcon: Icon = (props) => (
+  <Svg {...props}>
+    {archiveBox}
+    <path d="M9.5 13H14.5" stroke={INK} strokeWidth="2" />
+  </Svg>
+)
+
+/** The archive box, with an arrow up out of it: taken back out. */
+export const UnarchiveIcon: Icon = (props) => (
+  <Svg {...props}>
+    {archiveBox}
+    <path d="M12 18.5V12.5M9.5 15L12 12.5L14.5 15" stroke={INK} strokeWidth="2" />
+  </Svg>
+)
+
 /** A bin, in the magnet's red. */
 export const DeleteIcon: Icon = (props) => (
   <Svg {...props}>
@@ -75,6 +99,14 @@ export const DeleteIcon: Icon = (props) => (
     <rect x="4" y="5" width="16" height="3" rx="1.5" fill={MAGNET} />
     <path fill={MAGNET} d="M6 9.5H18L17.1 19.7A2 2 0 0 1 15.1 21.5H8.9A2 2 0 0 1 6.9 19.7Z" />
     <path d="M10 12.5V18.5M14 12.5V18.5" stroke="#FFFFFF" strokeWidth="1.6" />
+  </Svg>
+)
+
+/** A plus on a rounded tile: add something to the Note. */
+export const InsertIcon: Icon = (props) => (
+  <Svg {...props}>
+    <rect x="3" y="3" width="18" height="18" rx="4" fill={MINT} />
+    <path d="M12 7.5V16.5M7.5 12H16.5" stroke={INK} strokeWidth="2.2" />
   </Svg>
 )
 

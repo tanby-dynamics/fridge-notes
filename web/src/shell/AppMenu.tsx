@@ -1,20 +1,23 @@
-// The app menu: the app icon left of the search box, opening the theme choice
-// (System, Light or Dark) and, at the bottom, a link to the project's website.
-// Choosing either closes the menu; so do an outside tap and Escape.
+// The app menu: the app icon left of the search box, opening the "Show archived
+// notes" and Dark mode toggles and, at the bottom, links to the project's
+// website and its GitHub Issues for support. The toggles leave the menu open,
+// to show their new state; a link, an outside tap and Escape close it.
 import { useRef, useState } from 'react'
 import type { Theme } from '../theme'
 import { useDismiss } from '../use-dismiss'
 
 const WEBSITE_URL = 'https://fridgenotes.tanbydynamics.co'
-
-const THEME_LABELS: Record<Theme, string> = { system: 'System', light: 'Light', dark: 'Dark' }
+const SUPPORT_URL = 'https://github.com/tanby-dynamics/fridge-notes/issues'
 
 export interface AppMenuProps {
   theme: Theme
   onThemeChange: (theme: Theme) => void
+  /** Whether the notes list and search take in Archived notes. */
+  showArchived: boolean
+  onShowArchivedChange: (show: boolean) => void
 }
 
-export function AppMenu({ theme, onThemeChange }: AppMenuProps) {
+export function AppMenu({ theme, onThemeChange, showArchived, onShowArchivedChange }: AppMenuProps) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   useDismiss(ref, () => setOpen(false), open)
@@ -37,24 +40,14 @@ export function AppMenu({ theme, onThemeChange }: AppMenuProps) {
           aria-label="App"
           className="absolute left-0 top-full z-50 mt-1 w-56 overflow-hidden rounded-xl bg-white shadow-xl ring-1 ring-stone-200 dark:bg-stone-900 dark:ring-stone-700"
         >
-          <p className="heading px-4 pb-1 pt-3 text-xs uppercase text-stone-500 dark:text-stone-400">Theme</p>
-          {(Object.keys(THEME_LABELS) as Theme[]).map((t) => (
-            <button
-              key={t}
-              type="button"
-              role="menuitemradio"
-              aria-checked={t === theme}
-              className="flex w-full items-center justify-between px-4 py-3 text-left hover:bg-stone-50 dark:hover:bg-stone-800"
-              onClick={() => {
-                setOpen(false)
-                onThemeChange(t)
-              }}
-            >
-              {THEME_LABELS[t]}
-              {t === theme && <span aria-hidden="true">✓</span>}
-            </button>
-          ))}
-          <div role="separator" className="border-t border-stone-200 dark:border-stone-700" />
+          <ToggleSwitch label="Show archived notes" on={showArchived} onChange={onShowArchivedChange} />
+          <Separator />
+          <ToggleSwitch
+            label="Dark mode"
+            on={theme === 'dark'}
+            onChange={(dark) => onThemeChange(dark ? 'dark' : 'light')}
+          />
+          <Separator />
           <a
             href={WEBSITE_URL}
             target="_blank"
@@ -66,8 +59,42 @@ export function AppMenu({ theme, onThemeChange }: AppMenuProps) {
             Fridge Notes website
             <span aria-hidden="true">↗</span>
           </a>
+          <a
+            href={SUPPORT_URL}
+            target="_blank"
+            rel="noopener"
+            role="menuitem"
+            className="flex w-full items-center justify-between px-4 py-3 text-left hover:bg-stone-50 dark:hover:bg-stone-800"
+            onClick={() => setOpen(false)}
+          >
+            Support
+            <span aria-hidden="true">↗</span>
+          </a>
         </div>
       )}
     </div>
   )
 }
+
+/** A menu item drawn as an on/off switch, announced as a checked or unchecked checkbox. */
+function ToggleSwitch({ label, on, onChange }: { label: string; on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <button
+      type="button"
+      role="menuitemcheckbox"
+      aria-checked={on}
+      className="flex w-full items-center justify-between px-4 py-3 text-left hover:bg-stone-50 dark:hover:bg-stone-800"
+      onClick={() => onChange(!on)}
+    >
+      {label}
+      <span
+        aria-hidden="true"
+        className={`flex h-6 w-10 shrink-0 items-center rounded-full p-0.5 ${on ? 'bg-stone-500 dark:bg-stone-400' : 'bg-stone-300 dark:bg-stone-700'}`}
+      >
+        <span className={`h-5 w-5 rounded-full bg-white shadow transition-transform dark:bg-stone-100 ${on ? 'translate-x-4' : ''}`} />
+      </span>
+    </button>
+  )
+}
+
+const Separator = () => <div role="separator" className="border-t border-stone-200 dark:border-stone-700" />

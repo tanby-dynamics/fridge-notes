@@ -6,7 +6,8 @@ import Database from 'better-sqlite3'
 import { mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import type { Migration } from '../src/db/migrator.js'
+import { openDatabase } from '../src/db/database.js'
+import { migrate, type Migration } from '../src/db/migrator.js'
 import { migrations as realMigrations } from '../src/db/migrations/index.js'
 import { startApp, tempDataDir } from './harness.js'
 
@@ -135,24 +136,65 @@ describe('the pre-migration copy', () => {
 describe('upgrading a database that has a shared Current note', () => {
   it('drops the shared pointer and keeps every Note', async () => {
     // Schema 4 is the last one with the shared Current note (#44).
-    const old = await startApp({ migrations: realMigrations.slice(0, 4) })
-    const made = (await old.app.inject({ method: 'POST', url: '/api/notes' })).json()
-    await old.app.inject({ method: 'PUT', url: `/api/notes/${made.id}`, payload: { title: 'Milk', body: 'and eggs' } })
-    await old.close()
-    const db = new Database(join(old.dataDir, DB))
-    db.prepare('INSERT OR REPLACE INTO current_note (id, note_id) VALUES (1, ?)').run(made.id)
-    db.close()
+    const { dataDir, id } = databaseWithANoteAt(4, (db, noteId) =>
+      db.prepare('INSERT INTO current_note (id, note_id) VALUES (1, ?)').run(noteId),
+    )
 
-    const { app } = await startApp({ dataDir: old.dataDir })
+    const { app } = await startApp({ dataDir })
 
-    const tables = inspect(old.dataDir).schema.map((row) => (row as { name: string }).name)
+    const tables = inspect(dataDir).schema.map((row) => (row as { name: string }).name)
     expect(tables).not.toContain('current_note')
-    expect((await app.inject({ method: 'GET', url: `/api/notes/${made.id}` })).json()).toMatchObject({
+    expect((await app.inject({ method: 'GET', url: `/api/notes/${id}` })).json()).toMatchObject({
       title: 'Milk',
       body: 'and eggs',
     })
   })
 })
+
+describe('upgrading a database from before Archive', () => {
+  it('leaves every existing Note unarchived, in the list and search', async () => {
+    // Schema 5 is the last one without Archive (#49).
+    const { dataDir, id } = databaseWithANoteAt(5)
+
+    const { app } = await startApp({ dataDir })
+
+    expect((await app.inject({ method: 'GET', url: `/api/notes/${id}` })).json()).toMatchObject({ archived: false })
+    expect((await app.inject({ method: 'GET', url: '/api/notes' })).json()).toEqual([
+      expect.objectContaining({ id, archived: false }),
+    ])
+    expect((await app.inject({ method: 'GET', url: '/api/notes?q=milk' })).json()).toHaveLength(1)
+    expect((await app.inject({ method: 'GET', url: '/api/notes/latest' })).json().id).toBe(id)
+  })
+})
+
+/**
+ * A data directory at an older schema `version`, made by the real migrations,
+ * holding one Note titled "Milk". Today's store can't run against an old
+ * schema, so the Note is written by hand at schema 1, which never changes, and
+ * the later migrations up to `version` carry it forward as they would a real
+ * database's. `atVersion` then adds what that version's app would have written.
+ */
+function databaseWithANoteAt(
+  version: number,
+  atVersion?: (db: Database.Database, noteId: number) => void,
+): { dataDir: string; id: number } {
+  const dataDir = tempDataDir()
+  const db = openDatabase(dataDir)
+  try {
+    migrate(db, realMigrations.slice(0, 1))
+    const now = new Date().toISOString()
+    const id = Number(
+      db
+        .prepare("INSERT INTO notes (title, body, created_at, updated_at) VALUES ('Milk', 'and eggs', ?, ?)")
+        .run(now, now).lastInsertRowid,
+    )
+    migrate(db, realMigrations.slice(0, version))
+    atVersion?.(db, id)
+    return { dataDir, id }
+  } finally {
+    db.close()
+  }
+}
 
 /** A data directory at the latest schema, holding one Note titled "Milk". */
 async function databaseWithANote(): Promise<string> {

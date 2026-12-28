@@ -13,11 +13,11 @@ async function press(target: Locator) {
   else await target.click()
 }
 
-/** Picks a file with the Insert menu's File item. */
+/** Picks a file with the Insert menu's Insert File item. */
 async function addFileWithInsert(page: Page, file: { name: string; mimeType: string; buffer: Buffer }) {
   await press(page.getByRole('button', { name: 'Insert' }))
   const chooser = page.waitForEvent('filechooser')
-  await press(page.getByRole('menuitem', { name: /File/ }))
+  await press(page.getByRole('menuitem', { name: 'Insert File' }))
   await (await chooser).setFiles(file)
 }
 

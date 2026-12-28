@@ -1,25 +1,11 @@
 import { expect, type Page } from '@playwright/test'
-import { autosaveOf, editor, latestNote, noteTitled, resetLatestNote, test, unique } from './support'
+import { editor, latestNote, noteTitled, regainFocus, resetLatestNote, test, typeAndSave, unique } from './support'
 
 test.beforeEach(async ({ request }) => {
   await resetLatestNote(request)
 })
 
-/** Types `text` at the end of the Note's body and waits for it to be autosaved. */
-async function typeAndSave(page: Page, text: string) {
-  const note = editor(page)
-  await note.paragraphs.last().click()
-  await page.keyboard.press('End')
-  const saved = autosaveOf(page, text)
-  await page.keyboard.type(text)
-  await saved
-}
 
-/** The tab comes back to the foreground, as when someone switches back to it. */
-async function regainFocus(page: Page) {
-  await page.bringToFront()
-  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-}
 
 const banner = (page: Page) => page.getByRole('status').filter({ hasText: /changed elsewhere/i })
 

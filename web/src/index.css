@@ -35,7 +35,7 @@
   line-height: 1.6;
 }
 
-/* A list item (note-text/lists.ts) shows its bullet or number in a hanging
+/* A list item (note-text/lists.ts) shows its bullet, number or checkbox in a hanging
    indent, so wrapped lines line up with its text. Consecutive list items sit
    together like one paragraph. */
 .note-text p.note-list-item {
@@ -50,6 +50,27 @@
   width: 1.35em;
   text-align: right;
   pointer-events: none;
+}
+
+/* A checkbox takes the whole indent, one line high, to be easy to tap. */
+.note-text .note-checkbox {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75em;
+  height: 1.6em;
+  cursor: pointer;
+  user-select: none;
+}
+
+.note-text .note-checkbox input {
+  width: 1.1em;
+  height: 1.1em;
+  accent-color: var(--color-sky-600);
+  cursor: inherit;
 }
 
 .note-text p.note-list-item:has(+ p.note-list-item) {
@@ -84,6 +105,39 @@
 
 .dark .ProseMirror .is-empty::before {
   color: var(--color-stone-500);
+}
+
+/* Headings in a Note's text (note-text/headings.ts), their hashes included.
+   All are smaller than the Title; the smallest are told from text by their font. */
+.note-text [class*='note-heading-'] {
+  @apply heading;
+  line-height: 1.3;
+  margin: 1rem 0 0.5rem;
+  break-after: avoid;
+}
+
+.note-text .note-heading-1 {
+  font-size: 1.5rem;
+}
+
+.note-text .note-heading-2 {
+  font-size: 1.25rem;
+}
+
+.note-text .note-heading-3 {
+  font-size: 1.125rem;
+}
+
+.note-text .note-heading-4 {
+  font-size: 1.0625rem;
+}
+
+.note-text .note-heading-5 {
+  font-size: 1rem;
+}
+
+.note-text .note-heading-6 {
+  font-size: 0.9375rem;
 }
 
 /* The Title is the Note's first line, set like a heading, not a form field. */

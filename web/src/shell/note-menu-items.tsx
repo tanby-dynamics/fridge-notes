@@ -1,9 +1,9 @@
 // The ⋯ menu's items for the Current note. This is the one place to add them:
 // append an item to the list below, and widen NoteMenuContext if it needs more.
 import type { ReactNode } from 'react'
-import { deleteNote, type Note } from '../api/notes'
+import { archiveNote, deleteNote, type Note } from '../api/notes'
 import { noteLabel } from '@fridge-notes/shared'
-import { AttachmentsIcon, DeleteIcon, ExportPdfIcon, type Icon } from '../icons'
+import { ArchiveIcon, AttachmentsIcon, DeleteIcon, ExportPdfIcon, UnarchiveIcon, type Icon } from '../icons'
 import { exportPdf } from '../pdf/export'
 import { AttachmentsSheet } from './AttachmentsSheet'
 import { DeleteNoteDialog } from './DeleteNoteDialog'
@@ -36,11 +36,25 @@ export interface NoteMenuContext {
   openDialog: (render: (close: () => void) => ReactNode) => void
   /** Shows a short message at the top of the screen for a few seconds. */
   showMessage: (message: ReactNode) => void
+  /** Shows that an action failed, until the next one. */
+  showError: (message: string) => void
+  /** It's an Archived note, as this Device last heard. */
+  archived: boolean
+  /** Unarchives it and stays on it (the same as the notice's Unarchive). */
+  unarchive: () => void
 }
 
-/** The Note's items, in the order shown after New note: Attachments and links, Export PDF, Delete note (danger). */
+/**
+ * The Note's items, in the order shown after New note: Attachments and links,
+ * Export PDF, Archive (Unarchive on an Archived note), Delete note (danger).
+ */
 export function noteMenuItems(context: NoteMenuContext): NoteMenuItem[] {
-  return [attachmentsItem(context), exportPdfItem(context), deleteNoteItem(context)]
+  return [
+    attachmentsItem(context),
+    exportPdfItem(context),
+    context.archived ? unarchiveItem(context) : archiveItem(context),
+    deleteNoteItem(context),
+  ]
 }
 
 function attachmentsItem({ note, label, flush, openDialog }: NoteMenuContext): NoteMenuItem {
@@ -55,6 +69,35 @@ function attachmentsItem({ note, label, flush, openDialog }: NoteMenuContext): N
 
 function exportPdfItem({ note, flush }: NoteMenuContext): NoteMenuItem {
   return { key: 'export-pdf', label: 'Export PDF', icon: ExportPdfIcon, onSelect: () => exportPdf(note.id, flush) }
+}
+
+// At once, with no dialog: nothing is lost.
+function archiveItem({ note, label, flush, showNote, showMessage, showError }: NoteMenuContext): NoteMenuItem {
+  return {
+    key: 'archive',
+    label: 'Archive',
+    icon: ArchiveIcon,
+    onSelect: async () => {
+      let now: Note
+      try {
+        // A save still waiting lands on the Note before it's put away.
+        await flush()
+        now = await archiveNote(note.id)
+      } catch (err) {
+        return showError(`Couldn’t archive this note: ${String(err)}`)
+      }
+      showNote(now)
+      showMessage(
+        <>
+          Archived <b>{label}</b>. Now showing <b>{noteLabel(now)}</b>.
+        </>,
+      )
+    },
+  }
+}
+
+function unarchiveItem({ unarchive }: NoteMenuContext): NoteMenuItem {
+  return { key: 'unarchive', label: 'Unarchive', icon: UnarchiveIcon, onSelect: unarchive }
 }
 
 function deleteNoteItem({ note, label, flush, showNote, openDialog, showMessage }: NoteMenuContext): NoteMenuItem {

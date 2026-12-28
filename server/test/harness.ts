@@ -72,6 +72,23 @@ export async function getLatestNote(app: App) {
   return res.json()
 }
 
+/** Makes a Note with a Title (and body) through the API. It becomes the Latest edited note. */
+export async function createNote(app: App, title: string, body = '') {
+  const { id } = (await app.inject({ method: 'POST', url: '/api/notes' })).json()
+  const saved = await app.inject({ method: 'PUT', url: `/api/notes/${id}`, payload: { title, body } })
+  expect(saved.statusCode).toBe(200)
+  return id as number
+}
+
+/** Archives a Note through the API; the response is the Note to show next. */
+export const archiveNote = (app: App, id: number) => app.inject({ method: 'POST', url: `/api/notes/${id}/archive` })
+
+/** The ids in the notes list, or in the results of searching for `q`, in order. */
+export const listIds = async (app: App, q?: string): Promise<number[]> =>
+  (await app.inject({ method: 'GET', url: q ? `/api/notes?q=${encodeURIComponent(q)}` : '/api/notes' }))
+    .json()
+    .map((n: { id: number }) => n.id)
+
 /** One parsed JSON log line, as an operator would read it from stdout. */
 export type LogLine = Record<string, unknown> & { level: number; msg: string }
 

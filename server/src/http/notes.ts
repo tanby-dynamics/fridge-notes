@@ -1,4 +1,4 @@
-import { noteLinks, ownAttachments } from '@fridge-notes/shared'
+import { INCLUDE_ARCHIVED, noteLinks, ownAttachments } from '@fridge-notes/shared'
 import type { FastifyPluginAsync } from 'fastify'
 import type { AttachmentStore } from '../attachments/store.js'
 import type { Note, NotesStore } from '../notes/store.js'
@@ -26,10 +26,21 @@ export function notesRoutes(notes: NotesStore, attachments: AttachmentStore): Fa
   const found = (note: Note | undefined) => note && full(note)
 
   return async (app) => {
-    app.get<{ Querystring: { q?: string } }>(
+    // archived=include takes in the Archived notes too ("Show archived notes").
+    app.get<{ Querystring: { q?: string; archived?: typeof INCLUDE_ARCHIVED } }>(
       '/api/notes',
-      { schema: { querystring: { type: 'object', properties: { q: { type: 'string' } } } } },
-      async (req) => (req.query.q?.trim() ? notes.search(req.query.q) : notes.list()),
+      {
+        schema: {
+          querystring: {
+            type: 'object',
+            properties: { q: { type: 'string' }, archived: { type: 'string', enum: [INCLUDE_ARCHIVED] } },
+          },
+        },
+      },
+      async (req) => {
+        const options = { includeArchived: req.query.archived === INCLUDE_ARCHIVED }
+        return req.query.q?.trim() ? notes.search(req.query.q, options) : notes.list(options)
+      },
     )
 
     // What a Device with no Current note of its own (or one that's gone) shows.
@@ -56,6 +67,21 @@ export function notesRoutes(notes: NotesStore, attachments: AttachmentStore): Fa
       '/api/notes/:id',
       { schema: { params: idParams } },
       async (req, reply) => found(notes.delete(req.params.id)) ?? reply.code(404).send({ error: 'note not found' }),
+    )
+
+    // Archives a Note (not an edit). Like a delete, returns the Note the archiving
+    // Device shows next: the Latest edited note, or a new empty one.
+    app.post<{ Params: { id: number } }>(
+      '/api/notes/:id/archive',
+      { schema: { params: idParams } },
+      async (req, reply) => found(notes.archive(req.params.id)) ?? reply.code(404).send({ error: 'note not found' }),
+    )
+
+    // Unarchives a Note (not an edit) and returns it: the unarchiving Device stays on it.
+    app.post<{ Params: { id: number } }>(
+      '/api/notes/:id/unarchive',
+      { schema: { params: idParams } },
+      async (req, reply) => found(notes.unarchive(req.params.id)) ?? reply.code(404).send({ error: 'note not found' }),
     )
   }
 }

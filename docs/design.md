@@ -1,8 +1,14 @@
 # Design
 
+## App menu
+
+The app menu (the app icon left of the search box) has two toggle switches, "Show archived notes" and, below it after a separator, Dark mode. It ends with links to the website, <https://fridgenotes.tanbydynamics.co> (`site/`), and to GitHub Issues for support. Both switches are `menuitemcheckbox` items drawn as the same switch (`ToggleSwitch` in `web/src/shell/AppMenu.tsx`); flipping one leaves the menu open, so the change shows behind it. A link, an outside tap and Escape close the menu.
+
+"Show archived notes" puts Archived notes back into the notes list and search results, in the usual creation-date order, each row with the ⋯ menu's archive-box icon left of its date. It isn't remembered: it's off on every page load.
+
 ## Dark mode
 
-The app menu (the app icon left of the search box) chooses System, Light or Dark, and ends with a link to the website, <https://fridgenotes.tanbydynamics.co> (`site/`). Each browser keeps its own choice in `localStorage`; it isn't stored on the server. `web/src/theme.ts` puts a `dark` class on `<html>`, and Tailwind's `dark:` variant follows that class, not the device setting directly. So every colour class in the app needs a `dark:` counterpart beside it: white surfaces become `stone-900`, the page `stone-950`, and text and borders move to the other end of the stone scale. PDF exports never get the class, so they always print light.
+Until the Dark mode toggle is first used, the app follows the device's setting. Each browser keeps its own choice in `localStorage`; it isn't stored on the server. `web/src/theme.ts` puts a `dark` class on `<html>`, and Tailwind's `dark:` variant follows that class, not the device setting directly. So every colour class in the app needs a `dark:` counterpart beside it: white surfaces become `stone-900`, the page `stone-950`, and text and borders move to the other end of the stone scale. PDF exports never get the class, so they always print light.
 
 ## Font
 

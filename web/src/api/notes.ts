@@ -1,5 +1,12 @@
 // The client side of the HTTP API. Its list and search shapes are shared/src/api.ts.
-import type { Attachment, NoteSummary, NoteText, SearchResult } from '@fridge-notes/shared'
+import {
+  INCLUDE_ARCHIVED,
+  type Attachment,
+  type ListOptions,
+  type NoteSummary,
+  type NoteText,
+  type SearchResult,
+} from '@fridge-notes/shared'
 import { connection } from './connection'
 
 export interface Note extends NoteText {
@@ -8,6 +15,8 @@ export interface Note extends NoteText {
   createdAt: string
   updatedAt: string
   revision: number
+  /** Put away: never the Latest edited note, and left out of the notes list and search unless they ask for Archived notes. */
+  archived: boolean
   /** Its complete Attachments; an upload in progress isn't one yet. */
   attachments: Attachment[]
   /** The URLs of the body's Links, in text order with duplicates removed. */
@@ -52,12 +61,19 @@ export function saveNote(id: number, text: NoteText, options: { keepalive?: bool
   }).then((r) => json<Note>(r))
 }
 
-/** Every Note, newest created first. */
-export const listNotes = (): Promise<NoteSummary[]> => connection.fetch('/api/notes').then((r) => json<NoteSummary[]>(r))
 
-/** The Notes matching `q` (every word must start a word), newest created first. */
-export const searchNotes = (q: string): Promise<SearchResult[]> =>
-  connection.fetch(`/api/notes?${new URLSearchParams({ q })}`).then((r) => json<SearchResult[]>(r))
+const listQuery = (params: Record<string, string>, { includeArchived = false }: ListOptions) =>
+  new URLSearchParams(includeArchived ? { ...params, archived: INCLUDE_ARCHIVED } : params).toString()
+
+/** Every Note but the Archived ones (unless `includeArchived`), newest created first. */
+export const listNotes = (options: ListOptions = {}): Promise<NoteSummary[]> => {
+  const query = listQuery({}, options)
+  return connection.fetch(query ? `/api/notes?${query}` : '/api/notes').then((r) => json<NoteSummary[]>(r))
+}
+
+/** The Notes matching `q` (every word must start a word), newest created first. Archived notes only with `includeArchived`. */
+export const searchNotes = (q: string, options: ListOptions = {}): Promise<SearchResult[]> =>
+  connection.fetch(`/api/notes?${listQuery({ q }, options)}`).then((r) => json<SearchResult[]>(r))
 
 /** Creates an empty Note. */
 export const createNote = (): Promise<Note> => connection.fetch('/api/notes', { method: 'POST' }).then((r) => json<Note>(r))
@@ -68,3 +84,14 @@ export const createNote = (): Promise<Note> => connection.fetch('/api/notes', { 
  */
 export const deleteNote = (id: number): Promise<Note> =>
   connection.fetch(`/api/notes/${id}`, { method: 'DELETE' }).then((r) => json<Note>(r))
+
+/**
+ * Archives a Note for everyone, keeping its text and Attachments. Not an edit.
+ * Returns the Note to show next: the Latest edited note, or a new empty one.
+ */
+export const archiveNote = (id: number): Promise<Note> =>
+  connection.fetch(`/api/notes/${id}/archive`, { method: 'POST' }).then((r) => json<Note>(r))
+
+/** Makes an Archived note an ordinary Note again, for everyone. Not an edit. Returns the Note. */
+export const unarchiveNote = (id: number): Promise<Note> =>
+  connection.fetch(`/api/notes/${id}/unarchive`, { method: 'POST' }).then((r) => json<Note>(r))

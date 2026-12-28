@@ -9,11 +9,13 @@
     "e2e"
   ],
   "devDependencies": {
-    "@fridge-notes/node-gyp-prebuilt": "file:tools/node-gyp-prebuilt"
+    "@fridge-notes/node-gyp-prebuilt": "file:tools/node-gyp-prebuilt",
+    "concurrently": "^10.1.0"
   },
   "scripts": {
     "build": "npm run build -w shared && npm run build -w web && npm run build -w server",
     "start": "npm run start -w server",
+    "dev": "concurrently --kill-others --names server,web --prefix-colors blue,green \"npm:dev:server\" \"npm:dev:web\"",
     "dev:server": "npm run build -w shared && npm run build:pdf -w web && node tools/dev-server.mjs",
     "dev:web": "npm run dev -w web",
     "typecheck": "npm run typecheck -w shared && npm run typecheck -w server && npm run typecheck -w web",

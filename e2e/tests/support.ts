@@ -77,7 +77,7 @@ export function shell(page: Page) {
       await page.getByRole('menuitem', { name: 'New note' }).click()
     },
     list,
-    /** The app icon left of the search box, opening the theme choice. */
+    /** The app icon left of the search box, opening the app menu. */
     appMenuButton: list.getByRole('button', { name: 'App menu' }),
     rows,
     /** The row whose label or preview contains `text`. */
@@ -99,4 +99,32 @@ export function autosaveOf(page: Page, text: string) {
       (res.request().postData() ?? '').includes(text) &&
       res.ok(),
   )
+}
+
+/** Opens the notes list, which is behind ☰ on a phone. */
+export async function openList(page: Page) {
+  const app = shell(page)
+  if (await app.menuButton.isVisible()) await app.menuButton.click()
+  return app
+}
+
+/** Opens the app menu, opening the drawer first on phones. */
+export async function openAppMenu(page: Page) {
+  await (await openList(page)).appMenuButton.click()
+  return page.getByRole('menu', { name: 'App' })
+}
+
+/** The tab comes back to the foreground, as when someone switches back to it. */
+export async function regainFocus(page: Page) {
+  await page.bringToFront()
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+}
+
+/** Types `text` at the end of the Note's body and waits for it to be autosaved. */
+export async function typeAndSave(page: Page, text: string) {
+  await editor(page).paragraphs.last().click()
+  await page.keyboard.press('End')
+  const saved = autosaveOf(page, text)
+  await page.keyboard.type(text)
+  await saved
 }

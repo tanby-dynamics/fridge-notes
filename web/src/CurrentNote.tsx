@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { connection } from './api/connection'
 import { getNote, saveNote, HttpError, type Note } from './api/notes'
 import { createAutosaver } from './editor/autosave'
+import { ArchivedNotice } from './editor/ArchivedNotice'
 import { ChangedElsewhereBanner } from './editor/ChangedElsewhereBanner'
 import { useChangedElsewhere } from './editor/changed-elsewhere'
 import { NoteEditor } from './editor/NoteEditor'
@@ -22,6 +23,12 @@ interface CurrentNoteProps {
   onReloaded: (fresh: Note) => void
   /** Called once when a save finds the Note deleted elsewhere; saving stops then. */
   onDeletedElsewhere: () => void
+  /** It's an Archived note: the notice above the Title shows. */
+  archived: boolean
+  /** Called as each focus check begins; what it returns gets the server's word on whether it's archived. */
+  onArchivedCheck: () => (archived: boolean) => void
+  /** The notice's Unarchive, with the label shown now. */
+  onUnarchive: (label: string) => void
   /**
    * Renders the top bar with the live label, the banner (if any) under it, a
    * way to save now, the ref of the slot under the header for the Link pill,
@@ -39,7 +46,17 @@ interface CurrentNoteProps {
 const EMPTY: NoteText = { title: null, body: '' }
 const NO_ATTACHMENTS: readonly Attachment[] = []
 
-export function CurrentNote({ pending, autofocus, onSaved, onReloaded, onDeletedElsewhere, topBar }: CurrentNoteProps) {
+export function CurrentNote({
+  pending,
+  autofocus,
+  onSaved,
+  onReloaded,
+  onDeletedElsewhere,
+  archived,
+  onArchivedCheck,
+  onUnarchive,
+  topBar,
+}: CurrentNoteProps) {
   const { note, createdAt, id: pendingId } = pending
   const [initial] = useState<NoteText>(() => (note ? { title: note.title, body: note.body } : EMPTY))
   const [text, setText] = useState<NoteText>(initial)
@@ -47,7 +64,11 @@ export function CurrentNote({ pending, autofocus, onSaved, onReloaded, onDeleted
   const [reloading, setReloading] = useState(false)
   const [linkPillSlot, setLinkPillSlot] = useState<HTMLElement | null>(null)
   const [insertMenuSlot, setInsertMenuSlot] = useState<HTMLElement | null>(null)
-  const { stale, watch } = useChangedElsewhere(note)
+  // Archiving elsewhere isn't a save: it's found at the focus check, with the revision.
+  const { stale, watch } = useChangedElsewhere(note, () => {
+    const report = onArchivedCheck()
+    return (serverCopy) => report(serverCopy.archived)
+  })
 
   const deletedElsewhere = useRef(onDeletedElsewhere)
   deletedElsewhere.current = onDeletedElsewhere
@@ -129,16 +150,19 @@ export function CurrentNote({ pending, autofocus, onSaved, onReloaded, onDeleted
     }
   }
 
+  const label = noteLabel({ title: text.title, createdAt })
+
   return (
     <div className="min-h-svh">
       {topBar(
-        noteLabel({ title: text.title, createdAt }),
+        label,
         stale && <ChangedElsewhereBanner onReload={() => void reload()} reloading={reloading} />,
         async () => autosaver?.flush(),
         setLinkPillSlot,
         setInsertMenuSlot,
       )}
       <main className="mx-auto max-w-prose px-4 pb-40 pt-6">
+        {archived && <ArchivedNotice onUnarchive={() => onUnarchive(label)} />}
         <NoteEditor
           noteId={pendingId}
           initial={initial}

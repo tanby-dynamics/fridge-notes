@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { createNote, getLatestNote, getNote, type Note } from './api/notes'
+import { createNote, getLatestNote, getNote, unarchiveNote, type Note } from './api/notes'
 import { CurrentNote } from './CurrentNote'
 import { creatingNote, existingNote, madeNote, type PendingNote } from './pending-note'
 import { loadDeviceNote, rememberNote } from './remembered-note'
@@ -21,7 +21,17 @@ interface EditorSession {
   pending: PendingNote
   /** Made with New note. */
   isNew: boolean
+  /** It's an Archived note, as this Device last heard: when loaded, after Unarchive here, or at a focus check. */
+  archived: boolean
 }
+
+/** A session showing a Note the server already has, in the editor `editorKey`. */
+const existingSession = (editorKey: number, note: Note): EditorSession => ({
+  editorKey,
+  pending: existingNote(note),
+  isNew: false,
+  archived: note.archived,
+})
 
 /**
  * The app shell (prototype variant A, "Drawer"): the top bar and the Current
@@ -51,7 +61,8 @@ export function App() {
     loadDeviceNote().then(
       (note) => {
         rememberNote(note.id)
-        setSession({ editorKey: ++editorKeys.current, pending: existingNote(note), isNew: false })
+        // An Archived note still exists, so a Device that remembers one keeps showing it.
+        setSession(existingSession(++editorKeys.current, note))
       },
       (err: unknown) => setError(String(err)),
     )
@@ -62,11 +73,25 @@ export function App() {
     (note: Note) => {
       rememberNote(note.id)
       setActionError(null)
-      setSession({ editorKey: ++editorKeys.current, pending: existingNote(note), isNew: false })
+      setSession(existingSession(++editorKeys.current, note))
       refreshList()
     },
     [refreshList],
   )
+  // What this Device knows of whether the Note in the editor `editorKey` is archived.
+  // Only the notice and the ⋯ menu change: the editor and what's typed stay.
+  const setArchived = useCallback((editorKey: number, archived: boolean) => {
+    setSession((s) => (s?.editorKey === editorKey && s.archived !== archived ? { ...s, archived } : s))
+  }, [])
+  // Counts this Device's own changes to whether a Note is archived, so a focus
+  // check that began before one can't undo it with what it read.
+  const archiveChanges = useRef(0)
+  const archivedCheck = (editorKey: number) => () => {
+    const begun = archiveChanges.current
+    return (archived: boolean) => {
+      if (archiveChanges.current === begun) setArchived(editorKey, archived)
+    }
+  }
   const closeDrawer = useCallback(() => setDrawerOpen(false), [])
 
   if (error) return <p className="p-4 text-red-700 dark:text-red-400">Couldn’t load the note: {error}</p>
@@ -88,7 +113,7 @@ export function App() {
     // After any New note still being made.
     const created = creating.current.then(() => createNote())
     creating.current = created.catch(() => undefined)
-    setSession({ editorKey, pending: creatingNote(created), isNew: true })
+    setSession({ editorKey, pending: creatingNote(created), isNew: true, archived: false })
     created.then(
       (made) => {
         // Unless another Note is showing by now, it's this Device's Current note.
@@ -126,6 +151,27 @@ export function App() {
     )
   }
 
+  // From the notice or the ⋯ menu: the Device stays on the Note, editor and all.
+  const unarchive = (label: string) => {
+    if (!note) return
+    const { editorKey } = session
+    // Before and after: a check that reads the Note while this is on its way may hear either.
+    archiveChanges.current++
+    unarchiveNote(note.id).then(
+      () => {
+        archiveChanges.current++
+        setArchived(editorKey, false)
+        showMessage(
+          <>
+            Unarchived <b>{label}</b>.
+          </>,
+        )
+        refreshList()
+      },
+      (err: unknown) => setActionError(`Couldn’t unarchive this note: ${String(err)}`),
+    )
+  }
+
   const notesList = (
     <NotesList
       notes={list.notes}
@@ -134,12 +180,31 @@ export function App() {
       query={query}
       onQueryChange={changeQuery}
       noMatches={list.noMatches}
-      appMenu={<AppMenu theme={theme} onThemeChange={setTheme} />}
+      appMenu={
+        <AppMenu
+          theme={theme}
+          onThemeChange={setTheme}
+          showArchived={list.showArchived}
+          onShowArchivedChange={list.setShowArchived}
+        />
+      }
     />
   )
   // A new Note the server hasn't made yet has no actions: there's nothing to delete or export.
   const menuItems = (label: string, flush: () => Promise<void>) =>
-    note ? noteMenuItems({ note, label, flush, showNote, openDialog, showMessage }) : []
+    note
+      ? noteMenuItems({
+          note,
+          label,
+          flush,
+          showNote,
+          openDialog,
+          showMessage,
+          showError: setActionError,
+          archived: session.archived,
+          unarchive: () => unarchive(label),
+        })
+      : []
 
   return (
     <div className="flex min-h-dvh">
@@ -155,6 +220,9 @@ export function App() {
           onSaved={refreshList}
           onReloaded={showNote}
           onDeletedElsewhere={() => deletedElsewhere(session.editorKey)}
+          archived={session.archived}
+          onArchivedCheck={archivedCheck(session.editorKey)}
+          onUnarchive={unarchive}
           topBar={(label, banner, flush, belowRef, insertRef) => (
             <TopBar
               label={label}

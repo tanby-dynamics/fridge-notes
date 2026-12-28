@@ -11,7 +11,7 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>Fridge Notes</title>
     <script>
-      // The stored theme, applied before the first paint so a dark page doesn't
+      // The chosen theme, or the device's until one is chosen, applied before the first paint so a dark page doesn't
       // flash light. The same key and rule as src/theme.ts, which takes over from here.
       try {
         var theme = localStorage.getItem('fridge-notes.theme')
