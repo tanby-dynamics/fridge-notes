@@ -118,6 +118,14 @@ const toNote = (row: NoteRow): Note => ({
   archived: row.archived_at !== null,
 })
 
+/**
+ * Every Note, Archived notes included, oldest first, read on `db`: a Backup's
+ * own snapshot connection, which the store (bound to the app's) can't use.
+ */
+export function readNotesForBackup(db: Db): Note[] {
+  return db.prepare<[], NoteRow>('SELECT * FROM notes ORDER BY id').all().map(toNote)
+}
+
 export interface NotesStoreOptions {
   /** Shared with the Attachment store, which reindexes a Note when an upload completes. */
   searchIndex?: SearchIndex
@@ -136,7 +144,6 @@ export function createNotesStore(
   const insertRestored = db.prepare<[string | null, string, string, string, string | null], { id: number }>(
     `INSERT INTO notes (title, body, created_at, updated_at, archived_at, restored) VALUES (?, ?, ?, ?, ?, 1) RETURNING id`,
   )
-  const selectAll = db.prepare<[], NoteRow>('SELECT * FROM notes ORDER BY id')
   // An archived Note that stays archived keeps when it was archived.
   const replaceWithRestored = db.prepare<[string | null, string, string, number, string, number, string]>(
     `UPDATE notes SET title = ?, body = ?, updated_at = ?, revision = revision + 1, restored = 1,
@@ -264,7 +271,7 @@ export function createNotesStore(
   )
 
   return {
-    all: () => selectAll.all().map(toNote),
+    all: () => readNotesForBackup(db),
     deleteAllBut: (keep) => deleteAllBut(keep),
     replaceRestored: (id, note) => replaceRestored(id, note),
     addRestored: (note) => addRestored(note),

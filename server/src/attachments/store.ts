@@ -182,6 +182,44 @@ const FROM = 'attachments a LEFT JOIN display_variants v ON v.attachment_id = a.
 /** The variant's filename: the original's, as .webp. */
 const variantFilename = (filename: string) => `${filename.replace(/\.[^./\\]*$/, '') || 'image'}.webp`
 
+/** What a Backup records of a complete Attachment. */
+export interface BackedUpAttachment {
+  id: number
+  noteId: number
+  kind: AttachmentKind
+  filename: string
+  mimeType: string
+  size: number
+  width: number | null
+  height: number | null
+}
+
+/**
+ * Every complete Attachment, by Note then oldest first, read on `db`: a
+ * Backup's own snapshot connection, which the store (bound to the app's) can't use.
+ */
+export function readAttachmentsForBackup(db: Db): BackedUpAttachment[] {
+  return db
+    .prepare<[], BackedUpAttachment>(
+      `SELECT id, note_id AS noteId, kind, filename, mime_type AS mimeType, size, width, height FROM attachments
+       WHERE status = 'complete' ORDER BY note_id, id`,
+    )
+    .all()
+}
+
+/**
+ * Reads an Attachment's chunk `seq` on `db` (a Backup's snapshot connection);
+ * undefined past its last. One .get() per chunk, never .iterate(): an open
+ * iterator would block the connection's other statements, and these reads
+ * span awaits.
+ */
+export function chunkReaderForBackup(db: Db): (attachmentId: number, seq: number) => Buffer | undefined {
+  const select = db
+    .prepare<[number, number], Buffer>('SELECT data FROM attachment_chunks WHERE attachment_id = ? AND seq = ?')
+    .pluck()
+  return (attachmentId, seq) => select.get(attachmentId, seq)
+}
+
 export interface AttachmentStoreOptions {
   log: Pick<FastifyBaseLogger, 'info' | 'warn'>
   /** The clock. Only tests replace it. */
