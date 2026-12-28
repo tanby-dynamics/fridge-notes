@@ -67,6 +67,26 @@ test('Ctrl-clicking a Link opens it in a new tab, staying in the app', async ({ 
   expect(context.pages()).toHaveLength(2)
 })
 
+test('the pill’s Copy button copies the URL to the clipboard, keeping the pill up', async ({ page, context, request }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  const current = await resetLatestNote(request)
+  await request.put(`/api/notes/${current.id}`, { data: { title: 'Boiler', body: `Manual: ${URL_TYPED}` } })
+  await page.goto('/')
+
+  await press(editor(page).root.getByRole('link', { name: URL_TYPED }))
+  const pill = page.getByTestId('link-pill')
+  await expect(pill).toBeVisible()
+
+  await press(pill.getByRole('button', { name: 'Copy' }))
+  await expect(pill.getByRole('button', { name: 'Copied' })).toBeVisible()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(URL_TYPED)
+  await expect(pill).toBeVisible()
+  expect(context.pages()).toHaveLength(1)
+
+  // The label goes back, ready to copy again.
+  await expect(pill.getByRole('button', { name: 'Copy' })).toBeVisible()
+})
+
 test('the pill goes away when the cursor leaves the Link', async ({ page }) => {
   await page.goto('/')
   const note = editor(page)
