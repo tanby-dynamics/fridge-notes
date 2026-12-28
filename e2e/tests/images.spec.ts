@@ -49,7 +49,7 @@ test('an Image added through Insert shows at the full width with no sideways scr
   const saved = autosaveOf(page, '[[attachment:')
   await press(page.getByRole('button', { name: 'Insert' }))
   const chooser = page.waitForEvent('filechooser')
-  await press(page.getByRole('menuitem', { name: /Image/ }))
+  await press(page.getByRole('menuitem', { name: 'Insert Image' }))
   const picker = await chooser
   expect(picker.isMultiple()).toBe(true)
   expect(await picker.element().getAttribute('accept')).toBe('image/*')
@@ -92,7 +92,7 @@ test('on a phone, Take photo in Insert opens the camera and adds the photo as an
   await press(page.getByRole('button', { name: 'Insert' }))
   const takePhoto = page.getByRole('menuitem', { name: /Take photo/ })
   if (test.info().project.name !== 'phone') {
-    await expect(page.getByRole('menuitem', { name: /Image/ })).toBeVisible()
+    await expect(page.getByRole('menuitem', { name: 'Insert Image' })).toBeVisible()
     await expect(takePhoto).toHaveCount(0)
     return
   }

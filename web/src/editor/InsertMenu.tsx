@@ -1,12 +1,12 @@
 // The Insert menu in the top bar: adds an Attachment at the cursor. The item
-// picked decides the kind: anything picked with Image is an Image, and
-// anything picked with File is a File, even an image file. On a phone, Take
+// picked decides the kind: anything picked with Insert Image is an Image, and
+// anything picked with Insert File is a File, even an image file. On a phone, Take
 // photo opens the camera and adds the photo as an Image.
 // Choosing an item closes the menu first; so do an outside tap and Escape.
 import { ATTACHMENT_KINDS, type AttachmentKind } from '@fridge-notes/shared'
 import { useRef, useState, type ChangeEvent, type MouseEvent } from 'react'
 import { KINDS } from '../attachment-kinds'
-import { CameraIcon, ImageIcon } from '../icons'
+import { CameraIcon, InsertIcon } from '../icons'
 import { useDismiss } from '../use-dismiss'
 
 // Touch-first devices are the ones whose browsers open the camera for a
@@ -43,7 +43,7 @@ export function InsertMenu({ onPick }: { onPick: (files: File[], kind: Attachmen
         onMouseDown={keepCursor}
         onClick={() => setOpen((o) => !o)}
       >
-        <ImageIcon className="h-6 w-6" />
+        <InsertIcon className="h-6 w-6" />
       </button>
       {open && (
         <div

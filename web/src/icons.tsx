@@ -78,6 +78,14 @@ export const DeleteIcon: Icon = (props) => (
   </Svg>
 )
 
+/** A plus on a rounded tile: add something to the Note. */
+export const InsertIcon: Icon = (props) => (
+  <Svg {...props}>
+    <rect x="3" y="3" width="18" height="18" rx="4" fill={MINT} />
+    <path d="M12 7.5V16.5M7.5 12H16.5" stroke={INK} strokeWidth="2.2" />
+  </Svg>
+)
+
 /** A camera, its lens in the note's yellow. */
 export const CameraIcon: Icon = (props) => (
   <Svg {...props}>
