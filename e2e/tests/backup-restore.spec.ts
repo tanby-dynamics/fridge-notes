@@ -1,6 +1,7 @@
 // Backup/Restore (#53): the app menu opens a dialog. Its Backup section's
 // "Download backup" saves fridge-notes-YYYY-MM-DD.zip, a zip of notes.json and
-// each Attachment's bytes (ADR 0004). Its Restore section loads one back (#55).
+// each Attachment's bytes (ADR 0004). Its Restore section loads one back (#55),
+// in Keep existing (the default) or Keep both (#56), or Replace everything (#58).
 //
 // The specs share one server, so a Restore here adds copies of every spec's
 // Notes, and Replace everything deletes every Note made since its Backup.
@@ -117,6 +118,7 @@ test('a downloaded Backup restores alongside the Notes already there, keeping bo
   await expect(restore).toBeDisabled()
   await dialog.getByLabel('Backup file').setInputFiles(zip)
   await expect(restore).toBeEnabled()
+  await dialog.getByRole('radio', { name: 'Keep both' }).check()
   await restore.click()
 
   await expect(dialog.getByRole('status')).toContainText(/Restored: \d+ added, 0 replaced, 0 skipped/)
@@ -131,6 +133,34 @@ test('a downloaded Backup restores alongside the Notes already there, keeping bo
   await dialog.getByRole('button', { name: 'Close' }).click()
   // The list shows the restored copy without a reload.
   await expect((await openList(page)).row(title)).toHaveCount(2)
+})
+
+test('Keep existing, the default, skips the Duplicates and adds back the rest', async ({ page, request }) => {
+  const keptTitle = unique('Kept')
+  const kept = await noteTitled(request, keptTitle, 'kept body')
+  const goneTitle = unique('Deleted since')
+  const gone = await noteTitled(request, goneTitle, 'gone body')
+
+  await page.goto('/')
+  const dialog = await openBackupRestore(page)
+  const download = page.waitForEvent('download')
+  await dialog.getByRole('link', { name: 'Download backup' }).click()
+  const zip = await (await download).path()
+  expect((await request.delete(`/api/notes/${gone.id}`)).ok()).toBe(true)
+  // Still a Duplicate: Titles match ignoring letter case and spaces at either end.
+  const edited = keptTitle.toUpperCase()
+  expect((await request.put(`/api/notes/${kept.id}`, { data: { title: `  ${edited} `, body: 'edited since' } })).ok()).toBe(true)
+
+  await expect(dialog.getByRole('radio', { name: 'Keep existing' })).toBeChecked()
+  await expect(dialog.getByRole('radio', { name: 'Keep both' })).not.toBeChecked()
+  await dialog.getByLabel('Backup file').setInputFiles(zip)
+  await dialog.getByRole('button', { name: 'Restore', exact: true }).click()
+
+  // Every other Note in the Backup is still here, so only the deleted one comes back.
+  await expect(dialog.getByRole('status')).toContainText(/Restored: 1 added, 0 replaced, [1-9]\d* skipped/)
+  expect((await notesTitled(request, edited)).map((n) => n.body)).toEqual(['edited since'])
+  expect(await notesTitled(request, keptTitle)).toEqual([])
+  expect((await notesTitled(request, goneTitle)).map((n) => n.body)).toEqual(['gone body'])
 })
 
 test('while a Restore runs the dialog shows progress and can’t be closed, and a file that isn’t a Backup ends in an error', async ({ page }) => {
@@ -188,8 +218,7 @@ test('Replace everything asks first, counting Archived notes, then leaves exactl
   await expect(editor(page).title).toHaveText(goneTitle)
   const dialog = await openBackupRestore(page)
   await dialog.getByLabel('Backup file').setInputFiles({ name: 'backup.zip', mimeType: 'application/zip', buffer: zip })
-  await expect(dialog.getByRole('radio', { name: /Keep both/ })).toBeChecked()
-  await dialog.getByRole('radio', { name: /Replace everything/ }).check()
+  await dialog.getByRole('radio', { name: 'Replace everything' }).check()
   const count = (await allTitles(request)).length
   await dialog.getByRole('button', { name: 'Restore', exact: true }).click()
 

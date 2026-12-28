@@ -1,33 +1,31 @@
 // The Backup/Restore dialog (#53), opened from the app menu. Its Backup section
 // downloads every Note and Attachment as one zip; its Restore section uploads
-// one back (#55) in the chosen mode. Keep both adds every backed-up Note
-// alongside those already here; Replace everything (#58) first asks to confirm
-// deleting every Note here.
+// one back (#55) in the chosen mode: Keep existing, the default, skips
+// Duplicates; Keep both adds every backed-up Note alongside those here (#56);
+// Replace everything (#58) first asks to confirm deleting every Note here.
 // It slides up on a phone and is centred from `sm` up; tapping the backdrop,
 // Close or Escape closes it, except while a Restore runs.
-import { RESTORE_MODES, type RestoreMode, type RestoreSummary } from '@fridge-notes/shared'
+import { DEFAULT_RESTORE_MODE, RESTORE_MODES, type RestoreMode, type RestoreSummary } from '@fridge-notes/shared'
 import { useEffect, useId, useState } from 'react'
 import { backupUrl, restoreBackup } from '../api/backup'
 import { listNotes } from '../api/notes'
 import { useEscape } from '../use-escape'
 import { ReplaceEverythingDialog } from './ReplaceEverythingDialog'
 
-/** How the dialog offers each Restore mode. */
-const MODES: Record<RestoreMode, { label: string; description: string }> = {
-  'keep-both': {
-    label: 'Keep both',
-    description: 'Adds every note in the backup alongside the notes here, keeping both copies of any that match.',
-  },
-  'replace-everything': {
-    label: 'Replace everything',
-    description: 'Deletes every note here, archived notes included, and puts the backup’s notes in their place.',
-  },
-}
-
 export interface BackupRestoreDialogProps {
   onClose: () => void
   /** A Restore applied in `mode`: the notes list (and perhaps the Current note) is out of date. */
   onRestored: (mode: RestoreMode) => void
+}
+
+/** What the mode choice shows for each mode: its name, and a line saying what it does. */
+const MODE_LABELS: Record<RestoreMode, { label: string; description: string }> = {
+  'keep-existing': { label: 'Keep existing', description: 'Skips any backed-up note that matches one already here.' },
+  'keep-both': { label: 'Keep both', description: 'Adds every backed-up note, keeping both copies of any that match.' },
+  'replace-everything': {
+    label: 'Replace everything',
+    description: 'Deletes every note here, archived notes included, and puts the backup’s notes in their place.',
+  },
 }
 
 type RestoreState =
@@ -46,7 +44,7 @@ export function BackupRestoreDialog({ onClose, onRestored }: BackupRestoreDialog
   const fileId = useId()
   const modeId = useId()
   const [file, setFile] = useState<File | null>(null)
-  const [mode, setMode] = useState<RestoreMode>('keep-both')
+  const [mode, setMode] = useState<RestoreMode>(DEFAULT_RESTORE_MODE)
   const [restore, setRestore] = useState<RestoreState>({ step: 'idle' })
   const running = restore.step === 'running'
   const confirming = restore.step === 'confirming'
@@ -123,6 +121,38 @@ export function BackupRestoreDialog({ onClose, onRestored }: BackupRestoreDialog
           <h3 id={restoreId} className="heading mb-2 text-xs uppercase text-stone-500 dark:text-stone-400">
             Restore
           </h3>
+          <p className="mb-3 text-sm text-stone-600 dark:text-stone-400">
+            Loads the notes in a backup back in. A backed-up note matches one already here when their titles are the
+            same, ignoring letter case, or both are untitled and were created at the same moment.
+          </p>
+          <fieldset disabled={running} className="mb-3">
+            <legend className="mb-1 text-sm font-medium">Notes that match</legend>
+            {RESTORE_MODES.map((option) => (
+              <div key={option} className="flex items-start gap-2 py-1">
+                <input
+                  id={`${modeId}-${option}`}
+                  type="radio"
+                  name={modeId}
+                  value={option}
+                  checked={mode === option}
+                  onChange={() => {
+                    setMode(option)
+                    setRestore({ step: 'idle' })
+                  }}
+                  aria-describedby={`${modeId}-${option}-description`}
+                  className="mt-1 accent-sky-600 dark:accent-sky-500"
+                />
+                <div>
+                  <label htmlFor={`${modeId}-${option}`} className="text-sm font-medium">
+                    {MODE_LABELS[option].label}
+                  </label>
+                  <p id={`${modeId}-${option}-description`} className="text-sm text-stone-600 dark:text-stone-400">
+                    {MODE_LABELS[option].description}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </fieldset>
           <label htmlFor={fileId} className="mb-1 block text-sm font-medium">
             Backup file
           </label>
@@ -137,34 +167,6 @@ export function BackupRestoreDialog({ onClose, onRestored }: BackupRestoreDialog
             }}
             className="mb-3 block w-full text-sm text-stone-600 file:mr-3 file:rounded-lg file:border-0 file:bg-stone-100 file:px-3 file:py-2 file:text-stone-800 dark:text-stone-400 dark:file:bg-stone-800 dark:file:text-stone-100"
           />
-          <fieldset className="mb-3" disabled={running}>
-            <legend className="mb-1 text-sm font-medium">Mode</legend>
-            {RESTORE_MODES.map((m) => (
-              <div key={m} className="flex items-start gap-2 py-1">
-                <input
-                  id={`${modeId}-${m}`}
-                  type="radio"
-                  name={modeId}
-                  value={m}
-                  checked={mode === m}
-                  onChange={() => {
-                    setMode(m)
-                    setRestore({ step: 'idle' })
-                  }}
-                  aria-describedby={`${modeId}-${m}-description`}
-                  className="mt-1 accent-sky-600 dark:accent-sky-500"
-                />
-                <div>
-                  <label htmlFor={`${modeId}-${m}`} className="block text-sm font-medium">
-                    {MODES[m].label}
-                  </label>
-                  <p id={`${modeId}-${m}-description`} className="text-sm text-stone-600 dark:text-stone-400">
-                    {MODES[m].description}
-                  </p>
-                </div>
-              </div>
-            ))}
-          </fieldset>
           <button
             type="button"
             className="rounded-lg bg-sky-600 px-4 py-2 font-semibold text-white disabled:opacity-50 dark:bg-sky-500 dark:text-stone-950"
