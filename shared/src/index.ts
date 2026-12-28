@@ -2,7 +2,7 @@
 // the contract between them (the HTTP API's wire types and the print
 // renderer's), and the pure rules for a Note's text (its Title, Links,
 // Attachment tokens, labels, which types open in the browser).
-export { INCLUDE_ARCHIVED, type Attachment, type ListOptions, type NoteSummary, type SearchResult, type SnippetPart } from './api.js'
+export { BACKUP_PATH, INCLUDE_ARCHIVED, type Attachment, type ListOptions, type NoteSummary, type SearchResult, type SnippetPart } from './api.js'
 export { extractLinks, findLinks, noteLinks, type LinkMatch } from './links.js'
 export { ATTACHMENT_KINDS, normaliseTitle, type AttachmentKind, type NoteText } from './note-text.js'
 export { opensInBrowser } from './attachment-serving.js'

@@ -65,6 +65,8 @@ Here `fridge-notes` is the container's name; with the compose example, `docker c
 0 3 * * * cd /srv/fridge-notes && docker compose exec -T fridge-notes node backup.js /backups/fridge-notes-$(date +\%F).db && find backups -name 'fridge-notes-*.db' -mtime +14 -delete
 ```
 
+**From the app.** Anyone using the app can download a Backup: open the app menu, choose Backup/Restore, then "Download backup". It saves `fridge-notes-YYYY-MM-DD.zip`, holding `notes.json` (every Note, Archived notes included, with its Title, text, times and Attachment details) and each Attachment's original bytes as its own file under `attachments/`. Display variants are left out; they're made again on Restore. It's read from one snapshot while Notes are still being saved, and streamed, so the server needs no extra disk or memory for it. Unlike `backup.js`, it doesn't depend on the schema version, but it's a copy of the Notes, not of the database: use `backup.js` or an offline copy for a full server backup.
+
 > [!WARNING]
 > Don't copy only `fridge-notes.db` out of a running container. Recent saves can still be in `fridge-notes.db-wal`, so the copy can lose writes or be inconsistent. Stop the container first, or use `backup.js`.
 

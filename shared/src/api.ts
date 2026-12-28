@@ -57,3 +57,9 @@ export interface SearchResult extends NoteSummary {
   /** Why it matched: a line of the body or Title, or the matching filename, with the matching words marked. */
   snippet: SnippetPart[]
 }
+
+/**
+ * Where a Backup downloads from. `?date=YYYY-MM-DD` names the zip for the
+ * client's own calendar day; without it the server's UTC day is used.
+ */
+export const BACKUP_PATH = '/api/backup'

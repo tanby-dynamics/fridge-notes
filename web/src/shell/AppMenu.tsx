@@ -1,7 +1,8 @@
 // The app menu: the app icon left of the search box, opening the "Show archived
-// notes" and Dark mode toggles and, at the bottom, links to the project's
-// website and its GitHub Issues for support. The toggles leave the menu open,
-// to show their new state; a link, an outside tap and Escape close it.
+// notes" and Dark mode toggles, then Backup/Restore and, at the bottom, links
+// to the project's website and its GitHub Issues for support. The toggles
+// leave the menu open, to show their new state; any other item, an outside tap
+// and Escape close it.
 import { useRef, useState } from 'react'
 import type { Theme } from '../theme'
 import { useDismiss } from '../use-dismiss'
@@ -15,9 +16,11 @@ export interface AppMenuProps {
   /** Whether the notes list and search take in Archived notes. */
   showArchived: boolean
   onShowArchivedChange: (show: boolean) => void
+  /** Opens the Backup/Restore dialog. */
+  onBackupRestore: () => void
 }
 
-export function AppMenu({ theme, onThemeChange, showArchived, onShowArchivedChange }: AppMenuProps) {
+export function AppMenu({ theme, onThemeChange, showArchived, onShowArchivedChange, onBackupRestore }: AppMenuProps) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   useDismiss(ref, () => setOpen(false), open)
@@ -47,6 +50,18 @@ export function AppMenu({ theme, onThemeChange, showArchived, onShowArchivedChan
             on={theme === 'dark'}
             onChange={(dark) => onThemeChange(dark ? 'dark' : 'light')}
           />
+          <Separator />
+          <button
+            type="button"
+            role="menuitem"
+            className="flex w-full items-center justify-between px-4 py-3 text-left hover:bg-stone-50 dark:hover:bg-stone-800"
+            onClick={() => {
+              setOpen(false)
+              onBackupRestore()
+            }}
+          >
+            Backup/Restore
+          </button>
           <Separator />
           <a
             href={WEBSITE_URL}
