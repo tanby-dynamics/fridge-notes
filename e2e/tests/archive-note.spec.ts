@@ -93,3 +93,22 @@ test('archiving the last Note that is not archived leaves one new empty Note', a
   expect(notes).toHaveLength(1)
   expect(notes[0]!.id).not.toBe(only.id)
 })
+
+test('an Archive the server refuses says so, and the Device stays on the Note', async ({ page, request }) => {
+  const target = unique('Refused archive')
+  const shown = await noteTitled(request, target, 'still mine')
+  await page.goto('/')
+  const note = editor(page)
+  await expect(note.title).toHaveText(target)
+  await page.route(`**/api/notes/${shown.id}/archive`, (route) =>
+    route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"disk full"}' }),
+  )
+
+  await shell(page).moreButton.click()
+  await archiving(page).menuItem.click()
+
+  await expect(page.getByRole('alert')).toContainText('Couldn’t archive this note:')
+  await expect(note.title).toHaveText(target)
+  await expect(archiving(page).message).toHaveCount(0)
+  expect(await (await request.get(`/api/notes/${shown.id}`)).json()).toMatchObject({ archived: false })
+})

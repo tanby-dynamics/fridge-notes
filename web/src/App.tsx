@@ -190,6 +190,7 @@ export function App() {
           showNote,
           openDialog,
           showMessage,
+          showError: setActionError,
           archived: session.archived,
           unarchive: () => unarchive(label),
         })
