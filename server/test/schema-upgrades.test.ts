@@ -167,6 +167,38 @@ describe('upgrading a database from before Archive', () => {
   })
 })
 
+describe('upgrading a database from before Restore', () => {
+  it('keeps every Attachment, its bytes and its Note, and deleting the Note still takes them', async () => {
+    // Schema 6 is the last one where every Attachment row needs a Note (#55).
+    const { dataDir, id } = databaseWithANoteAt(6, (db, noteId) => {
+      const now = new Date().toISOString()
+      const attachment = Number(
+        db
+          .prepare(
+            `INSERT INTO attachments (note_id, kind, filename, mime_type, size, created_at, status)
+             VALUES (?, 'file', 'list.txt', 'text/plain', 5, ?, 'complete')`,
+          )
+          .run(noteId, now).lastInsertRowid,
+      )
+      db.prepare('INSERT INTO attachment_chunks (attachment_id, seq, data) VALUES (?, 0, ?)').run(attachment, Buffer.from('bread'))
+    })
+
+    const { app } = await startApp({ dataDir })
+
+    const [attachment] = (await app.inject({ method: 'GET', url: `/api/notes/${id}` })).json().attachments
+    expect(attachment).toMatchObject({ filename: 'list.txt', size: 5 })
+    expect((await app.inject({ method: 'GET', url: `/api/attachments/${attachment.id}` })).body).toBe('bread')
+    expect((await app.inject({ method: 'DELETE', url: `/api/notes/${id}` })).statusCode).toBe(200)
+    expect((await app.inject({ method: 'GET', url: `/api/attachments/${attachment.id}` })).statusCode).toBe(404)
+    const db = new Database(join(dataDir, DB), { readonly: true })
+    try {
+      expect(db.prepare('SELECT count(*) AS n FROM attachment_chunks').get()).toEqual({ n: 0 })
+    } finally {
+      db.close()
+    }
+  })
+})
+
 /**
  * A data directory at an older schema `version`, made by the real migrations,
  * holding one Note titled "Milk". Today's store can't run against an old
