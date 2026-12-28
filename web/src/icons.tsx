@@ -68,11 +68,18 @@ export const ExportPdfIcon: Icon = (props) => (
   </Svg>
 )
 
-/** An archive box: a lid over a box with a handle slot, put away. */
-export const ArchiveIcon: Icon = (props) => (
-  <Svg {...props}>
+/** An archive box: a lid over a box. */
+const archiveBox = (
+  <>
     <rect x="2.5" y="4" width="19" height="5" rx="1.5" fill={MINT_DARK} />
     <path fill={MINT} d="M4 9.5H20V18.5A2.5 2.5 0 0 1 17.5 21H6.5A2.5 2.5 0 0 1 4 18.5Z" />
+  </>
+)
+
+/** The archive box with a handle slot: put away. */
+export const ArchiveIcon: Icon = (props) => (
+  <Svg {...props}>
+    {archiveBox}
     <path d="M9.5 13H14.5" stroke={INK} strokeWidth="2" />
   </Svg>
 )
@@ -80,8 +87,7 @@ export const ArchiveIcon: Icon = (props) => (
 /** The archive box, with an arrow up out of it: taken back out. */
 export const UnarchiveIcon: Icon = (props) => (
   <Svg {...props}>
-    <rect x="2.5" y="4" width="19" height="5" rx="1.5" fill={MINT_DARK} />
-    <path fill={MINT} d="M4 9.5H20V18.5A2.5 2.5 0 0 1 17.5 21H6.5A2.5 2.5 0 0 1 4 18.5Z" />
+    {archiveBox}
     <path d="M12 18.5V12.5M9.5 15L12 12.5L14.5 15" stroke={INK} strokeWidth="2" />
   </Svg>
 )
