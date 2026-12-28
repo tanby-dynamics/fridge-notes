@@ -89,9 +89,9 @@ function ToggleSwitch({ label, on, onChange }: { label: string; on: boolean; onC
       {label}
       <span
         aria-hidden="true"
-        className={`flex h-6 w-10 shrink-0 items-center rounded-full p-0.5 ${on ? 'bg-stone-500' : 'bg-stone-300'}`}
+        className={`flex h-6 w-10 shrink-0 items-center rounded-full p-0.5 ${on ? 'bg-stone-500 dark:bg-stone-400' : 'bg-stone-300 dark:bg-stone-700'}`}
       >
-        <span className={`h-5 w-5 rounded-full bg-white shadow transition-transform ${on ? 'translate-x-4' : ''}`} />
+        <span className={`h-5 w-5 rounded-full bg-white shadow transition-transform dark:bg-stone-100 ${on ? 'translate-x-4' : ''}`} />
       </span>
     </button>
   )
