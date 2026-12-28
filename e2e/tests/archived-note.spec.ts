@@ -10,7 +10,8 @@ test.beforeEach(async ({ request }) => {
 })
 
 function archivedNote(page: Page) {
-  const notice = page.getByRole('status').filter({ hasText: 'This note has been archived.' })
+  // A plain note, not a live region: it isn't news on every load, and it isn't a toast.
+  const notice = page.getByRole('note').filter({ hasText: 'This note has been archived.' })
   return {
     notice,
     noticeUnarchive: notice.getByRole('button', { name: 'Unarchive' }),
