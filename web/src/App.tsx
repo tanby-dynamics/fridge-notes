@@ -190,7 +190,7 @@ export function App() {
           onBackupRestore={() => {
             // On a phone the menu is in the drawer; the dialog replaces it, as opening a Note does.
             setDrawerOpen(false)
-            openDialog((close) => <BackupRestoreDialog onClose={close} />)
+            openDialog((close) => <BackupRestoreDialog onClose={close} onRestored={refreshList} />)
           }}
         />
       }

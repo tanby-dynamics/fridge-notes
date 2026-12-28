@@ -1,11 +1,14 @@
 // Backup/Restore (#53): the app menu opens a dialog. Its Backup section's
 // "Download backup" saves fridge-notes-YYYY-MM-DD.zip, a zip of notes.json and
-// each Attachment's bytes (ADR 0004).
-import { expect, type Page } from '@playwright/test'
+// each Attachment's bytes (ADR 0004). Its Restore section loads one back (#55).
+//
+// The specs share one server, so a Restore here adds copies of every spec's
+// Notes. Specs never count Notes they didn't make, so that's harmless.
+import { expect, type APIRequestContext, type Page } from '@playwright/test'
 import { randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import yauzl from 'yauzl'
-import { noteTitled, openAppMenu, resetLatestNote, test, unique } from './support'
+import { noteTitled, openAppMenu, openList, resetLatestNote, test, unique } from './support'
 
 test.beforeEach(async ({ request }) => {
   await resetLatestNote(request)
@@ -92,3 +95,73 @@ test('Download backup saves a dated zip holding every Note, Archived notes inclu
   expect(byTitle.get(archived.title!)).toMatchObject({ body: 'put away', archived: true })
   expect(entries.get(`attachments/${attachment.id}`)!.equals(bytes)).toBe(true)
 })
+
+test('a downloaded Backup restores alongside the Notes already there, keeping both copies', async ({ page, request }) => {
+  const title = unique('Round trip')
+  const note = await noteTitled(request, title, 'round trip body')
+  const bytes = randomBytes(200_000)
+  const upload = await request.post(`/api/notes/${note.id}/attachments?kind=file`, {
+    multipart: { file: { name: 'warranty.pdf', mimeType: 'application/pdf', buffer: bytes } },
+  })
+  expect(upload.status()).toBe(201)
+
+  await page.goto('/')
+  const dialog = await openBackupRestore(page)
+  const download = page.waitForEvent('download')
+  await dialog.getByRole('link', { name: 'Download backup' }).click()
+  const zip = await (await download).path()
+
+  const restore = dialog.getByRole('button', { name: 'Restore', exact: true })
+  await expect(restore).toBeDisabled()
+  await dialog.getByLabel('Backup file').setInputFiles(zip)
+  await expect(restore).toBeEnabled()
+  await restore.click()
+
+  await expect(dialog.getByRole('status')).toContainText(/Restored: \d+ added, 0 replaced, 0 skipped/)
+  const copies = await notesTitled(request, title)
+  expect(copies).toHaveLength(2)
+  for (const copy of copies) {
+    expect(copy.body).toBe('round trip body')
+    expect(copy.attachments).toEqual([expect.objectContaining({ filename: 'warranty.pdf', size: bytes.length })])
+    const served = await request.get(`/api/attachments/${copy.attachments[0].id}`)
+    expect(Buffer.from(await served.body()).equals(bytes)).toBe(true)
+  }
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  // The list shows the restored copy without a reload.
+  await expect((await openList(page)).row(title)).toHaveCount(2)
+})
+
+test('while a Restore runs the dialog shows progress and can’t be closed, and a file that isn’t a Backup ends in an error', async ({ page }) => {
+  let release!: () => void
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/api/restore**', async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.goto('/')
+  const dialog = await openBackupRestore(page)
+
+  await dialog.getByLabel('Backup file').setInputFiles({ name: 'notes.zip', mimeType: 'application/zip', buffer: Buffer.from('not a zip') })
+  await dialog.getByRole('button', { name: 'Restore', exact: true }).click()
+
+  await expect(dialog.getByRole('progressbar', { name: 'Restore progress' })).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Close' })).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await page.mouse.click(5, 5)
+  await expect(dialog).toBeVisible()
+
+  release()
+  await expect(dialog.getByRole('alert')).toContainText(/isn’t a backup/)
+  await expect(dialog.getByRole('progressbar')).toBeHidden()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+})
+
+type RestoredNote = { title: string | null; body: string; attachments: Array<{ id: number; filename: string; size: number }> }
+
+/** Every Note with this Title, Archived notes included, as the API returns it. */
+async function notesTitled(request: APIRequestContext, title: string): Promise<RestoredNote[]> {
+  const list: Array<{ id: number; title: string | null }> = await (await request.get('/api/notes?archived=include')).json()
+  const ids = list.filter((n) => n.title === title).map((n) => n.id)
+  return Promise.all(ids.map(async (id) => (await request.get(`/api/notes/${id}`)).json()))
+}

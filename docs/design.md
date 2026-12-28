@@ -4,6 +4,8 @@
 
 The app menu (the app icon left of the search box) has two toggle switches, "Show archived notes" and, below it after a separator, Dark mode. After another separator, "Backup/Restore" closes the menu (and, on a phone, the drawer) and opens the Backup/Restore dialog, which slides up like the Attachments and links sheet and closes on Escape, a backdrop tap or Close. It ends with links to the website, <https://fridgenotes.tanbydynamics.co> (`site/`), and to GitHub Issues for support. Both switches are `menuitemcheckbox` items drawn as the same switch (`ToggleSwitch` in `web/src/shell/AppMenu.tsx`); flipping one leaves the menu open, so the change shows behind it. A link, an outside tap and Escape close the menu.
 
+The Backup/Restore dialog has two sections. Backup's "Download backup" is a link that saves the zip. Restore has a "Backup file" picker that accepts `.zip` and a Restore button, enabled once a file is chosen. While a Restore runs, a progress bar shows the upload's percentage and then, once it's all sent, runs indeterminate with "Restoring…"; meanwhile Close is disabled and Escape and a backdrop tap do nothing, so the dialog can't be closed. It ends with a `role="status"` line, "Restored: 3 added, 0 replaced, 0 skipped", or a red `role="alert"` line starting "Couldn’t restore:" with the server's message. The notes list refreshes behind it.
+
 "Show archived notes" puts Archived notes back into the notes list and search results, in the usual creation-date order, each row with the ⋯ menu's archive-box icon left of its date. It isn't remembered: it's off on every page load.
 
 ## Dark mode
