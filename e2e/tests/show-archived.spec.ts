@@ -2,18 +2,16 @@
 // While it's on, the notes list and search take in Archived notes, each marked
 // with the archive-box icon. It isn't remembered: every page load starts off.
 import { expect, type Page } from '@playwright/test'
-import { editor, noteTitled, resetLatestNote, shell, test, unique } from './support'
+import { editor, noteTitled, openAppMenu, resetLatestNote, shell, test, unique } from './support'
 
 test.beforeEach(async ({ request }) => {
   await resetLatestNote(request)
 })
 
-/** Opens the app menu, opening the drawer first on phones. */
-async function openAppMenu(page: Page) {
-  const app = shell(page)
-  if (await app.menuButton.isVisible()) await app.menuButton.click()
-  await app.appMenuButton.click()
-  const menu = page.getByRole('menu', { name: 'App' })
+
+/** Opens the app menu, with its Show archived notes switch. */
+async function openSwitch(page: Page) {
+  const menu = await openAppMenu(page)
   return { menu, toggle: menu.getByRole('menuitemcheckbox', { name: 'Show archived notes' }) }
 }
 
@@ -39,7 +37,7 @@ test('the switch sits above Dark mode, stays open when flipped, and shows Archiv
 
   await page.goto('/')
   const app = shell(page)
-  const { menu, toggle } = await openAppMenu(page)
+  const { menu, toggle } = await openSwitch(page)
 
   // Show archived notes, a separator, then Dark mode, the switch styled like it.
   const items = menu.locator('[role="menuitemcheckbox"], [role="separator"], [role="menuitem"]')
@@ -86,7 +84,7 @@ test('search follows the switch, and opening an Archived note makes it the Curre
 
   await page.goto('/')
   const app = shell(page)
-  const { toggle } = await openAppMenu(page)
+  const { toggle } = await openSwitch(page)
   const search = app.list.getByRole('searchbox', { name: 'Search notes' })
   await search.fill(tag)
   await expect.poll(() => labelsOf(page, tag)).toEqual([kept])
@@ -119,7 +117,7 @@ test('the switch is keyboard operable, and a reload turns it off', async ({ page
 
   await page.goto('/')
   const app = shell(page)
-  let { toggle } = await openAppMenu(page)
+  let { toggle } = await openSwitch(page)
   await toggle.focus()
   await page.keyboard.press('Space')
   await expect(toggle).toHaveAttribute('aria-checked', 'true')
@@ -131,7 +129,7 @@ test('the switch is keyboard operable, and a reload turns it off', async ({ page
   await expect(app.row(archived)).toHaveCount(1)
 
   await page.reload()
-  ;({ toggle } = await openAppMenu(page))
+  ;({ toggle } = await openSwitch(page))
   await expect(toggle).toHaveAttribute('aria-checked', 'false')
   await expect(app.row(archived)).toHaveCount(0)
 })

@@ -2,21 +2,7 @@
 // notes list and search, the Latest edited note never picks it, and the
 // archiving Device is handed the Note to show next. Archiving isn't an edit.
 import { describe, expect, it } from 'vitest'
-import { getLatestNote, multipart, startApp, tick } from './harness.js'
-
-type App = Awaited<ReturnType<typeof startApp>>['app']
-
-async function createNote(app: App, title: string, body = '') {
-  const { id } = (await app.inject({ method: 'POST', url: '/api/notes' })).json()
-  await app.inject({ method: 'PUT', url: `/api/notes/${id}`, payload: { title, body } })
-  return id as number
-}
-
-const archiveNote = (app: App, id: number) => app.inject({ method: 'POST', url: `/api/notes/${id}/archive` })
-const listIds = async (app: App, q?: string) =>
-  (await app.inject({ method: 'GET', url: q ? `/api/notes?q=${encodeURIComponent(q)}` : '/api/notes' }))
-    .json()
-    .map((n: { id: number }) => n.id)
+import { archiveNote, createNote, getLatestNote, listIds, multipart, startApp, tick } from './harness.js'
 
 describe('archiving a Note', () => {
   it('leaves it out of the notes list and out of search results', async () => {

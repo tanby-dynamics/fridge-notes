@@ -2,23 +2,12 @@
 // and search in its creation-date place, it isn't an edit, and the Device that
 // unarchived it is handed the Note back so it can stay on it.
 import { describe, expect, it } from 'vitest'
-import { getLatestNote, startApp, tick } from './harness.js'
+import { archiveNote, createNote, getLatestNote, listIds, startApp, tick } from './harness.js'
 
 type App = Awaited<ReturnType<typeof startApp>>['app']
 
-async function createNote(app: App, title: string, body = '') {
-  const { id } = (await app.inject({ method: 'POST', url: '/api/notes' })).json()
-  await app.inject({ method: 'PUT', url: `/api/notes/${id}`, payload: { title, body } })
-  return id as number
-}
-
-const archiveNote = (app: App, id: number) => app.inject({ method: 'POST', url: `/api/notes/${id}/archive` })
 const unarchiveNote = (app: App, id: number) => app.inject({ method: 'POST', url: `/api/notes/${id}/unarchive` })
 const getNote = async (app: App, id: number) => (await app.inject({ method: 'GET', url: `/api/notes/${id}` })).json()
-const listIds = async (app: App, q?: string) =>
-  (await app.inject({ method: 'GET', url: q ? `/api/notes?q=${encodeURIComponent(q)}` : '/api/notes' }))
-    .json()
-    .map((n: { id: number }) => n.id)
 
 describe('unarchiving a Note', () => {
   it('returns it to the notes list in its creation-date place, and to search', async () => {

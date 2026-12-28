@@ -2,7 +2,7 @@
 // The Device moves to the Latest edited note, and the Archived note leaves the
 // notes list and search on every Device.
 import { expect, type Page } from '@playwright/test'
-import { editor, latestNote, noteTitled, resetLatestNote, shell, test, unique, type ApiNote } from './support'
+import { editor, latestNote, noteTitled, openList, resetLatestNote, shell, test, unique, type ApiNote } from './support'
 
 test.beforeEach(async ({ request }) => {
   await resetLatestNote(request)
@@ -16,12 +16,6 @@ function archiving(page: Page) {
   }
 }
 
-/** Opens the notes list, which is behind ☰ on a phone. */
-async function openList(page: Page) {
-  const app = shell(page)
-  if (await app.menuButton.isVisible()) await app.menuButton.click()
-  return app
-}
 
 test('Archive sits directly above Delete note, archives at once, and lands on the Latest edited note', async ({
   page,

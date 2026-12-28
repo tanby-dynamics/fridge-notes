@@ -3,7 +3,7 @@
 // Device whose Current note was archived keeps showing it, and archiving or
 // unarchiving elsewhere shows or hides the notice at the next focus check.
 import { expect, type Page } from '@playwright/test'
-import { autosaveOf, editor, latestNote, noteTitled, resetLatestNote, shell, test, unique } from './support'
+import { editor, latestNote, noteTitled, openList, regainFocus, resetLatestNote, shell, test, typeAndSave, unique } from './support'
 
 test.beforeEach(async ({ request }) => {
   await resetLatestNote(request)
@@ -22,27 +22,8 @@ function archivedNote(page: Page) {
   }
 }
 
-/** Opens the notes list, which is behind ☰ on a phone. */
-async function openList(page: Page) {
-  const app = shell(page)
-  if (await app.menuButton.isVisible()) await app.menuButton.click()
-  return app
-}
 
-/** The tab comes back to the foreground, as when someone switches back to it. */
-async function regainFocus(page: Page) {
-  await page.bringToFront()
-  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-}
 
-/** Types `text` at the end of the Note's body and waits for it to be autosaved. */
-async function typeAndSave(page: Page, text: string) {
-  await editor(page).paragraphs.last().click()
-  await page.keyboard.press('End')
-  const saved = autosaveOf(page, text)
-  await page.keyboard.type(text)
-  await saved
-}
 
 test('a remembered Current note archived elsewhere is still shown after a reload, with the notice; Unarchive from the notice puts it back in its place', async ({
   page,
