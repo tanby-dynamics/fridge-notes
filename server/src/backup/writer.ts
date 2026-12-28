@@ -25,7 +25,7 @@ import { attachmentEntry, CURRENT_VERSION, NOTES_ENTRY, type BackupAttachmentV1,
  * is never in the Backup, and one made before it always is. Attachment bytes
  * are read one chunk at a time as the stream is consumed.
  */
-export function writeBackup(dataDir: string, now: () => Date = () => new Date()): NodeJS.ReadableStream {
+export function writeBackup(dataDir: string): NodeJS.ReadableStream {
   const db = new Database(join(dataDir, DB_FILENAME), { readonly: true, fileMustExist: true })
   let released = false
   const entries: Readable[] = []
@@ -49,7 +49,7 @@ export function writeBackup(dataDir: string, now: () => Date = () => new Date())
     const attachments = readAttachmentsForBackup(db)
     const readChunk = chunkReaderForBackup(db)
 
-    const backup: BackupV1 = { version: CURRENT_VERSION, createdAt: now().toISOString(), notes: toBackupNotes(notes, attachments) }
+    const backup: BackupV1 = { version: CURRENT_VERSION, createdAt: new Date().toISOString(), notes: toBackupNotes(notes, attachments) }
 
     zip = new yazl.ZipFile()
     zip.addBuffer(Buffer.from(JSON.stringify(backup, null, 2)), NOTES_ENTRY)
