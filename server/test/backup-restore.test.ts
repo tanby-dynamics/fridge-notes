@@ -576,7 +576,7 @@ describe('restoring in Replace if newer', () => {
     expect((await app.inject({ method: 'GET', url: `/api/notes/${mine}` })).json()).toMatchObject({ body: 'saved meanwhile', attachments: [] })
   })
 
-  it('lets an upload to the replaced Note that is still arriving finish, as one of its Attachments', async () => {
+  it('stops an upload to the replaced Note that is still arriving, so its Attachments are exactly the backed-up ones', async () => {
     const { app, dataDir } = await startApp()
     const { mine, zip } = await newerShopping(app)
     let release!: () => void
@@ -601,8 +601,10 @@ describe('restoring in Replace if newer', () => {
     release()
 
     const late = await uploading
-    expect(late.statusCode).toBe(201)
+    expect(late.statusCode).toBe(409)
+    expect(late.json().message).toMatch(/replaced by a restore/i)
     const after = (await app.inject({ method: 'GET', url: `/api/notes/${mine}` })).json()
-    expect(after.attachments.map((a: { filename: string }) => a.filename).sort()).toEqual(['fridge.png', 'late.txt'])
+    expect(after.attachments.map((a: { filename: string }) => a.filename)).toEqual(['fridge.png'])
+    expect(leftovers(dataDir)).toEqual({ uploading: 0, files: [] })
   })
 })

@@ -11,9 +11,9 @@
 //      Attachment tokens rewritten to the staged ids (ADR 0003), and makes the
 //      staged rows their complete Attachments. In Replace everything (#58) it
 //      then deletes every other Note. Replace if newer (#57) also replaces
-//      existing Notes in place there, deleting their old complete
-//      Attachments; uploads to them still arriving are left to finish, as
-//      they would after another Device's edit. Once it commits, the space
+//      existing Notes in place there, deleting their old Attachments, uploads
+//      to them still arriving included, so each replaced Note's Attachments
+//      are exactly the backed-up ones. Once it commits, the space
 //      anything deleted held is freed.
 //
 // Whatever happens, the Staging is closed, which deletes any row it staged
@@ -63,7 +63,7 @@ export async function restoreBackup({ db, notes, attachments }: RestoreDeps, zip
       // backed-up Note is skipped and its staged rows go when Staging closes.
       for (const { note, newIds, existingId } of toReplace) {
         if (!notes.replaceRestored(existingId, { ...note, body: rewriteTokens(note.body, newIds) })) continue
-        deleted += attachments.deleteComplete(existingId)
+        deleted += attachments.deleteAllOf(existingId)
         for (const newId of newIds.values()) staging.complete(newId, existingId)
         replaced++
       }
