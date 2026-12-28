@@ -68,6 +68,15 @@ export const ExportPdfIcon: Icon = (props) => (
   </Svg>
 )
 
+/** An archive box: a lid over a box with a handle slot, put away. */
+export const ArchiveIcon: Icon = (props) => (
+  <Svg {...props}>
+    <rect x="2.5" y="4" width="19" height="5" rx="1.5" fill={MINT_DARK} />
+    <path fill={MINT} d="M4 9.5H20V18.5A2.5 2.5 0 0 1 17.5 21H6.5A2.5 2.5 0 0 1 4 18.5Z" />
+    <path d="M9.5 13H14.5" stroke={INK} strokeWidth="2" />
+  </Svg>
+)
+
 /** A bin, in the magnet's red. */
 export const DeleteIcon: Icon = (props) => (
   <Svg {...props}>

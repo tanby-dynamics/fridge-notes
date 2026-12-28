@@ -135,24 +135,61 @@ describe('the pre-migration copy', () => {
 describe('upgrading a database that has a shared Current note', () => {
   it('drops the shared pointer and keeps every Note', async () => {
     // Schema 4 is the last one with the shared Current note (#44).
-    const old = await startApp({ migrations: realMigrations.slice(0, 4) })
-    const made = (await old.app.inject({ method: 'POST', url: '/api/notes' })).json()
-    await old.app.inject({ method: 'PUT', url: `/api/notes/${made.id}`, payload: { title: 'Milk', body: 'and eggs' } })
-    await old.close()
-    const db = new Database(join(old.dataDir, DB))
-    db.prepare('INSERT OR REPLACE INTO current_note (id, note_id) VALUES (1, ?)').run(made.id)
-    db.close()
+    const { dataDir, id } = await databaseWithANoteAt(4, (db, noteId) => {
+      db.exec('ALTER TABLE notes DROP COLUMN archived_at')
+      db.exec('CREATE TABLE current_note (id INTEGER PRIMARY KEY CHECK (id = 1), note_id INTEGER NOT NULL REFERENCES notes(id))')
+      db.prepare('INSERT INTO current_note (id, note_id) VALUES (1, ?)').run(noteId)
+    })
 
-    const { app } = await startApp({ dataDir: old.dataDir })
+    const { app } = await startApp({ dataDir })
 
-    const tables = inspect(old.dataDir).schema.map((row) => (row as { name: string }).name)
+    const tables = inspect(dataDir).schema.map((row) => (row as { name: string }).name)
     expect(tables).not.toContain('current_note')
-    expect((await app.inject({ method: 'GET', url: `/api/notes/${made.id}` })).json()).toMatchObject({
+    expect((await app.inject({ method: 'GET', url: `/api/notes/${id}` })).json()).toMatchObject({
       title: 'Milk',
       body: 'and eggs',
     })
   })
 })
+
+describe('upgrading a database from before Archive', () => {
+  it('leaves every existing Note unarchived, in the list and search', async () => {
+    // Schema 5 is the last one without Archive (#49).
+    const { dataDir, id } = await databaseWithANoteAt(5, (db) => db.exec('ALTER TABLE notes DROP COLUMN archived_at'))
+
+    const { app } = await startApp({ dataDir })
+
+    expect((await app.inject({ method: 'GET', url: `/api/notes/${id}` })).json()).toMatchObject({ archived: false })
+    expect((await app.inject({ method: 'GET', url: '/api/notes' })).json()).toEqual([
+      expect.objectContaining({ id, archived: false }),
+    ])
+    expect((await app.inject({ method: 'GET', url: '/api/notes?q=milk' })).json()).toHaveLength(1)
+    expect((await app.inject({ method: 'GET', url: '/api/notes/latest' })).json().id).toBe(id)
+  })
+})
+
+/**
+ * A data directory holding one Note titled "Milk", at an older schema
+ * `version`. Today's store can't run against an old schema, so the Note is
+ * made at the latest one and `rollBack` then undoes the later migrations.
+ */
+async function databaseWithANoteAt(
+  version: number,
+  rollBack: (db: Database.Database, noteId: number) => void,
+): Promise<{ dataDir: string; id: number }> {
+  const { app, dataDir, close } = await startApp()
+  const { id } = (await app.inject({ method: 'POST', url: '/api/notes' })).json()
+  await app.inject({ method: 'PUT', url: `/api/notes/${id}`, payload: { title: 'Milk', body: 'and eggs' } })
+  await close()
+  const db = new Database(join(dataDir, DB))
+  try {
+    rollBack(db, id)
+    db.pragma(`user_version = ${version}`)
+  } finally {
+    db.close()
+  }
+  return { dataDir, id }
+}
 
 /** A data directory at the latest schema, holding one Note titled "Milk". */
 async function databaseWithANote(): Promise<string> {

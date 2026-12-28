@@ -33,6 +33,8 @@ export interface NoteSummary {
   preview: string
   /** ISO 8601, UTC. */
   createdAt: string
+  /** Whether it's an Archived note. The list and search leave those out today, so it's false. */
+  archived: boolean
 }
 
 /** A run of a snippet's text; `match` when it's a word that matched. */
