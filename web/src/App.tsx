@@ -25,6 +25,14 @@ interface EditorSession {
   archived: boolean
 }
 
+/** A session showing a Note the server already has, in the editor `editorKey`. */
+const existingSession = (editorKey: number, note: Note): EditorSession => ({
+  editorKey,
+  pending: existingNote(note),
+  isNew: false,
+  archived: note.archived,
+})
+
 /**
  * The app shell (prototype variant A, "Drawer"): the top bar and the Current
  * note, with the notes list as a drawer on phones and a sidebar on wide screens.
@@ -54,12 +62,7 @@ export function App() {
       (note) => {
         rememberNote(note.id)
         // An Archived note still exists, so a Device that remembers one keeps showing it.
-        setSession({
-          editorKey: ++editorKeys.current,
-          pending: existingNote(note),
-          isNew: false,
-          archived: note.archived,
-        })
+        setSession(existingSession(++editorKeys.current, note))
       },
       (err: unknown) => setError(String(err)),
     )
@@ -70,12 +73,7 @@ export function App() {
     (note: Note) => {
       rememberNote(note.id)
       setActionError(null)
-      setSession({
-        editorKey: ++editorKeys.current,
-        pending: existingNote(note),
-        isNew: false,
-        archived: note.archived,
-      })
+      setSession(existingSession(++editorKeys.current, note))
       refreshList()
     },
     [refreshList],
