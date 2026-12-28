@@ -25,8 +25,8 @@ interface CurrentNoteProps {
   onDeletedElsewhere: () => void
   /** It's an Archived note: the notice above the Title shows. */
   archived: boolean
-  /** Called with the server's word on whether it's archived, at each focus check. */
-  onArchivedChecked: (archived: boolean) => void
+  /** Called as each focus check begins; what it returns gets the server's word on whether it's archived. */
+  onArchivedCheck: () => (archived: boolean) => void
   /** The notice's Unarchive, with the label shown now. */
   onUnarchive: (label: string) => void
   /**
@@ -53,7 +53,7 @@ export function CurrentNote({
   onReloaded,
   onDeletedElsewhere,
   archived,
-  onArchivedChecked,
+  onArchivedCheck,
   onUnarchive,
   topBar,
 }: CurrentNoteProps) {
@@ -65,7 +65,10 @@ export function CurrentNote({
   const [linkPillSlot, setLinkPillSlot] = useState<HTMLElement | null>(null)
   const [insertMenuSlot, setInsertMenuSlot] = useState<HTMLElement | null>(null)
   // Archiving elsewhere isn't a save: it's found at the focus check, with the revision.
-  const { stale, watch } = useChangedElsewhere(note, (serverCopy) => onArchivedChecked(serverCopy.archived))
+  const { stale, watch } = useChangedElsewhere(note, () => {
+    const report = onArchivedCheck()
+    return (serverCopy) => report(serverCopy.archived)
+  })
 
   const deletedElsewhere = useRef(onDeletedElsewhere)
   deletedElsewhere.current = onDeletedElsewhere

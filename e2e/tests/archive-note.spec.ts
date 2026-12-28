@@ -2,7 +2,7 @@
 // The Device moves to the Latest edited note, and the Archived note leaves the
 // notes list and search on every Device.
 import { expect, type Page } from '@playwright/test'
-import { editor, latestNote, noteTitled, resetLatestNote, shell, test, unique, type ApiNote } from './support'
+import { editor, latestNote, noteTitled, openList, resetLatestNote, shell, test, unique, type ApiNote } from './support'
 
 test.beforeEach(async ({ request }) => {
   await resetLatestNote(request)
@@ -16,12 +16,6 @@ function archiving(page: Page) {
   }
 }
 
-/** Opens the notes list, which is behind ☰ on a phone. */
-async function openList(page: Page) {
-  const app = shell(page)
-  if (await app.menuButton.isVisible()) await app.menuButton.click()
-  return app
-}
 
 test('Archive sits directly above Delete note, archives at once, and lands on the Latest edited note', async ({
   page,
@@ -98,4 +92,23 @@ test('archiving the last Note that is not archived leaves one new empty Note', a
   const notes: ApiNote[] = await (await request.get('/api/notes')).json()
   expect(notes).toHaveLength(1)
   expect(notes[0]!.id).not.toBe(only.id)
+})
+
+test('an Archive the server refuses says so, and the Device stays on the Note', async ({ page, request }) => {
+  const target = unique('Refused archive')
+  const shown = await noteTitled(request, target, 'still mine')
+  await page.goto('/')
+  const note = editor(page)
+  await expect(note.title).toHaveText(target)
+  await page.route(`**/api/notes/${shown.id}/archive`, (route) =>
+    route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"disk full"}' }),
+  )
+
+  await shell(page).moreButton.click()
+  await archiving(page).menuItem.click()
+
+  await expect(page.getByRole('alert')).toContainText('Couldn’t archive this note:')
+  await expect(note.title).toHaveText(target)
+  await expect(archiving(page).message).toHaveCount(0)
+  expect(await (await request.get(`/api/notes/${shown.id}`)).json()).toMatchObject({ archived: false })
 })

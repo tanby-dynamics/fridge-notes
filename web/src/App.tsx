@@ -25,6 +25,14 @@ interface EditorSession {
   archived: boolean
 }
 
+/** A session showing a Note the server already has, in the editor `editorKey`. */
+const existingSession = (editorKey: number, note: Note): EditorSession => ({
+  editorKey,
+  pending: existingNote(note),
+  isNew: false,
+  archived: note.archived,
+})
+
 /**
  * The app shell (prototype variant A, "Drawer"): the top bar and the Current
  * note, with the notes list as a drawer on phones and a sidebar on wide screens.
@@ -54,12 +62,7 @@ export function App() {
       (note) => {
         rememberNote(note.id)
         // An Archived note still exists, so a Device that remembers one keeps showing it.
-        setSession({
-          editorKey: ++editorKeys.current,
-          pending: existingNote(note),
-          isNew: false,
-          archived: note.archived,
-        })
+        setSession(existingSession(++editorKeys.current, note))
       },
       (err: unknown) => setError(String(err)),
     )
@@ -70,12 +73,7 @@ export function App() {
     (note: Note) => {
       rememberNote(note.id)
       setActionError(null)
-      setSession({
-        editorKey: ++editorKeys.current,
-        pending: existingNote(note),
-        isNew: false,
-        archived: note.archived,
-      })
+      setSession(existingSession(++editorKeys.current, note))
       refreshList()
     },
     [refreshList],
@@ -85,6 +83,15 @@ export function App() {
   const setArchived = useCallback((editorKey: number, archived: boolean) => {
     setSession((s) => (s?.editorKey === editorKey && s.archived !== archived ? { ...s, archived } : s))
   }, [])
+  // Counts this Device's own changes to whether a Note is archived, so a focus
+  // check that began before one can't undo it with what it read.
+  const archiveChanges = useRef(0)
+  const archivedCheck = (editorKey: number) => () => {
+    const begun = archiveChanges.current
+    return (archived: boolean) => {
+      if (archiveChanges.current === begun) setArchived(editorKey, archived)
+    }
+  }
   const closeDrawer = useCallback(() => setDrawerOpen(false), [])
 
   if (error) return <p className="p-4 text-red-700 dark:text-red-400">Couldn’t load the note: {error}</p>
@@ -148,8 +155,11 @@ export function App() {
   const unarchive = (label: string) => {
     if (!note) return
     const { editorKey } = session
+    // Before and after: a check that reads the Note while this is on its way may hear either.
+    archiveChanges.current++
     unarchiveNote(note.id).then(
       () => {
+        archiveChanges.current++
         setArchived(editorKey, false)
         showMessage(
           <>
@@ -190,6 +200,7 @@ export function App() {
           showNote,
           openDialog,
           showMessage,
+          showError: setActionError,
           archived: session.archived,
           unarchive: () => unarchive(label),
         })
@@ -210,7 +221,7 @@ export function App() {
           onReloaded={showNote}
           onDeletedElsewhere={() => deletedElsewhere(session.editorKey)}
           archived={session.archived}
-          onArchivedChecked={(archived) => setArchived(session.editorKey, archived)}
+          onArchivedCheck={archivedCheck(session.editorKey)}
           onUnarchive={unarchive}
           topBar={(label, banner, flush, belowRef, insertRef) => (
             <TopBar

@@ -3,7 +3,7 @@
 import Database from 'better-sqlite3'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { startApp, tick } from './harness.js'
+import { createNote, listIds, startApp, tick } from './harness.js'
 
 type App = Awaited<ReturnType<typeof startApp>>['app']
 
@@ -22,17 +22,7 @@ function multipart(file: { filename: string; bytes: Buffer }) {
   }
 }
 
-async function createNote(app: App, title: string, body = '') {
-  const { id } = (await app.inject({ method: 'POST', url: '/api/notes' })).json()
-  await app.inject({ method: 'PUT', url: `/api/notes/${id}`, payload: { title, body } })
-  return id as number
-}
-
 const deleteNote = (app: App, id: number) => app.inject({ method: 'DELETE', url: `/api/notes/${id}` })
-const listIds = async (app: App, q?: string) =>
-  (await app.inject({ method: 'GET', url: q ? `/api/notes?q=${encodeURIComponent(q)}` : '/api/notes' }))
-    .json()
-    .map((n: { id: number }) => n.id)
 
 async function upload(app: App, noteId: number, filename: string, size: number) {
   const res = await app.inject({
@@ -114,7 +104,7 @@ describe('what a delete returns: the Note the deleting Device shows next', () =>
   it('is one new empty Note when the only Note is deleted', async () => {
     const { app } = await startApp()
     const only = await createNote(app, 'Only one', 'some text')
-    await deleteNote(app, (await listIds(app)).find((id: number) => id !== only))
+    await deleteNote(app, (await listIds(app)).find((id) => id !== only)!)
 
     const res = await deleteNote(app, only)
 

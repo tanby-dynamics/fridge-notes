@@ -3,14 +3,15 @@
 // Device whose Current note was archived keeps showing it, and archiving or
 // unarchiving elsewhere shows or hides the notice at the next focus check.
 import { expect, type Page } from '@playwright/test'
-import { autosaveOf, editor, latestNote, noteTitled, resetLatestNote, shell, test, unique } from './support'
+import { editor, latestNote, noteTitled, openList, regainFocus, resetLatestNote, shell, test, typeAndSave, unique } from './support'
 
 test.beforeEach(async ({ request }) => {
   await resetLatestNote(request)
 })
 
 function archivedNote(page: Page) {
-  const notice = page.getByRole('status').filter({ hasText: 'This note has been archived.' })
+  // A plain note, not a live region: it isn't news on every load, and it isn't a toast.
+  const notice = page.getByRole('note').filter({ hasText: 'This note has been archived.' })
   return {
     notice,
     noticeUnarchive: notice.getByRole('button', { name: 'Unarchive' }),
@@ -22,27 +23,8 @@ function archivedNote(page: Page) {
   }
 }
 
-/** Opens the notes list, which is behind ☰ on a phone. */
-async function openList(page: Page) {
-  const app = shell(page)
-  if (await app.menuButton.isVisible()) await app.menuButton.click()
-  return app
-}
 
-/** The tab comes back to the foreground, as when someone switches back to it. */
-async function regainFocus(page: Page) {
-  await page.bringToFront()
-  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-}
 
-/** Types `text` at the end of the Note's body and waits for it to be autosaved. */
-async function typeAndSave(page: Page, text: string) {
-  await editor(page).paragraphs.last().click()
-  await page.keyboard.press('End')
-  const saved = autosaveOf(page, text)
-  await page.keyboard.type(text)
-  await saved
-}
 
 test('a remembered Current note archived elsewhere is still shown after a reload, with the notice; Unarchive from the notice puts it back in its place', async ({
   page,
@@ -153,6 +135,74 @@ test('archiving and unarchiving elsewhere show and hide the notice at the next f
 
   await expect(archived.notice).toHaveCount(0)
   await expect(archived.changedElsewhere).toHaveCount(0)
+  await expect(note.title).toHaveText(target)
+})
+
+test('a focus check while a save is still on its way still shows the notice', async ({ page, request }) => {
+  const target = unique('Saving here')
+  const shown = await noteTitled(request, target, 'first line')
+  await page.goto('/')
+  const note = editor(page)
+  const archived = archivedNote(page)
+  await expect(note.title).toHaveText(target)
+  let release!: () => void
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route(`**/api/notes/${shown.id}`, async (route) => {
+    if (route.request().method() === 'PUT') await held
+    await route.fallback()
+  })
+  const saving = page.waitForRequest((r) => r.method() === 'PUT' && r.url().endsWith(`/api/notes/${shown.id}`))
+  await note.paragraphs.last().click()
+  await page.keyboard.press('End')
+  await page.keyboard.type(' typed')
+  await saving
+
+  await request.post(`/api/notes/${shown.id}/archive`)
+  await regainFocus(page)
+
+  await expect(archived.notice).toBeVisible()
+  const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && r.ok())
+  release()
+  await saved
+  await expect(archived.notice).toBeVisible()
+  await expect(archived.changedElsewhere).toHaveCount(0)
+})
+
+test('a focus check that began before an Unarchive here doesn’t bring the notice back', async ({ page, request }) => {
+  const target = unique('Unarchived here')
+  const shown = await noteTitled(request, target)
+  await page.goto('/')
+  const note = editor(page)
+  const archived = archivedNote(page)
+  await expect(note.title).toHaveText(target)
+  await request.post(`/api/notes/${shown.id}/archive`)
+  await page.reload()
+  await expect(archived.notice).toBeVisible()
+  // The focus check reads the Note while it's still archived, but its answer arrives late.
+  let release!: () => void
+  const held = new Promise<void>((resolve) => (release = resolve))
+  let read!: () => void
+  const wasRead = new Promise<void>((resolve) => (read = resolve))
+  await page.route(`**/api/notes/${shown.id}`, async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback()
+    const response = await route.fetch()
+    read()
+    await held
+    await route.fulfill({ response })
+  })
+  await regainFocus(page)
+  await wasRead
+
+  await archived.noticeUnarchive.click()
+  await expect(archived.message).toHaveText(`Unarchived ${target}.`)
+  await expect(archived.notice).toHaveCount(0)
+  const late = page.waitForResponse((r) => r.request().method() === 'GET' && r.url().endsWith(`/api/notes/${shown.id}`))
+  release()
+  await late
+
+  // Give the late answer its chance to land before checking it didn't.
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 100)))
+  await expect(archived.notice).toHaveCount(0)
   await expect(note.title).toHaveText(target)
 })
 

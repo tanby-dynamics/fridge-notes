@@ -36,6 +36,8 @@ export interface NoteMenuContext {
   openDialog: (render: (close: () => void) => ReactNode) => void
   /** Shows a short message at the top of the screen for a few seconds. */
   showMessage: (message: ReactNode) => void
+  /** Shows that an action failed, until the next one. */
+  showError: (message: string) => void
   /** It's an Archived note, as this Device last heard. */
   archived: boolean
   /** Unarchives it and stays on it (the same as the notice's Unarchive). */
@@ -70,15 +72,20 @@ function exportPdfItem({ note, flush }: NoteMenuContext): NoteMenuItem {
 }
 
 // At once, with no dialog: nothing is lost.
-function archiveItem({ note, label, flush, showNote, showMessage }: NoteMenuContext): NoteMenuItem {
+function archiveItem({ note, label, flush, showNote, showMessage, showError }: NoteMenuContext): NoteMenuItem {
   return {
     key: 'archive',
     label: 'Archive',
     icon: ArchiveIcon,
     onSelect: async () => {
-      // A save still waiting lands on the Note before it's put away.
-      await flush()
-      const now = await archiveNote(note.id)
+      let now: Note
+      try {
+        // A save still waiting lands on the Note before it's put away.
+        await flush()
+        now = await archiveNote(note.id)
+      } catch (err) {
+        return showError(`Couldn’t archive this note: ${String(err)}`)
+      }
       showNote(now)
       showMessage(
         <>

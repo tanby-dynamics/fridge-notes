@@ -2,18 +2,16 @@
 // While it's on, the notes list and search take in Archived notes, each marked
 // with the archive-box icon. It isn't remembered: every page load starts off.
 import { expect, type Page } from '@playwright/test'
-import { editor, noteTitled, resetLatestNote, shell, test, unique } from './support'
+import { editor, noteTitled, openAppMenu, openList, resetLatestNote, shell, test, unique } from './support'
 
 test.beforeEach(async ({ request }) => {
   await resetLatestNote(request)
 })
 
-/** Opens the app menu, opening the drawer first on phones. */
-async function openAppMenu(page: Page) {
-  const app = shell(page)
-  if (await app.menuButton.isVisible()) await app.menuButton.click()
-  await app.appMenuButton.click()
-  const menu = page.getByRole('menu', { name: 'App' })
+
+/** Opens the app menu, with its Show archived notes switch. */
+async function openSwitch(page: Page) {
+  const menu = await openAppMenu(page)
   return { menu, toggle: menu.getByRole('menuitemcheckbox', { name: 'Show archived notes' }) }
 }
 
@@ -39,7 +37,7 @@ test('the switch sits above Dark mode, stays open when flipped, and shows Archiv
 
   await page.goto('/')
   const app = shell(page)
-  const { menu, toggle } = await openAppMenu(page)
+  const { menu, toggle } = await openSwitch(page)
 
   // Show archived notes, a separator, then Dark mode, the switch styled like it.
   const items = menu.locator('[role="menuitemcheckbox"], [role="separator"], [role="menuitem"]')
@@ -86,7 +84,7 @@ test('search follows the switch, and opening an Archived note makes it the Curre
 
   await page.goto('/')
   const app = shell(page)
-  const { toggle } = await openAppMenu(page)
+  const { toggle } = await openSwitch(page)
   const search = app.list.getByRole('searchbox', { name: 'Search notes' })
   await search.fill(tag)
   await expect.poll(() => labelsOf(page, tag)).toEqual([kept])
@@ -119,7 +117,7 @@ test('the switch is keyboard operable, and a reload turns it off', async ({ page
 
   await page.goto('/')
   const app = shell(page)
-  let { toggle } = await openAppMenu(page)
+  let { toggle } = await openSwitch(page)
   await toggle.focus()
   await page.keyboard.press('Space')
   await expect(toggle).toHaveAttribute('aria-checked', 'true')
@@ -131,7 +129,57 @@ test('the switch is keyboard operable, and a reload turns it off', async ({ page
   await expect(app.row(archived)).toHaveCount(1)
 
   await page.reload()
-  ;({ toggle } = await openAppMenu(page))
+  ;({ toggle } = await openSwitch(page))
   await expect(toggle).toHaveAttribute('aria-checked', 'false')
   await expect(app.row(archived)).toHaveCount(0)
+})
+
+test('with the switch on, archiving and unarchiving the Current note mark and unmark its row', async ({
+  page,
+  request,
+}) => {
+  const tag = `zs${Math.random().toString(36).slice(2, 8)}`
+  const other = unique(`Other ${tag}`)
+  const target = unique(`Current ${tag}`)
+  await noteTitled(request, other)
+  await noteTitled(request, target)
+
+  await page.goto('/')
+  const app = shell(page)
+  const note = editor(page)
+  await expect(note.title).toHaveText(target)
+  const { toggle } = await openSwitch(page)
+  await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-checked', 'true')
+  await app.appMenuButton.click()
+  await expect(app.currentRow).toContainText(target)
+  await expect(archivedIcon(app.currentRow)).toHaveCount(0)
+  // The ⋯ menu is behind the drawer on a phone.
+  if (await app.menuButton.isVisible()) await page.keyboard.press('Escape')
+
+  await app.moreButton.click()
+  await page.getByRole('menuitem', { name: 'Archive', exact: true }).click()
+
+  // Still listed, now marked, and no longer the Current note.
+  await expect(note.title).toHaveText(other)
+  await openList(page)
+  await expect(app.currentRow).toContainText(other)
+  await expect(archivedIcon(app.row(target))).toHaveCount(1)
+  await expect.poll(() => labelsOf(page, tag)).toEqual([target, other])
+
+  // Opened again, it's highlighted with its mark.
+  await app.row(target).click()
+  await expect(note.title).toHaveText(target)
+  await openList(page)
+  await expect(app.currentRow).toContainText(target)
+  await expect(archivedIcon(app.currentRow)).toHaveCount(1)
+  if (await app.menuButton.isVisible()) await page.keyboard.press('Escape')
+
+  await page.getByRole('note').getByRole('button', { name: 'Unarchive' }).click()
+
+  // Unmarked, and still the highlighted row.
+  await openList(page)
+  await expect(archivedIcon(app.row(target))).toHaveCount(0)
+  await expect(app.currentRow).toContainText(target)
+  expect(await labelsOf(page, tag)).toEqual([target, other])
 })

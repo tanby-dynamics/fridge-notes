@@ -1,6 +1,6 @@
 // Notes store: the one module that reads and writes Notes. It keeps no Current
 // note: each Device remembers its own, falling back to the Latest edited note.
-import { normaliseTitle, type NoteSummary, type NoteText, type SearchResult } from '@fridge-notes/shared'
+import { normaliseTitle, type ListOptions, type NoteSummary, type NoteText, type SearchResult } from '@fridge-notes/shared'
 import { reclaimSpace, type Db } from '../db/database.js'
 import { OWN_ATTACHMENT_IDS, ownAttachmentIds } from '../note-text/own-attachments.js'
 import { previewOf } from '../note-text/preview.js'
@@ -13,7 +13,7 @@ export interface Note extends NoteText {
   updatedAt: string
   /** Goes up on every save. */
   revision: number
-  /** Put away: left out of the notes list, search and the Latest edited note. */
+  /** Put away: never the Latest edited note, and left out of the notes list and search unless they ask for Archived notes. */
   archived: boolean
 }
 
@@ -62,10 +62,6 @@ export interface NotesStore {
   unarchive(id: number): Note | undefined
 }
 
-export interface ListOptions {
-  /** Take in the Archived notes too ("Show archived notes"). */
-  includeArchived?: boolean
-}
 
 interface NoteRow {
   id: number

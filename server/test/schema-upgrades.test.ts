@@ -6,7 +6,8 @@ import Database from 'better-sqlite3'
 import { mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import type { Migration } from '../src/db/migrator.js'
+import { openDatabase } from '../src/db/database.js'
+import { migrate, type Migration } from '../src/db/migrator.js'
 import { migrations as realMigrations } from '../src/db/migrations/index.js'
 import { startApp, tempDataDir } from './harness.js'
 
@@ -135,11 +136,9 @@ describe('the pre-migration copy', () => {
 describe('upgrading a database that has a shared Current note', () => {
   it('drops the shared pointer and keeps every Note', async () => {
     // Schema 4 is the last one with the shared Current note (#44).
-    const { dataDir, id } = await databaseWithANoteAt(4, (db, noteId) => {
-      db.exec('ALTER TABLE notes DROP COLUMN archived_at')
-      db.exec('CREATE TABLE current_note (id INTEGER PRIMARY KEY CHECK (id = 1), note_id INTEGER NOT NULL REFERENCES notes(id))')
-      db.prepare('INSERT INTO current_note (id, note_id) VALUES (1, ?)').run(noteId)
-    })
+    const { dataDir, id } = databaseWithANoteAt(4, (db, noteId) =>
+      db.prepare('INSERT INTO current_note (id, note_id) VALUES (1, ?)').run(noteId),
+    )
 
     const { app } = await startApp({ dataDir })
 
@@ -155,7 +154,7 @@ describe('upgrading a database that has a shared Current note', () => {
 describe('upgrading a database from before Archive', () => {
   it('leaves every existing Note unarchived, in the list and search', async () => {
     // Schema 5 is the last one without Archive (#49).
-    const { dataDir, id } = await databaseWithANoteAt(5, (db) => db.exec('ALTER TABLE notes DROP COLUMN archived_at'))
+    const { dataDir, id } = databaseWithANoteAt(5)
 
     const { app } = await startApp({ dataDir })
 
@@ -169,26 +168,32 @@ describe('upgrading a database from before Archive', () => {
 })
 
 /**
- * A data directory holding one Note titled "Milk", at an older schema
- * `version`. Today's store can't run against an old schema, so the Note is
- * made at the latest one and `rollBack` then undoes the later migrations.
+ * A data directory at an older schema `version`, made by the real migrations,
+ * holding one Note titled "Milk". Today's store can't run against an old
+ * schema, so the Note is written by hand at schema 1, which never changes, and
+ * the later migrations up to `version` carry it forward as they would a real
+ * database's. `atVersion` then adds what that version's app would have written.
  */
-async function databaseWithANoteAt(
+function databaseWithANoteAt(
   version: number,
-  rollBack: (db: Database.Database, noteId: number) => void,
-): Promise<{ dataDir: string; id: number }> {
-  const { app, dataDir, close } = await startApp()
-  const { id } = (await app.inject({ method: 'POST', url: '/api/notes' })).json()
-  await app.inject({ method: 'PUT', url: `/api/notes/${id}`, payload: { title: 'Milk', body: 'and eggs' } })
-  await close()
-  const db = new Database(join(dataDir, DB))
+  atVersion?: (db: Database.Database, noteId: number) => void,
+): { dataDir: string; id: number } {
+  const dataDir = tempDataDir()
+  const db = openDatabase(dataDir)
   try {
-    rollBack(db, id)
-    db.pragma(`user_version = ${version}`)
+    migrate(db, realMigrations.slice(0, 1))
+    const now = new Date().toISOString()
+    const id = Number(
+      db
+        .prepare("INSERT INTO notes (title, body, created_at, updated_at) VALUES ('Milk', 'and eggs', ?, ?)")
+        .run(now, now).lastInsertRowid,
+    )
+    migrate(db, realMigrations.slice(0, version))
+    atVersion?.(db, id)
+    return { dataDir, id }
   } finally {
     db.close()
   }
-  return { dataDir, id }
 }
 
 /** A data directory at the latest schema, holding one Note titled "Milk". */

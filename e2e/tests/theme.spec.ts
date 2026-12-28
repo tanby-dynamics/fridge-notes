@@ -1,13 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
-import { shell } from './support'
+import { openAppMenu } from './support'
 
-/** Opens the app menu, opening the drawer first on phones. */
-async function openAppMenu(page: Page) {
-  const app = shell(page)
-  if (await app.menuButton.isVisible()) await app.menuButton.click()
-  await app.appMenuButton.click()
-  return page.getByRole('menu', { name: 'App' })
-}
 
 const html = (page: Page) => page.locator('html')
 

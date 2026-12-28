@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { editor, latestNote, noteTitled, resetLatestNote, shell, unique, type ApiNote } from './support'
+import { editor, latestNote, noteTitled, openList, resetLatestNote, shell, unique, type ApiNote } from './support'
 
 test.beforeEach(async ({ request }) => {
   await resetLatestNote(request)
@@ -16,12 +16,6 @@ function deleting(page: Page) {
   }
 }
 
-/** Opens the notes list, which is behind ☰ on a phone. */
-async function openList(page: Page) {
-  const app = shell(page)
-  if (await app.menuButton.isVisible()) await app.menuButton.click()
-  return app
-}
 
 test('Cancel leaves the Note alone; Delete removes it and lands on the remaining Note', async ({
   page,
