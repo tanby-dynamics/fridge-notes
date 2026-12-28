@@ -76,6 +76,16 @@ export interface NotesStore {
    * that has committed. Returns how many it deleted.
    */
   deleteAllBut(keep: readonly number[]): number
+  /**
+   * Replaces a Note in place with one from a Backup (Replace if newer): same
+   * id and creation time, the backed-up Title, text, save time and archived
+   * state, and its revision goes up so a Device that has it open sees it
+   * changed elsewhere. Only while the Note is there and was last saved before
+   * the backed-up one; otherwise false, and no change. Its Attachments are the
+   * Attachment store's to replace. Synchronous, for a Restore's final
+   * transaction.
+   */
+  replaceRestored(id: number, note: Omit<RestoredNote, 'createdAt'>): boolean
 }
 
 /** A Note as a Restore adds it. */
@@ -127,6 +137,12 @@ export function createNotesStore(
     `INSERT INTO notes (title, body, created_at, updated_at, archived_at) VALUES (?, ?, ?, ?, ?) RETURNING id`,
   )
   const selectAll = db.prepare<[], NoteRow>('SELECT * FROM notes ORDER BY id')
+  // An archived Note that stays archived keeps when it was archived.
+  const replaceWithRestored = db.prepare<[string | null, string, string, number, string, number, string]>(
+    `UPDATE notes SET title = ?, body = ?, updated_at = ?, revision = revision + 1,
+       archived_at = CASE WHEN ? THEN coalesce(archived_at, ?) ELSE NULL END
+     WHERE id = ? AND updated_at < ?`,
+  )
   const updateNote = db.prepare<[string | null, string, string, number], NoteRow>(
     `UPDATE notes SET title = ?, body = ?, updated_at = ?, revision = revision + 1
      WHERE id = ? RETURNING *`,
@@ -235,9 +251,21 @@ export function createNotesStore(
     return deleted.length
   })
 
+  // The Note and its search row change together.
+  const replaceRestored = db.transaction(
+    (id: number, { title, body, updatedAt, archived }: Omit<RestoredNote, 'createdAt'>): boolean => {
+      const stamp = now().toISOString()
+      const { changes } = replaceWithRestored.run(normaliseTitle(title), body, updatedAt, archived ? 1 : 0, stamp, id, updatedAt)
+      if (changes === 0) return false
+      searchIndex.reindex(id)
+      return true
+    },
+  )
+
   return {
     all: () => selectAll.all().map(toNote),
     deleteAllBut: (keep) => deleteAllBut(keep),
+    replaceRestored: (id, note) => replaceRestored(id, note),
     addRestored: (note) => addRestored(note),
     latestEdited: () => latestEdited(),
     create: () => create(),

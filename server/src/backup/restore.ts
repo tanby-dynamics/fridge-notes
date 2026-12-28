@@ -10,7 +10,11 @@
 //   4. One short, synchronous final transaction adds the Notes, with their
 //      Attachment tokens rewritten to the staged ids (ADR 0003), and makes the
 //      staged rows their complete Attachments. In Replace everything (#58) it
-//      then deletes every other Note, and once it commits their space is freed.
+//      then deletes every other Note. Replace if newer (#57) also replaces
+//      existing Notes in place there, deleting their old complete
+//      Attachments; uploads to them still arriving are left to finish, as
+//      they would after another Device's edit. Once it commits, the space
+//      anything deleted held is freed.
 //
 // Whatever happens, the Staging is closed, which deletes any row it staged
 // but didn't complete. If the process dies first, the sweep deletes them.
@@ -36,8 +40,12 @@ export async function restoreBackup({ db, notes, attachments }: RestoreDeps, zip
     const plan = planRestore(mode, backup.notes, notes.all())
     const toAdd: StagedNote[] = []
     for (const note of plan.add) toAdd.push(await stageAttachments(backup, staging, note))
+    const toReplace: Array<StagedNote & { existingId: number }> = []
+    for (const { note, existingId } of plan.replace) toReplace.push({ ...(await stageAttachments(backup, staging, note)), existingId })
 
-    const deleted = db.transaction(() => {
+    let replaced = 0
+    let deleted = 0
+    db.transaction(() => {
       const added: number[] = []
       for (const { note, newIds } of toAdd) {
         const id = notes.addRestored({ ...note, body: rewriteTokens(note.body, newIds) })
@@ -48,11 +56,22 @@ export async function restoreBackup({ db, notes, attachments }: RestoreDeps, zip
       // a Restore that fails leaves every Note as it was. They come after the
       // adds so the added Notes get ids above the deleted ones: a Device still
       // on a deleted Note must find it gone, not another Note under its id.
-      return plan.deleteExisting ? notes.deleteAllBut(added) : 0
+      // And before any replace, which would otherwise be deleted with the rest.
+      if (plan.deleteExisting) deleted += notes.deleteAllBut(added)
+      // Replace if newer (#57). Checked again here: another Device may have
+      // saved the Note, or deleted it, while the Restore staged. Then the
+      // backed-up Note is skipped and its staged rows go when Staging closes.
+      for (const { note, newIds, existingId } of toReplace) {
+        if (!notes.replaceRestored(existingId, { ...note, body: rewriteTokens(note.body, newIds) })) continue
+        deleted += attachments.deleteComplete(existingId)
+        for (const newId of newIds.values()) staging.complete(newId, existingId)
+        replaced++
+      }
     })()
-    // The deleted Notes' pages go back to the filesystem once that has committed (ADR 0001).
+    // What was deleted goes back to the filesystem once that has committed (ADR 0001).
     if (deleted > 0) reclaimSpace(db)
-    return summaryOf(plan)
+    const summary = summaryOf(plan)
+    return { ...summary, replaced, skipped: summary.skipped + summary.replaced - replaced }
   } finally {
     staging.close()
     backup.close()

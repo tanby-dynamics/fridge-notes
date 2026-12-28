@@ -1,11 +1,14 @@
-// Restoring a Backup (#55, #56, #58): POST /api/restore?mode=… takes the zip as
-// its body. Keep both adds every backed-up Note alongside the Notes already
-// there; Keep existing skips the Duplicates; Replace everything deletes every
-// Note there instead. A Restore applies completely or changes nothing.
+// Restoring a Backup (#55, #56): POST /api/restore?mode=… takes the zip as its
+// body. Keep both adds every backed-up Note alongside the Notes already there;
+// Keep existing skips the Duplicates; Replace if newer (#57) replaces one in
+// place when its backed-up copy was saved more recently; Replace everything
+// (#58) deletes every Note there instead.
+// A Restore applies completely or changes nothing.
 import Database from 'better-sqlite3'
 import { randomBytes } from 'node:crypto'
 import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { Readable } from 'node:stream'
 import sharp from 'sharp'
 import { describe, expect, it } from 'vitest'
 import yazl from 'yazl'
@@ -440,5 +443,166 @@ describe('another Device', () => {
     expect((await restoring).statusCode).toBe(200)
     expect(order.indexOf('saved')).toBeLessThan(order.indexOf('restored'))
     expect(order.filter((o) => o === 'saved').length).toBeGreaterThan(1)
+  })
+})
+
+describe('restoring in Replace if newer', () => {
+  /** A Backup of one Note, Shopping, saved after `mine` was, with an Attachment its body shows. */
+  async function newerShopping(app: App) {
+    const mine = await createNote(app, 'shopping', 'mine')
+    const old = await attach(app, mine, 'file', { filename: 'old.txt', type: 'text/plain', bytes: Buffer.from('old') })
+    expect((await save(app, mine, 'shopping', `mine [[attachment:${old.id}]]`)).statusCode).toBe(200)
+    await tick()
+    const source = (await startApp()).app
+    const theirs = await createNote(source, 'Shopping', '')
+    const png = await sharp({ create: { width: 40, height: 30, channels: 3, background: '#993366' } }).png().toBuffer()
+    const image = await attach(source, theirs, 'image', { filename: 'fridge.png', type: 'image/png', bytes: png })
+    expect((await save(source, theirs, 'Shopping', `eggs\n[[attachment:${image.id}]]`)).statusCode).toBe(200)
+    await archiveNote(source, theirs)
+    return { mine, old, png, zip: await backupOf(source), backedUp: (await source.inject({ method: 'GET', url: `/api/notes/${theirs}` })).json() }
+  }
+
+  it('replaces a Duplicate saved less recently in place: same id, revision up, the backed-up text, times, archived state and Attachments', async () => {
+    const { app, dataDir } = await startApp()
+    const { mine, old, png, zip, backedUp } = await newerShopping(app)
+    const before = (await app.inject({ method: 'GET', url: `/api/notes/${mine}` })).json()
+
+    const res = await restore(app, zip, 'replace-if-newer')
+
+    // The source's empty Note, made when its only Note was archived, is added.
+    expect(res.json()).toEqual({ added: 1, replaced: 1, skipped: 0 })
+    const after = (await app.inject({ method: 'GET', url: `/api/notes/${mine}` })).json()
+    expect(after).toMatchObject({
+      id: mine,
+      title: 'Shopping',
+      createdAt: before.createdAt,
+      updatedAt: backedUp.updatedAt,
+      revision: before.revision + 1,
+      archived: true,
+    })
+    const [image] = after.attachments
+    expect(after.attachments).toHaveLength(1)
+    expect(image).toMatchObject({ kind: 'image', filename: 'fridge.png', width: 40, height: 30 })
+    expect(after.body).toBe(`eggs\n[[attachment:${image.id}]]`)
+    expect((await app.inject({ method: 'GET', url: `/api/attachments/${image.id}` })).rawPayload.equals(png)).toBe(true)
+    expect((await app.inject({ method: 'GET', url: `/api/attachments/${old.id}` })).statusCode).toBe(404)
+    expect((await allNotes(app)).filter((n) => n.title?.toLowerCase() === 'shopping')).toHaveLength(1)
+    expect(await listIds(app, 'eggs')).toEqual([])
+    expect(leftovers(dataDir)).toEqual({ uploading: 0, files: [] })
+  })
+
+  it('makes the replaced Note findable by its new text and Attachments, and not by its old ones', async () => {
+    const { app } = await startApp()
+    const { mine, zip } = await newerShopping(app)
+    // Unarchived, so the plain search finds it.
+    await restore(app, zip, 'replace-if-newer')
+    await app.inject({ method: 'POST', url: `/api/notes/${mine}/unarchive` })
+
+    expect(await listIds(app, 'eggs')).toEqual([mine])
+    expect(await listIds(app, 'fridge')).toEqual([mine])
+    expect(await listIds(app, 'old')).toEqual([])
+  })
+
+  it('keeps a Duplicate saved more recently than its backed-up copy, and skips the copy', async () => {
+    const source = (await startApp()).app
+    await createNote(source, 'Shopping', 'from the backup')
+    const zip = await backupOf(source)
+    const { app } = await startApp()
+    await tick()
+    const mine = await createNote(app, 'shopping', 'mine')
+    const before = await allNotes(app)
+
+    const res = await restore(app, zip, 'replace-if-newer')
+
+    expect(res.json()).toEqual({ added: 0, replaced: 0, skipped: 1 })
+    expect(await allNotes(app)).toEqual(before)
+    expect(before.map((n) => n.id)).toContain(mine)
+  })
+
+  it('doesn’t make a replaced Note the Latest edited note when another was saved more recently', async () => {
+    const { app } = await startApp()
+    const { mine, zip } = await newerShopping(app)
+    await tick()
+    const latest = await createNote(app, 'Latest', '')
+    await restore(app, zip, 'replace-if-newer')
+    await app.inject({ method: 'POST', url: `/api/notes/${mine}/unarchive` })
+
+    expect((await getLatestNote(app)).id).toBe(latest)
+  })
+
+  it('that runs out of disk partway leaves the would-be replacement and its Attachments unchanged', async () => {
+    let db!: Database.Database
+    const { app, dataDir } = await startApp({ configureDatabase: (d) => (db = d) })
+    const mine = await createNote(app, 'Videos', 'mine')
+    await attach(app, mine, 'file', { filename: 'mine.bin', type: 'application/octet-stream', bytes: randomBytes(1024) })
+    await tick()
+    const source = (await startApp()).app
+    const theirs = await createNote(source, 'Videos', 'theirs')
+    await attach(source, theirs, 'file', { filename: 'one.bin', type: 'application/octet-stream', bytes: randomBytes(2 * MiB) })
+    await attach(source, theirs, 'file', { filename: 'two.bin', type: 'application/octet-stream', bytes: randomBytes(4 * MiB) })
+    const zip = await backupOf(source)
+    const before = await allNotes(app)
+    const pageSize = db.pragma('page_size', { simple: true }) as number
+    const pages = db.pragma('page_count', { simple: true }) as number
+    db.pragma(`max_page_count = ${pages + Math.ceil((3 * MiB) / pageSize)}`)
+
+    const res = await restore(app, zip, 'replace-if-newer')
+
+    expect(res.statusCode).toBe(507)
+    expect(await allNotes(app)).toEqual(before)
+    expect(leftovers(dataDir)).toEqual({ uploading: 0, files: [] })
+  })
+
+  it('skips the backed-up copy when another Device saves the Duplicate while the Restore runs', async () => {
+    const { app } = await startApp()
+    const mine = await createNote(app, 'Big', 'mine')
+    await tick()
+    const source = (await startApp()).app
+    const theirs = await createNote(source, 'Big', 'theirs')
+    for (let i = 0; i < 4; i++) {
+      await attach(source, theirs, 'file', { filename: `part${i}.bin`, type: 'application/octet-stream', bytes: randomBytes(8 * MiB) })
+    }
+    const zip = await backupOf(source)
+
+    let done = false
+    const restoring = restore(app, zip, 'replace-if-newer').finally(() => (done = true))
+    // Saved while the Restore is staging, so it's now newer than the backed-up copy.
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(done).toBe(false)
+    expect((await save(app, mine, 'Big', 'saved meanwhile')).statusCode).toBe(200)
+    const res = await restoring
+
+    expect(res.json()).toEqual({ added: 0, replaced: 0, skipped: 1 })
+    expect((await app.inject({ method: 'GET', url: `/api/notes/${mine}` })).json()).toMatchObject({ body: 'saved meanwhile', attachments: [] })
+  })
+
+  it('lets an upload to the replaced Note that is still arriving finish, as one of its Attachments', async () => {
+    const { app, dataDir } = await startApp()
+    const { mine, zip } = await newerShopping(app)
+    let release!: () => void
+    const released = new Promise<void>((resolve) => (release = resolve))
+    const { headers, payload } = multipart({ filename: 'late.txt', type: 'text/plain', bytes: Buffer.from('arriving late') })
+    const half = payload.length - 10
+    const uploading = app.inject({
+      method: 'POST',
+      url: `/api/notes/${mine}/attachments?kind=file`,
+      headers,
+      payload: Readable.from(
+        (async function* () {
+          yield payload.subarray(0, half)
+          await released
+          yield payload.subarray(half)
+        })(),
+      ),
+    })
+    while (leftovers(dataDir).uploading === 0) await tick()
+
+    expect((await restore(app, zip, 'replace-if-newer')).json()).toMatchObject({ replaced: 1 })
+    release()
+
+    const late = await uploading
+    expect(late.statusCode).toBe(201)
+    const after = (await app.inject({ method: 'GET', url: `/api/notes/${mine}` })).json()
+    expect(after.attachments.map((a: { filename: string }) => a.filename).sort()).toEqual(['fridge.png', 'late.txt'])
   })
 })

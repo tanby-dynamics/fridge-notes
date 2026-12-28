@@ -2,6 +2,7 @@
 // downloads every Note and Attachment as one zip; its Restore section uploads
 // one back (#55) in the chosen mode: Keep existing, the default, skips
 // Duplicates; Keep both adds every backed-up Note alongside those here (#56);
+// Replace if newer replaces a Duplicate whose backed-up copy is newer (#57);
 // Replace everything (#58) first asks to confirm deleting every Note here.
 // It slides up on a phone and is centred from `sm` up; tapping the backdrop,
 // Close or Escape closes it, except while a Restore runs.
@@ -21,6 +22,10 @@ export interface BackupRestoreDialogProps {
 /** What the mode choice shows for each mode: its name, and a line saying what it does. */
 const MODE_LABELS: Record<RestoreMode, { label: string; description: string }> = {
   'keep-existing': { label: 'Keep existing', description: 'Skips any backed-up note that matches one already here.' },
+  'replace-if-newer': {
+    label: 'Replace if newer',
+    description: 'Replaces a matching note with its backed-up copy when that was saved more recently.',
+  },
   'keep-both': { label: 'Keep both', description: 'Adds every backed-up note, keeping both copies of any that match.' },
   'replace-everything': {
     label: 'Replace everything',

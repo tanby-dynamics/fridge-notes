@@ -1,4 +1,4 @@
-// Deciding what a Restore does with each backed-up Note (#55, #56): a pure
+// Deciding what a Restore does with each backed-up Note (#55, #56, #57): a pure
 // function of the mode, the backed-up Notes and the Notes there before the
 // Restore, and which backed-up Notes are Duplicates of which existing ones.
 import { describe, expect, it } from 'vitest'
@@ -112,6 +112,62 @@ describe('planning a Keep existing Restore', () => {
 
   it('adds every backed-up Note into an empty app', () => {
     expect(summaryOf(planRestore('keep-existing', backedUp, []))).toEqual({ added: 3, replaced: 0, skipped: 0 })
+  })
+})
+
+describe('planning a Replace if newer Restore', () => {
+  const saved = <N extends { updatedAt: string }>(note: N, day: number): N => ({ ...note, updatedAt: at(day) })
+
+  it('replaces a Duplicate whose backed-up copy was saved more recently, keeping its id, and adds the unmatched', () => {
+    const mine = saved(existingNote(1, 'Shopping'), 10)
+    const newer = saved(backedUpNote('shopping'), 11)
+    const ideas = backedUpNote('Ideas')
+
+    const plan = planRestore('replace-if-newer', [newer, ideas], [mine])
+
+    expect(plan).toEqual({ add: [ideas], replace: [{ note: newer, existingId: 1 }], skip: [], deleteExisting: false })
+    expect(summaryOf(plan)).toEqual({ added: 1, replaced: 1, skipped: 0 })
+  })
+
+  it('keeps a Duplicate whose existing copy was saved more recently, skipping the backed-up copy', () => {
+    const older = saved(backedUpNote('Shopping'), 9)
+
+    expect(planRestore('replace-if-newer', [older], [saved(existingNote(1, 'Shopping'), 10)])).toEqual({ add: [], replace: [], skip: [older], deleteExisting: false })
+  })
+
+  it('keeps a Duplicate saved at the same moment as its backed-up copy', () => {
+    const same = saved(backedUpNote('Shopping'), 10)
+
+    expect(planRestore('replace-if-newer', [same], [saved(existingNote(1, 'Shopping'), 10)])).toEqual({ add: [], replace: [], skip: [same], deleteExisting: false })
+  })
+
+  it('with several matches, replaces only the most recently saved existing Note, with only the most recently saved backed-up Note', () => {
+    const oldest = saved(existingNote(1, 'Shopping'), 5)
+    const newest = saved(existingNote(2, 'SHOPPING'), 12)
+    const middle = saved(existingNote(3, 'shopping'), 8)
+    const a = saved(backedUpNote('shopping'), 11)
+    const b = saved(backedUpNote('Shopping'), 14)
+    const c = saved(backedUpNote(' shopping'), 13)
+
+    const plan = planRestore('replace-if-newer', [a, b, c], [oldest, newest, middle])
+
+    expect(plan).toEqual({ add: [], replace: [{ note: b, existingId: 2 }], skip: [a, c], deleteExisting: false })
+  })
+
+  it('with several matches, skips the whole group when the most recently saved existing Note is newer than every backed-up one', () => {
+    const a = saved(backedUpNote('Shopping'), 11)
+    const b = saved(backedUpNote('shopping'), 13)
+
+    const plan = planRestore('replace-if-newer', [a, b], [saved(existingNote(1, 'Shopping'), 5), saved(existingNote(2, 'Shopping'), 13)])
+
+    expect(plan).toEqual({ add: [], replace: [], skip: [a, b], deleteExisting: false })
+  })
+
+  it('treats each group on its own', () => {
+    const plan = planRestore('replace-if-newer', backedUp, existing)
+
+    // Shopping's backed-up copy is newer; the untitled Note was saved at the same moment.
+    expect(plan).toEqual({ add: [backedUp[2]], replace: [{ note: backedUp[0], existingId: 1 }], skip: [backedUp[1]], deleteExisting: false })
   })
 })
 
