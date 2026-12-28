@@ -161,3 +161,8 @@ test-results/
 playwright-report/
 .data/
 dist-pdf
+
+# Agent skills live in .agents/skills (installed by the skills CLI, see skills-lock.json).
+# .claude/skills is made from them on each machine, as links or copies, so git never
+# deletes through a link into .agents/skills.
+.claude/skills/
