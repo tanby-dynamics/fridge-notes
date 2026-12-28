@@ -1,7 +1,7 @@
 // Restoring a Backup (#55, #56): POST /api/restore?mode=… takes the zip as its
 // body. Keep both adds every backed-up Note alongside the Notes already there;
-// Keep existing skips the Duplicates; Replace if newer (#57) replaces one in
-// place when its backed-up copy was saved more recently; Replace everything
+// Keep existing skips the Duplicates; Replace if newer (#57) replaces a
+// matching Note in place when its Duplicate was saved more recently; Replace everything
 // (#58) deletes every Note there instead.
 // A Restore applies completely or changes nothing.
 import Database from 'better-sqlite3'
@@ -524,7 +524,7 @@ describe('restoring in Replace if newer', () => {
     expect(await listIds(app, 'old')).toEqual([])
   })
 
-  it('keeps a Duplicate saved more recently than its backed-up copy, and skips the copy', async () => {
+  it('keeps a matching Note saved more recently than its Duplicate, and skips the Duplicate', async () => {
     const source = (await startApp()).app
     await createNote(source, 'Shopping', 'from the backup')
     const zip = await backupOf(source)
@@ -589,7 +589,7 @@ describe('restoring in Replace if newer', () => {
     expect(leftovers(dataDir)).toEqual({ uploading: 0, files: [] })
   })
 
-  it('skips the backed-up copy when another Device saves the Duplicate while the Restore runs', async () => {
+  it('skips the Duplicate when another Device saves the matching Note while the Restore runs', async () => {
     const { app } = await startApp()
     const mine = await createNote(app, 'Big', 'mine')
     await tick()
@@ -602,7 +602,7 @@ describe('restoring in Replace if newer', () => {
 
     let done = false
     const restoring = restore(app, zip, 'replace-if-newer').finally(() => (done = true))
-    // Saved while the Restore is staging, so it's now newer than the backed-up copy.
+    // Saved while the Restore is staging, so it's now newer than its Duplicate.
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(done).toBe(false)
     expect((await save(app, mine, 'Big', 'saved meanwhile')).statusCode).toBe(200)

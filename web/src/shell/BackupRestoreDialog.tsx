@@ -1,8 +1,9 @@
 // The Backup/Restore dialog (#53), opened from the app menu. Its Backup section
-// downloads every Note and Attachment as one zip; its Restore section uploads
+// downloads every Note and Attachment as one zip; its Restore section loads
 // one back (#55) in the chosen mode: Keep existing, the default, skips
 // Duplicates; Keep both adds every backed-up Note alongside those here (#56);
-// Replace if newer replaces a Duplicate whose backed-up copy is newer (#57);
+// Replace if newer replaces a matching Note with a Duplicate saved more
+// recently (#57);
 // Replace everything (#58) first asks to confirm deleting every Note here.
 // It slides up on a phone and is centred from `sm` up; tapping the backdrop,
 // Close or Escape closes it, except while a Restore runs.
@@ -24,9 +25,9 @@ const MODE_LABELS: Record<RestoreMode, { label: string; description: string }> =
   'keep-existing': { label: 'Keep existing', description: 'Skips any backed-up note that matches one already here.' },
   'replace-if-newer': {
     label: 'Replace if newer',
-    description: 'Replaces a matching note with its backed-up copy when that was saved more recently.',
+    description: 'Replaces a matching note with the backed-up note when that was saved more recently.',
   },
-  'keep-both': { label: 'Keep both', description: 'Adds every backed-up note, keeping both copies of any that match.' },
+  'keep-both': { label: 'Keep both', description: 'Adds every backed-up note, keeping both of any that match.' },
   'replace-everything': {
     label: 'Replace everything',
     description: 'Deletes every note here, archived notes included, and puts the backup’s notes in their place.',
@@ -37,7 +38,7 @@ type RestoreState =
   | { step: 'idle' }
   /** Replace everything is asking to delete `count` Notes first. */
   | { step: 'confirming'; count: number }
-  /** `progress` is the upload's, 0 to 1; once it's all sent the server is still restoring. */
+  /** `progress` is how much of the Backup has been sent, 0 to 1; once it's all sent the server is still restoring. */
   | { step: 'running'; progress: number }
   | { step: 'done'; summary: RestoreSummary }
   | { step: 'failed'; message: string }
@@ -186,11 +187,11 @@ export function BackupRestoreDialog({ onClose, onRestored }: BackupRestoreDialog
                 aria-label="Restore progress"
                 className="h-2 w-full accent-sky-600 dark:accent-sky-500"
                 max={1}
-                // Indeterminate once it's all uploaded: the server is still restoring.
+                // Indeterminate once it's all sent: the server is still restoring.
                 value={restore.progress < 1 ? restore.progress : undefined}
               />
               <p className="mt-1 text-sm text-stone-600 dark:text-stone-400">
-                {restore.progress < 1 ? `Uploading… ${Math.round(restore.progress * 100)}%` : 'Restoring…'}
+                {restore.progress < 1 ? `Sending the backup… ${Math.round(restore.progress * 100)}%` : 'Restoring…'}
               </p>
             </div>
           )}

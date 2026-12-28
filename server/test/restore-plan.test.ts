@@ -118,7 +118,7 @@ describe('planning a Keep existing Restore', () => {
 describe('planning a Replace if newer Restore', () => {
   const saved = <N extends { updatedAt: string }>(note: N, day: number): N => ({ ...note, updatedAt: at(day) })
 
-  it('replaces a Duplicate whose backed-up copy was saved more recently, keeping its id, and adds the unmatched', () => {
+  it('replaces a matching Note with a Duplicate saved more recently, keeping its id, and adds the unmatched', () => {
     const mine = saved(existingNote(1, 'Shopping'), 10)
     const newer = saved(backedUpNote('shopping'), 11)
     const ideas = backedUpNote('Ideas')
@@ -129,13 +129,13 @@ describe('planning a Replace if newer Restore', () => {
     expect(summaryOf(plan)).toEqual({ added: 1, replaced: 1, skipped: 0 })
   })
 
-  it('keeps a Duplicate whose existing copy was saved more recently, skipping the backed-up copy', () => {
+  it('keeps a matching Note saved more recently than its Duplicate, skipping the Duplicate', () => {
     const older = saved(backedUpNote('Shopping'), 9)
 
     expect(planRestore('replace-if-newer', [older], [saved(existingNote(1, 'Shopping'), 10)])).toEqual({ add: [], replace: [], skip: [older], deleteExisting: false })
   })
 
-  it('keeps a Duplicate saved at the same moment as its backed-up copy', () => {
+  it('keeps a matching Note saved at the same moment as its Duplicate', () => {
     const same = saved(backedUpNote('Shopping'), 10)
 
     expect(planRestore('replace-if-newer', [same], [saved(existingNote(1, 'Shopping'), 10)])).toEqual({ add: [], replace: [], skip: [same], deleteExisting: false })
@@ -166,7 +166,7 @@ describe('planning a Replace if newer Restore', () => {
   it('treats each group on its own', () => {
     const plan = planRestore('replace-if-newer', backedUp, existing)
 
-    // Shopping's backed-up copy is newer; the untitled Note was saved at the same moment.
+    // Shopping's Duplicate is newer; the untitled Note was saved at the same moment.
     expect(plan).toEqual({ add: [backedUp[2]], replace: [{ note: backedUp[0], existingId: 1 }], skip: [backedUp[1]], deleteExisting: false })
   })
 })

@@ -1,5 +1,5 @@
 // Restoring a Backup (#55): POST /api/restore?mode=… takes the zip as the raw
-// request body (application/zip, so the browser can report upload progress)
+// request body (application/zip, so the browser can report how much is sent)
 // and answers with how many Notes were added, replaced and skipped.
 //
 // The body streams to a temporary file in the data directory, because the zip

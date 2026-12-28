@@ -1,6 +1,6 @@
 // The client side of Backup and Restore (#53). A Backup downloads through a
 // plain link: the server's Content-Disposition names the file. A Restore
-// uploads the zip as the raw request body.
+// sends the zip to the server as the raw request body.
 import { BACKUP_PATH, RESTORE_PATH, type RestoreMode, type RestoreSummary } from '@fridge-notes/shared'
 import { connection } from './connection'
 
@@ -17,9 +17,10 @@ export class RestoreError extends Error {
 }
 
 /**
- * Uploads a Backup and restores it in `mode`, reporting upload progress from
- * 0 to 1. Resolves with the server's counts once the Restore has applied.
- * XMLHttpRequest rather than fetch, because only it reports upload progress.
+ * Sends a Backup to the server and restores it in `mode`, reporting how much
+ * has been sent, from 0 to 1. Resolves with the server's counts once the
+ * Restore has applied. XMLHttpRequest rather than fetch, because only it
+ * reports the progress of a request body.
  */
 export function restoreBackup(file: File, mode: RestoreMode, onProgress: (fraction: number) => void): Promise<RestoreSummary> {
   return new Promise((resolve, reject) => {
@@ -38,7 +39,7 @@ export function restoreBackup(file: File, mode: RestoreMode, onProgress: (fracti
     }
     xhr.onerror = () => {
       connection.report(0)
-      reject(new RestoreError('The upload failed: check the connection and try again'))
+      reject(new RestoreError('The backup couldn’t be sent: check the connection and try again'))
     }
     xhr.send(file)
   })
