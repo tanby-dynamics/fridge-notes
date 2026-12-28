@@ -5,7 +5,7 @@
 // The server's contract: every save returns a revision exactly one past the one
 // it replaced. So a save that comes back more than one past the revision this tab
 // last saw means another save landed in between.
-import { useEffect, useMemo, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { getNote, type Note } from '../api/notes'
 
 export interface RevisionWatch {
@@ -68,8 +68,13 @@ export function createRevisionWatch(loadedRevision: number): RevisionWatch {
  * Watches a loaded Note for saves made elsewhere: on each of this tab's saves
  * (through the returned `watch.save`) and whenever the tab regains focus.
  * `null` is a Note the server hasn't made yet: there's nothing to watch.
+ * `onChecked` gets the server's copy fetched for each focus check, so other
+ * news about the Note (such as being archived elsewhere) lands at the same moment.
  */
-export function useChangedElsewhere(note: Pick<Note, 'id' | 'revision'> | null): {
+export function useChangedElsewhere(
+  note: Pick<Note, 'id' | 'revision'> | null,
+  onChecked?: (serverCopy: Note) => void,
+): {
   stale: boolean
   watch: RevisionWatch
 } {
@@ -77,11 +82,18 @@ export function useChangedElsewhere(note: Pick<Note, 'id' | 'revision'> | null):
   const revision = note?.revision ?? 0
   const watch = useMemo(() => createRevisionWatch(revision), [id, revision])
   const stale = useSyncExternalStore(watch.subscribe, () => watch.stale)
+  const checked = useRef(onChecked)
+  checked.current = onChecked
 
   useEffect(() => {
     if (id === undefined) return
     const check = () => {
-      watch.check(() => getNote(id).then((n) => n.revision)).catch((err: unknown) => {
+      const serverRevision = () =>
+        getNote(id).then((n) => {
+          checked.current?.(n)
+          return n.revision
+        })
+      watch.check(serverRevision).catch((err: unknown) => {
         console.error('changed-elsewhere check failed', err)
       })
     }

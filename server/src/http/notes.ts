@@ -65,5 +65,12 @@ export function notesRoutes(notes: NotesStore, attachments: AttachmentStore): Fa
       { schema: { params: idParams } },
       async (req, reply) => found(notes.archive(req.params.id)) ?? reply.code(404).send({ error: 'note not found' }),
     )
+
+    // Unarchives a Note (not an edit) and returns it: the unarchiving Device stays on it.
+    app.post<{ Params: { id: number } }>(
+      '/api/notes/:id/unarchive',
+      { schema: { params: idParams } },
+      async (req, reply) => found(notes.unarchive(req.params.id)) ?? reply.code(404).send({ error: 'note not found' }),
+    )
   }
 }

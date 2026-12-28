@@ -51,6 +51,12 @@ export interface NotesStore {
    * undefined (and no change) when there's no such Note.
    */
   archive(id: number): Note | undefined
+  /**
+   * Makes an Archived note an ordinary Note again, back in its creation-date
+   * place. Not an edit: its revision and save time stay. Returns the Note, for
+   * the unarchiving Device to stay on. undefined when there's no such Note.
+   */
+  unarchive(id: number): Note | undefined
 }
 
 interface NoteRow {
@@ -107,6 +113,7 @@ export function createNotesStore(
   const archiveNoteRow = db.prepare<[string, number]>(
     'UPDATE notes SET archived_at = ? WHERE id = ? AND archived_at IS NULL',
   )
+  const unarchiveNoteRow = db.prepare<[number], NoteRow>('UPDATE notes SET archived_at = NULL WHERE id = ? RETURNING *')
   // Its Attachments, their chunks (and Image variants) go by ON DELETE CASCADE.
   const deleteNoteRow = db.prepare<[number]>('DELETE FROM notes WHERE id = ?')
 
@@ -184,6 +191,10 @@ export function createNotesStore(
       return after
     },
     archive: (id) => archive(id),
+    unarchive(id) {
+      const row = unarchiveNoteRow.get(id)
+      return row && toNote(row)
+    },
     search(q) {
       // Both are newest created first. The list is a household's worth of rows.
       const hits = new Map(searchIndex.search(q).map((hit) => [hit.id, hit.snippet]))
