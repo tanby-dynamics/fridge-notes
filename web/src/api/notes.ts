@@ -1,5 +1,12 @@
 // The client side of the HTTP API. Its list and search shapes are shared/src/api.ts.
-import type { Attachment, NoteSummary, NoteText, SearchResult } from '@fridge-notes/shared'
+import {
+  INCLUDE_ARCHIVED,
+  type Attachment,
+  type ListOptions,
+  type NoteSummary,
+  type NoteText,
+  type SearchResult,
+} from '@fridge-notes/shared'
 import { connection } from './connection'
 
 export interface Note extends NoteText {
@@ -8,7 +15,7 @@ export interface Note extends NoteText {
   createdAt: string
   updatedAt: string
   revision: number
-  /** Put away: left out of the notes list, search and the Latest edited note. */
+  /** Put away: never the Latest edited note, and left out of the notes list and search unless they ask for Archived notes. */
   archived: boolean
   /** Its complete Attachments; an upload in progress isn't one yet. */
   attachments: Attachment[]
@@ -54,13 +61,9 @@ export function saveNote(id: number, text: NoteText, options: { keepalive?: bool
   }).then((r) => json<Note>(r))
 }
 
-export interface ListOptions {
-  /** Take in the Archived notes too ("Show archived notes"). */
-  includeArchived?: boolean
-}
 
 const listQuery = (params: Record<string, string>, { includeArchived = false }: ListOptions) =>
-  new URLSearchParams(includeArchived ? { ...params, archived: 'include' } : params).toString()
+  new URLSearchParams(includeArchived ? { ...params, archived: INCLUDE_ARCHIVED } : params).toString()
 
 /** Every Note but the Archived ones (unless `includeArchived`), newest created first. */
 export const listNotes = (options: ListOptions = {}): Promise<NoteSummary[]> => {

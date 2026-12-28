@@ -37,6 +37,15 @@ export interface NoteSummary {
   archived: boolean
 }
 
+/** Which Notes the notes list and search take in. */
+export interface ListOptions {
+  /** Take in the Archived notes too ("Show archived notes"). */
+  includeArchived?: boolean
+}
+
+/** The `archived` query value that asks the notes list and search for Archived notes too. */
+export const INCLUDE_ARCHIVED = 'include'
+
 /** A run of a snippet's text; `match` when it's a word that matched. */
 export interface SnippetPart {
   text: string

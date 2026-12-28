@@ -1,4 +1,4 @@
-import { noteLinks, ownAttachments } from '@fridge-notes/shared'
+import { INCLUDE_ARCHIVED, noteLinks, ownAttachments } from '@fridge-notes/shared'
 import type { FastifyPluginAsync } from 'fastify'
 import type { AttachmentStore } from '../attachments/store.js'
 import type { Note, NotesStore } from '../notes/store.js'
@@ -27,18 +27,18 @@ export function notesRoutes(notes: NotesStore, attachments: AttachmentStore): Fa
 
   return async (app) => {
     // archived=include takes in the Archived notes too ("Show archived notes").
-    app.get<{ Querystring: { q?: string; archived?: 'include' } }>(
+    app.get<{ Querystring: { q?: string; archived?: typeof INCLUDE_ARCHIVED } }>(
       '/api/notes',
       {
         schema: {
           querystring: {
             type: 'object',
-            properties: { q: { type: 'string' }, archived: { type: 'string', enum: ['include'] } },
+            properties: { q: { type: 'string' }, archived: { type: 'string', enum: [INCLUDE_ARCHIVED] } },
           },
         },
       },
       async (req) => {
-        const options = { includeArchived: req.query.archived === 'include' }
+        const options = { includeArchived: req.query.archived === INCLUDE_ARCHIVED }
         return req.query.q?.trim() ? notes.search(req.query.q, options) : notes.list(options)
       },
     )
