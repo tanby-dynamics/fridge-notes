@@ -3,8 +3,8 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createNote, getLatestNote, getNote, unarchiveNote, type Note } from './api/notes'
 import { CurrentNote } from './CurrentNote'
 import { creatingNote, existingNote, madeNote, type PendingNote } from './pending-note'
-import { discardStoredTexts } from './editor/unsaved-text'
-import { loadDeviceNote, rememberedNoteId, rememberNote } from './remembered-note'
+import { discardTextsOfDeletedNotes } from './editor/unsaved-text'
+import { loadDeviceNote, rememberNote } from './remembered-note'
 import { AppMenu } from './shell/AppMenu'
 import { BackupRestoreDialog } from './shell/BackupRestoreDialog'
 import { Drawer } from './shell/Drawer'
@@ -64,11 +64,14 @@ export function App() {
   )
 
   useEffect(() => {
-    const remembered = rememberedNoteId()
+    // Typing a tab left unsaved in a Note deleted since can't be saved now:
+    // the Note this Device remembered, or any other.
+    discardTextsOfDeletedNotes(getNote).then(
+      (found) => found && showMessage(DELETED_ELSEWHERE),
+      (err: unknown) => console.error('throwing away unsaved text of deleted notes failed', err),
+    )
     loadDeviceNote().then(
       (note) => {
-        // The Note this Device remembers is gone. Typing a tab left unsaved in it can't be saved now.
-        if (remembered !== null && remembered !== note.id && discardStoredTexts(remembered)) showMessage(DELETED_ELSEWHERE)
         rememberNote(note.id)
         // An Archived note still exists, so a Device that remembers one keeps showing it.
         setSession(existingSession(++editorKeys.current, note))

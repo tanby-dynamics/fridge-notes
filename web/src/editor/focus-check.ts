@@ -1,4 +1,4 @@
-// Changed elsewhere: whenever the tab regains focus or comes back into view,
+// The focus check: whenever the tab regains focus or comes back into view,
 // fetches the server's copy of the Note on screen, so changes made on another
 // Device can be merged in (note-saver.ts catchUp) and other news about it, such
 // as being archived elsewhere, lands at the same moment. There's no polling and
@@ -20,7 +20,7 @@ export function useFocusCheck(id: number | undefined, onCheck: () => (serverCopy
     const check = () => {
       const checked = checkBegun.current()
       getNote(id).then(checked, (err: unknown) => {
-        console.error('changed-elsewhere check failed', err)
+        console.error('focus check failed', err)
       })
     }
     const onVisible = () => {

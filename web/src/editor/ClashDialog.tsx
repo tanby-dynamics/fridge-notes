@@ -28,15 +28,20 @@ interface Asked {
 /**
  * Asks which version to keep, one merge at a time. A merge asked about while
  * another is still open settles the first as Keep both; so does leaving the
- * Note with the dialog open.
+ * Note with the dialog open, and one asked about after the Note has gone is
+ * Keep both at once.
  */
 export function useClashQuestion(): ClashQuestion {
   const [asked, setAsked] = useState<Asked | null>(null)
   const open = useRef<Asked | null>(null)
   const count = useRef(0)
 
+  // Once the Note's view has gone there's no dialog to ask with.
+  const mounted = useRef(false)
+
   const settle = useCallback<SettleClashes>((merge) => {
     if (merge.clashes.length === 0) return []
+    if (!mounted.current) return 'both'
     open.current?.answer('both')
     return new Promise((resolve) => {
       const question: Asked = {
@@ -54,7 +59,13 @@ export function useClashQuestion(): ClashQuestion {
     })
   }, [])
 
-  useEffect(() => () => open.current?.answer('both'), [])
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      open.current?.answer('both')
+    }
+  }, [])
 
   return {
     settle,
@@ -117,6 +128,13 @@ export function ClashDialog({ clashes, onSettled }: ClashDialogProps) {
   )
 }
 
+/** What a Clash shows: which part of the Note, and each side's lines (none where that side removed it). */
+function shown(clash: Clash): { where: string; mine: readonly string[]; theirs: readonly string[] } {
+  if (clash.part === 'body') return { where: 'A line', mine: clash.mine, theirs: clash.theirs }
+  const lines = (title: string | null) => (title === null ? [] : [title])
+  return { where: 'The title', mine: lines(clash.mine), theirs: lines(clash.theirs) }
+}
+
 function ClashChoice({
   clash,
   chosen,
@@ -129,9 +147,7 @@ function ClashChoice({
   autoFocus: boolean
 }) {
   const labelId = useId()
-  const where = clash.part === 'title' ? 'The Title' : 'A line'
-  const mine = clash.part === 'title' ? (clash.mine === null ? [] : [clash.mine]) : clash.mine
-  const theirs = clash.part === 'title' ? (clash.theirs === null ? [] : [clash.theirs]) : clash.theirs
+  const { where, mine, theirs } = shown(clash)
 
   return (
     <div role="group" aria-labelledby={labelId} className="rounded-xl border border-stone-200 p-3 dark:border-stone-700">
