@@ -20,6 +20,10 @@ _Avoid_: Client, user, session
 The one **Note** a **Device** shows. Each Device remembers its own; when it has none, or the one it remembers no longer exists, it shows the **Latest edited note**, which then becomes its Current note. Opening or creating a **Note** makes it that Device's Current note, and no other Device's. Deleting or **Archiving** it moves the Device to the Latest edited note.
 _Avoid_: Active note, selected note, open note
 
+**Clash**:
+When two **Devices** have each changed the same line of a **Note** differently since they last agreed, or one changed a line the other removed. The app asks which to keep; changes to different lines are combined without asking.
+_Avoid_: Conflict, collision
+
 **Latest edited note**:
 The **Note** most recently created or saved, by anyone, that is not an **Archived note**. When there is no such Note, a new empty one is made to be it.
 _Avoid_: Most recent note, newest note
@@ -62,4 +66,4 @@ _Avoid_: Import, upload, unarchive
 
 **Duplicate**:
 A **Note** in a **Backup** that matches a Note already in the app: both have the same **Title**, ignoring letter case and spaces at either end, or both are untitled and were created at the same moment. A titled Note is never a Duplicate of an untitled one.
-_Avoid_: Conflict, clash, copy
+_Avoid_: Conflict, copy
