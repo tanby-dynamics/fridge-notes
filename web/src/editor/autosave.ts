@@ -17,8 +17,8 @@ export interface Autosaver<T> {
   flush(options?: SaveOptions): Promise<void>
   /** True while a change is waiting to be saved. */
   readonly pending: boolean
-  /** Drops any pending change unsaved. Resolves once a save already under way has finished. */
-  discard(): Promise<void>
+  /** Runs `task` in turn with the saves: after any save under way, and before any save started later. */
+  queue<R>(task: () => Promise<R>): Promise<R>
   dispose(): void
 }
 
@@ -58,11 +58,13 @@ export function createAutosaver<T>(
     get pending() {
       return pending !== undefined
     },
-    discard() {
-      clearTimeout(timer)
-      timer = undefined
-      pending = undefined
-      return inFlight
+    queue(task) {
+      const done = inFlight.then(task)
+      inFlight = done.then(
+        () => undefined,
+        () => undefined,
+      )
+      return done
     },
     dispose() {
       clearTimeout(timer)
