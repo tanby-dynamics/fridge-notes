@@ -19,7 +19,7 @@ function archivedNote(page: Page) {
     unarchiveItem: page.getByRole('menuitem', { name: 'Unarchive', exact: true }),
     archiveItem: page.getByRole('menuitem', { name: 'Archive', exact: true }),
     message: page.getByRole('status').filter({ hasText: /^Unarchived / }),
-    changedElsewhere: page.getByRole('status').filter({ hasText: /changed elsewhere/i }),
+    updatedElsewhere: page.getByRole('status').filter({ hasText: /updated with changes from another device/i }),
   }
 }
 
@@ -121,7 +121,7 @@ test('archiving and unarchiving elsewhere show and hide the notice at the next f
 
   await expect(archived.notice).toBeVisible()
   // Archiving isn't a change to the text.
-  await expect(archived.changedElsewhere).toHaveCount(0)
+  await expect(archived.updatedElsewhere).toHaveCount(0)
   // Still editable: typing carries on and saves.
   await typeAndSave(page, ' and more')
   await expect(note.paragraphs).toHaveText(['first line typed and more'])
@@ -134,7 +134,7 @@ test('archiving and unarchiving elsewhere show and hide the notice at the next f
   await regainFocus(page)
 
   await expect(archived.notice).toHaveCount(0)
-  await expect(archived.changedElsewhere).toHaveCount(0)
+  await expect(archived.updatedElsewhere).toHaveCount(0)
   await expect(note.title).toHaveText(target)
 })
 
@@ -165,7 +165,7 @@ test('a focus check while a save is still on its way still shows the notice', as
   release()
   await saved
   await expect(archived.notice).toBeVisible()
-  await expect(archived.changedElsewhere).toHaveCount(0)
+  await expect(archived.updatedElsewhere).toHaveCount(0)
 })
 
 test('a focus check that began before an Unarchive here doesn’t bring the notice back', async ({ page, request }) => {

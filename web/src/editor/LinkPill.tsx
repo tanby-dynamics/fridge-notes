@@ -2,7 +2,7 @@
 // onto as many lines as it needs, a Copy button, which puts the URL on the
 // clipboard, and an Open button, which opens it (on a desktop, Ctrl-clicking
 // the Link opens it too). The editor renders it into the top bar's slot, so it
-// floats just under the whole sticky header (banner included), over the note
+// floats just under the whole sticky header, over the note
 // column.
 
 import { useEffect, useState } from 'react'
