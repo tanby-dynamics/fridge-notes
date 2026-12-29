@@ -33,10 +33,30 @@ export interface NoteMerge {
    * their Title and puts mine in as the first line of the body.
    */
   settle(choices: Settle | readonly Settle[]): NoteText
+  /**
+   * Where one of my lines is in the text `settle(choices)` gives, so the
+   * cursor can stay on its line. Lines count as the editor does: 0 is the
+   * Title, 1 the body's first line. A line of mine they changed (and I didn't)
+   * is followed to their version of it. A line of mine that's gone goes to the
+   * line that now follows it, or the last line when none does.
+   */
+  lineOfMine(choices: Settle | readonly Settle[], line: number): number
 }
 
-/** A stretch of the merged body: lines both sides agree on, or a Clash. */
-type Piece = string[] | BodyClash
+/**
+ * A stretch of the merged body: lines both sides agree on, each with the
+ * index of my line it is (null for one only they have), or a Clash with the
+ * index of its first line of mine.
+ */
+type Piece = { lines: string[]; mine: (number | null)[] } | (BodyClash & { mineAt: number })
+
+const isClash = (p: Piece): p is BodyClash & { mineAt: number } => 'part' in p
+
+const counting = (from: number, n: number) => Array.from({ length: n }, (_, k) => from + k)
+
+/** Their lines in place of `count` of mine: each of mine follows the line in its position, if there is one. */
+const inPlaceOf = (from: number, count: number, theirs: number) =>
+  Array.from({ length: theirs }, (_, k) => (k < count ? from + k : null))
 
 /** One side's change to the base: its lines `start` to `end` became `lines`. */
 interface Hunk {
@@ -137,27 +157,42 @@ function mergeLines(base: readonly string[], mine: readonly string[], theirs: re
 
   const out: Piece[] = []
   let at = 0
+  // Where in my lines the base's line `at` is.
+  let mineAt = 0
+  const agreed = (lines: string[]) => {
+    out.push({ lines, mine: counting(mineAt, lines.length) })
+    mineAt += lines.length
+  }
   for (const group of groups) {
     const start = Math.min(...group.map((h) => h.start))
     const end = Math.max(...group.map((h) => h.end))
-    out.push(base.slice(at, start))
+    agreed(base.slice(at, start))
     at = end
     const was = base.slice(start, end)
     const myLines = apply(base, start, end, group.filter((h) => h.side === 'mine'))
     const theirLines = apply(base, start, end, group.filter((h) => h.side === 'theirs'))
-    if (same(myLines, was)) out.push(theirLines)
-    else if (same(theirLines, was) || same(myLines, theirLines)) out.push(myLines)
-    else if (was.length === 0) out.push([...theirLines, ...myLines])
-    else out.push({ part: 'body', mine: myLines, theirs: theirLines })
+    if (same(myLines, was)) {
+      out.push({ lines: theirLines, mine: inPlaceOf(mineAt, myLines.length, theirLines.length) })
+      mineAt += myLines.length
+    } else if (same(theirLines, was) || same(myLines, theirLines)) agreed(myLines)
+    else if (was.length === 0) {
+      out.push({ lines: theirLines, mine: theirLines.map(() => null) })
+      agreed(myLines)
+    } else {
+      out.push({ part: 'body', mine: myLines, theirs: theirLines, mineAt })
+      mineAt += myLines.length
+    }
   }
-  out.push(base.slice(at))
+  agreed(base.slice(at))
   return out
 }
 
-function settled(clash: BodyClash, choice: Settle): string[] {
-  if (choice === 'mine') return clash.mine
-  if (choice === 'theirs') return clash.theirs
-  return [...clash.theirs, ...clash.mine]
+/** A settled Clash's lines, each with the index of my line it is. */
+function settled(clash: BodyClash & { mineAt: number }, choice: Settle): { lines: string[]; mine: (number | null)[] } {
+  const mine = counting(clash.mineAt, clash.mine.length)
+  if (choice === 'mine') return { lines: clash.mine, mine }
+  if (choice === 'theirs') return { lines: clash.theirs, mine: inPlaceOf(clash.mineAt, clash.mine.length, clash.theirs.length) }
+  return { lines: [...clash.theirs, ...clash.mine], mine: [...clash.theirs.map(() => null), ...mine] }
 }
 
 /** Merges a Note's Title and body. See the top of this file for the rules. */
@@ -168,21 +203,50 @@ export function mergeNote(base: NoteText, mine: NoteText, theirs: NoteText): Not
       : null
   const agreedTitle = mine.title === base.title ? theirs.title : mine.title
   const pieces = mergeLines(toLines(base.body), toLines(mine.body), toLines(theirs.body))
+  const bodyClashes = pieces.filter(isClash)
   const clashes: Clash[] = [
     ...(titleClash ? [titleClash] : []),
-    ...pieces.filter((p): p is BodyClash => !Array.isArray(p)),
+    // Without the bookkeeping only the merge needs.
+    ...bodyClashes.map(({ part, mine, theirs }): Clash => ({ part, mine, theirs })),
   ]
+
+  /**
+   * The settled Note and, for each of its lines (0 the Title), the line of
+   * mine it is, counted the same way, or null for one only they have.
+   */
+  const settleLines = (choices: Settle | readonly Settle[]) => {
+    const choiceAt = (index: number) => (typeof choices === 'string' ? choices : choices[index]!)
+    const offset = titleClash ? 1 : 0
+    const lines: string[] = []
+    const mine: (number | null)[] = []
+    for (const p of pieces) {
+      const part = isClash(p) ? settled(p, choiceAt(bodyClashes.indexOf(p) + offset)) : p
+      lines.push(...part.lines)
+      mine.push(...part.mine.map((m) => (m === null ? null : m + 1)))
+    }
+    let title = agreedTitle
+    let titleIsMine = true
+    if (titleClash) {
+      const choice = choiceAt(0)
+      title = choice === 'mine' ? titleClash.mine : titleClash.theirs
+      if (choice === 'both' && titleClash.mine !== null) {
+        lines.unshift(titleClash.mine)
+        mine.unshift(0)
+        titleIsMine = false
+      }
+    }
+    return { text: { title, body: lines.join('\n') }, mine: [titleIsMine ? 0 : null, ...mine] }
+  }
 
   return {
     clashes,
-    settle(choices) {
-      const choiceFor = (clash: Clash) => (typeof choices === 'string' ? choices : choices[clashes.indexOf(clash)]!)
-      const body = pieces.flatMap((p) => (Array.isArray(p) ? p : settled(p, choiceFor(p))))
-      if (!titleClash) return { title: agreedTitle, body: body.join('\n') }
-      const choice = choiceFor(titleClash)
-      if (choice === 'mine') return { title: titleClash.mine, body: body.join('\n') }
-      if (choice === 'both' && titleClash.mine !== null) body.unshift(titleClash.mine)
-      return { title: titleClash.theirs, body: body.join('\n') }
+    settle: (choices) => settleLines(choices).text,
+    lineOfMine(choices, line) {
+      const { mine } = settleLines(choices)
+      const exact = mine.indexOf(line)
+      if (exact !== -1) return exact
+      const after = mine.findIndex((m) => m !== null && m > line)
+      return after !== -1 ? after : Math.max(mine.length - 1, 1)
     },
   }
 }
