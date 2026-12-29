@@ -18,7 +18,7 @@ import { useToast } from './use-toast'
 
 /** The Note in the editor, and the editor showing it. */
 interface EditorSession {
-  /** The editor's React key: new whenever a different Note (or a reloaded copy) is shown, so each gets a fresh editor. */
+  /** The editor's React key: new whenever a different Note (or a fresh copy of it) is shown, so each gets a fresh editor. */
   editorKey: number
   pending: PendingNote
   /** Made with New note. */
@@ -234,12 +234,12 @@ export function App() {
           pending={session.pending}
           autofocus={session.isNew}
           onSaved={refreshList}
-          onReloaded={showNote}
+          onUpdatedElsewhere={() => showMessage('Updated with changes from another device.')}
           onDeletedElsewhere={() => deletedElsewhere(session.editorKey)}
           archived={session.archived}
           onArchivedCheck={archivedCheck(session.editorKey)}
           onUnarchive={unarchive}
-          topBar={(label, banner, flush, belowRef, insertRef) => (
+          topBar={(label, flush, belowRef, insertRef) => (
             <TopBar
               label={label}
               belowRef={belowRef}
@@ -247,9 +247,7 @@ export function App() {
               onOpenList={() => setDrawerOpen(true)}
               onNew={newNote}
               menuItems={menuItems(label, flush)}
-            >
-              {banner}
-            </TopBar>
+            />
           )}
         />
         {actionError && (
