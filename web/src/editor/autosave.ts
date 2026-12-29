@@ -17,14 +17,29 @@ export interface Autosaver<T> {
   flush(options?: SaveOptions): Promise<void>
   /** True while a change is waiting to be saved. */
   readonly pending: boolean
-  /** Drops any pending change unsaved. Resolves once a save already under way has finished. */
-  discard(): Promise<void>
+  /** Runs `task` in turn with the saves: after any save under way, and before any save started later. */
+  queue<R>(task: () => Promise<R>): Promise<R>
   dispose(): void
+}
+
+export interface AutosaverOptions<T> {
+  delayMs?: number
+  onError?: (err: unknown) => void
+  /**
+   * What to save next time, after a save of `failed` failed: `failed` itself
+   * by default. A save that changed what's in the editor before it failed
+   * (such as by merging) can name what's there now instead.
+   */
+  retry?: (failed: T) => T
 }
 
 export function createAutosaver<T>(
   save: (value: T, options: SaveOptions) => Promise<unknown>,
-  { delayMs = AUTOSAVE_DELAY_MS, onError = (err: unknown) => console.error('autosave failed', err) } = {},
+  {
+    delayMs = AUTOSAVE_DELAY_MS,
+    onError = (err: unknown) => console.error('autosave failed', err),
+    retry = (failed) => failed,
+  }: AutosaverOptions<T> = {},
 ): Autosaver<T> {
   let timer: ReturnType<typeof setTimeout> | undefined
   let pending: { value: T } | undefined
@@ -41,7 +56,7 @@ export function createAutosaver<T>(
         await save(value, options)
       } catch (err) {
         // Keep the change so the next edit or flush tries again.
-        pending ??= { value }
+        pending ??= { value: retry(value) }
         onError(err)
       }
     })
@@ -58,11 +73,13 @@ export function createAutosaver<T>(
     get pending() {
       return pending !== undefined
     },
-    discard() {
-      clearTimeout(timer)
-      timer = undefined
-      pending = undefined
-      return inFlight
+    queue(task) {
+      const done = inFlight.then(task)
+      inFlight = done.then(
+        () => undefined,
+        () => undefined,
+      )
+      return done
     },
     dispose() {
       clearTimeout(timer)

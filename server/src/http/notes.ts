@@ -1,17 +1,22 @@
-import { INCLUDE_ARCHIVED, noteLinks, ownAttachments } from '@fridge-notes/shared'
+import { INCLUDE_ARCHIVED, noteLinks, ownAttachments, type SaveRequest } from '@fridge-notes/shared'
 import type { FastifyPluginAsync } from 'fastify'
 import type { AttachmentStore } from '../attachments/store.js'
 import type { Note, NotesStore } from '../notes/store.js'
 import { idParams } from './common.js'
 
 
-const noteContentBody = {
+// A save names the revision it started from. One that doesn't (a tab still
+// running the app from before ADR 0005) is refused with a 400. It can name
+// itself too, with a saveId, so it can be sent again without being saved twice.
+const saveBody = {
   type: 'object',
-  required: ['title', 'body'],
+  required: ['title', 'body', 'baseRevision'],
   additionalProperties: false,
   properties: {
     title: { type: ['string', 'null'] },
     body: { type: 'string' },
+    baseRevision: { type: 'integer' },
+    saveId: { type: 'string', minLength: 1, maxLength: 100 },
   },
 } as const
 
@@ -55,11 +60,19 @@ export function notesRoutes(notes: NotesStore, attachments: AttachmentStore): Fa
       async (req, reply) => found(notes.get(req.params.id)) ?? reply.code(404).send({ error: 'note not found' }),
     )
 
-    app.put<{ Params: { id: number }; Body: { title: string | null; body: string } }>(
+    // A save started from an out-of-date revision is refused with a 409 and the
+    // Note as it is now, which the app merges with by line and saves again.
+    // A save sent again with the saveId of one that went through is answered
+    // with the Note as it is now, as saved.
+    app.put<{ Params: { id: number }; Body: SaveRequest }>(
       '/api/notes/:id',
-      { schema: { params: idParams, body: noteContentBody } },
-      async (req, reply) =>
-        found(notes.save(req.params.id, req.body)) ?? reply.code(404).send({ error: 'note not found' }),
+      { schema: { params: idParams, body: saveBody } },
+      async (req, reply) => {
+        const { baseRevision, saveId, ...content } = req.body
+        const result = notes.save(req.params.id, content, baseRevision, saveId)
+        if (!result) return reply.code(404).send({ error: 'note not found' })
+        return 'stale' in result ? reply.code(409).send(full(result.stale)) : full(result.saved)
+      },
     )
 
     // Returns the Note the deleting Device shows next: the Latest edited remaining Note, or a new empty one.

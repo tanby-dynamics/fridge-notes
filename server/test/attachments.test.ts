@@ -7,7 +7,7 @@ import { PassThrough } from 'node:stream'
 import { describe, expect, it } from 'vitest'
 import { migrations } from '../src/db/migrations/index.js'
 import { openUpgradedDatabase } from '../src/db/upgrade.js'
-import { getLatestNote, multipart, startApp, tempDataDir } from './harness.js'
+import { getLatestNote, multipart, saveNote, startApp, tempDataDir } from './harness.js'
 
 type App = Awaited<ReturnType<typeof startApp>>['app']
 
@@ -259,12 +259,12 @@ describe('a full disk', () => {
 
   it('refuses any other write with 507', async () => {
     const { app } = await startApp(fullAfter(64 * 1024))
-    const noteId = (await getLatestNote(app)).id
+    const { id: noteId, revision } = await getLatestNote(app)
 
     const res = await app.inject({
       method: 'PUT',
       url: `/api/notes/${noteId}`,
-      payload: { title: null, body: 'x'.repeat(512 * 1024) },
+      payload: { title: null, body: 'x'.repeat(512 * 1024), baseRevision: revision },
       headers: { 'content-type': 'application/json' },
     })
 
@@ -319,11 +319,7 @@ describe('Attachment tokens in the notes list', () => {
     const mine = (await app.inject({ method: 'POST', url: '/api/notes' })).json()
     const own = (await upload(app, mine.id, { filename: 'manual.pdf', bytes: patterned(5) })).json()
 
-    await app.inject({
-      method: 'PUT',
-      url: `/api/notes/${mine.id}`,
-      payload: { title: 'Boiler', body: `see [[attachment:${own.id}]] page 4\nnot mine: [[attachment:${foreign.id}]]` },
-    })
+    await saveNote(app, mine.id, { title: 'Boiler', body: `see [[attachment:${own.id}]] page 4\nnot mine: [[attachment:${foreign.id}]]` })
 
     const row = (await app.inject({ method: 'GET', url: '/api/notes' })).json().find((n: { id: number }) => n.id === mine.id)
     expect(row.preview).toBe(`see page 4 not mine: [[attachment:${foreign.id}]]`)

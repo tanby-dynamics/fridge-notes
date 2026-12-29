@@ -1,7 +1,7 @@
 // The Latest edited note (#42), through GET /api/notes/latest: the Note saved or
 // created most recently, which a Device shows when it remembers no Note of its own.
 import { describe, expect, it } from 'vitest'
-import { getLatestNote, startApp, tick } from './harness.js'
+import { getLatestNote, saveNote, startApp, tick } from './harness.js'
 
 type App = Awaited<ReturnType<typeof startApp>>['app']
 
@@ -12,7 +12,7 @@ async function create(app: App) {
 }
 
 async function save(app: App, id: number, title: string) {
-  const res = await app.inject({ method: 'PUT', url: `/api/notes/${id}`, payload: { title, body: '' } })
+  const res = await saveNote(app, id, { title, body: '' })
   expect(res.statusCode).toBe(200)
 }
 
@@ -44,7 +44,7 @@ describe('the Latest edited note', () => {
   it('comes with its Attachments and Links, like any Note', async () => {
     const { app } = await startApp()
     const { id } = await create(app)
-    await app.inject({ method: 'PUT', url: `/api/notes/${id}`, payload: { title: null, body: 'see https://example.com' } })
+    await saveNote(app, id, { title: null, body: 'see https://example.com' })
 
     expect(await getLatestNote(app)).toMatchObject({ id, attachments: [], links: ['https://example.com'] })
   })

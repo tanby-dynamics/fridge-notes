@@ -5,6 +5,8 @@ import {
   type ListOptions,
   type NoteSummary,
   type NoteText,
+  type SaveOutcome as SharedSaveOutcome,
+  type SaveRequest,
   type SearchResult,
 } from '@fridge-notes/shared'
 import { connection } from './connection'
@@ -50,17 +52,57 @@ export const getNote = (id: number): Promise<Note> => connection.fetch(`/api/not
 /** Browsers refuse a keepalive request whose body is over 64 KiB, so a bigger one is sent without it. */
 const KEEPALIVE_MAX_BYTES = 60 * 1024
 
-/** Saves a Note. keepalive lets the request finish after the page has gone (the last-chance save). */
-export function saveNote(id: number, text: NoteText, options: { keepalive?: boolean } = {}): Promise<Note> {
-  const body = JSON.stringify({ title: text.title, body: text.body })
-  return connection.fetch(`/api/notes/${id}`, {
+/** A save that went through, or one refused because the Note changed since its base revision, with the Note as it is now. */
+export type SaveOutcome = SharedSaveOutcome<Note>
+
+/** How a save is sent. */
+export interface SendOptions {
+  /** For the last-chance save as the page goes away: the request outlives the page. */
+  keepalive?: boolean
+  /**
+   * Names this save, so it can be sent again without being saved twice: the
+   * server answers a save it has already been through with the Note as it
+   * is now. Unsaved text kept in the browser uses it to find out whether a
+   * save sent as its tab closed went through (unsaved-text.ts).
+   */
+  saveId?: string
+}
+
+/**
+ * Saves a Note, started from `baseRevision`: the revision of the text this tab
+ * last got from the server. The server refuses it (409) if the Note has moved
+ * on since, and sends its copy back to merge with (ADR 0005).
+ */
+export async function saveNote(
+  id: number,
+  text: NoteText,
+  baseRevision: number,
+  { keepalive = false, saveId }: SendOptions = {},
+): Promise<SaveOutcome> {
+  const request: SaveRequest = { title: text.title, body: text.body, baseRevision, ...(saveId && { saveId }) }
+  const body = JSON.stringify(request)
+  const res = await connection.fetch(`/api/notes/${id}`, {
     method: 'PUT',
     headers: { 'content-type': 'application/json' },
     body,
-    keepalive: options.keepalive === true && new Blob([body]).size <= KEEPALIVE_MAX_BYTES,
-  }).then((r) => json<Note>(r))
+    keepalive: keepalive && new Blob([body]).size <= KEEPALIVE_MAX_BYTES,
+  })
+  if (res.status === 409) return { stale: (await res.json()) as Note }
+  return { saved: await json<Note>(res) }
 }
 
+/** One Note on the server, as saving it needs it. */
+export interface NoteServer {
+  /** Fetches the server's copy. */
+  getNote(): Promise<Note>
+  /** Sends one save, started from `baseRevision`. */
+  send(text: NoteText, baseRevision: number, options?: SendOptions): Promise<SaveOutcome>
+}
+
+export const noteServer = (id: number): NoteServer => ({
+  getNote: () => getNote(id),
+  send: (text, baseRevision, options) => saveNote(id, text, baseRevision, options),
+})
 
 const listQuery = (params: Record<string, string>, { includeArchived = false }: ListOptions) =>
   new URLSearchParams(includeArchived ? { ...params, archived: INCLUDE_ARCHIVED } : params).toString()

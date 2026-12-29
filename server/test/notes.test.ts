@@ -1,12 +1,12 @@
 import { extractLinks } from '@fridge-notes/shared'
 import { describe, expect, it } from 'vitest'
-import { getLatestNote, startApp } from './harness.js'
+import { getLatestNote, saveNote, startApp } from './harness.js'
 
 type App = Awaited<ReturnType<typeof startApp>>['app']
 
-async function saveNote(app: App, id: number, note: { title: string | null; body: string }) {
-  return app.inject({ method: 'PUT', url: `/api/notes/${id}`, payload: note })
-}
+/** A save exactly as sent, with whatever base revision (or none) it carries. */
+const put = (app: App, id: number, payload: Record<string, unknown>) =>
+  app.inject({ method: 'PUT', url: `/api/notes/${id}`, payload })
 
 describe('the removed shared Current note endpoints', () => {
   it('is not kept by the server: each Device remembers its own', async () => {
@@ -68,15 +68,90 @@ describe('saving a Note', () => {
     expect(read.json()).toMatchObject({ title: null, body: 'just a body' })
   })
 
-  it('lets the last write win', async () => {
+  it('refuses a save started from an out-of-date revision with 409 and the current Note, and changes nothing', async () => {
+    // Two Devices load the same revision; the first one's save goes through.
+    const { app } = await startApp()
+    const loaded = await getLatestNote(app)
+    const first = await put(app, loaded.id, { title: 'First', body: 'one', baseRevision: loaded.revision })
+    expect(first.statusCode).toBe(200)
+
+    const second = await put(app, loaded.id, { title: 'Second', body: 'two', baseRevision: loaded.revision })
+
+    expect(second.statusCode).toBe(409)
+    expect(second.json()).toMatchObject({
+      id: loaded.id,
+      title: 'First',
+      body: 'one',
+      revision: loaded.revision + 1,
+      attachments: [],
+      links: [],
+    })
+    const read = await app.inject({ method: 'GET', url: `/api/notes/${loaded.id}` })
+    expect(read.json()).toMatchObject({ title: 'First', body: 'one', revision: loaded.revision + 1 })
+  })
+
+  it('takes a save started from the current revision, after an earlier one was refused', async () => {
+    const { app } = await startApp()
+    const loaded = await getLatestNote(app)
+    await put(app, loaded.id, { title: null, body: 'milk', baseRevision: loaded.revision })
+    const refused = await put(app, loaded.id, { title: null, body: 'eggs', baseRevision: loaded.revision })
+
+    const merged = await put(app, loaded.id, { title: null, body: 'milk\neggs', baseRevision: refused.json().revision })
+
+    expect(merged.statusCode).toBe(200)
+    expect(merged.json()).toMatchObject({ body: 'milk\neggs', revision: loaded.revision + 2 })
+  })
+
+  it('answers a save it has been through already, named by its saveId, with the Note as it is now, and changes nothing', async () => {
+    // A save sent as a tab closed went through; then someone else saved.
+    const { app } = await startApp()
+    const loaded = await getLatestNote(app)
+    const save = { title: null, body: 'milk\neggs', baseRevision: loaded.revision, saveId: 'tab-1.3' }
+    expect((await put(app, loaded.id, save)).statusCode).toBe(200)
+    const after = (await saveNote(app, loaded.id, { title: null, body: 'milk' })).json()
+
+    // Sent again, by whichever tab next finds the text that save was for.
+    const again = await put(app, loaded.id, save)
+
+    expect(again.statusCode).toBe(200)
+    expect(again.json()).toMatchObject({ body: 'milk', revision: after.revision })
+    expect((await app.inject({ method: 'GET', url: `/api/notes/${loaded.id}` })).json()).toMatchObject({
+      body: 'milk',
+      revision: after.revision,
+    })
+  })
+
+  it('refuses a save named by a saveId it has not been through, when its revision is out of date', async () => {
+    const { app } = await startApp()
+    const loaded = await getLatestNote(app)
+    await saveNote(app, loaded.id, { title: null, body: 'tea' })
+
+    const res = await put(app, loaded.id, { title: null, body: 'eggs', baseRevision: loaded.revision, saveId: 'tab-1.4' })
+
+    expect(res.statusCode).toBe(409)
+    expect(res.json()).toMatchObject({ body: 'tea' })
+  })
+
+  it('keeps a saveId to its own Note', async () => {
+    const { app } = await startApp()
+    const first = await getLatestNote(app)
+    const other = (await app.inject({ method: 'POST', url: '/api/notes' })).json()
+    await put(app, first.id, { title: null, body: 'one', baseRevision: first.revision, saveId: 'tab-1.5' })
+
+    const res = await put(app, other.id, { title: null, body: 'two', baseRevision: other.revision, saveId: 'tab-1.5' })
+
+    expect(res.statusCode).toBe(200)
+    expect(res.json()).toMatchObject({ body: 'two', revision: other.revision + 1 })
+  })
+
+  it('is refused with 400 when it does not say which revision it started from, as a tab on the old app would send it', async () => {
     const { app } = await startApp()
     const { id } = await getLatestNote(app)
 
-    await saveNote(app, id, { title: 'First', body: 'one' })
-    await saveNote(app, id, { title: 'Second', body: 'two' })
+    const res = await put(app, id, { title: 'Old tab', body: 'typed before the upgrade' })
 
-    const read = await app.inject({ method: 'GET', url: `/api/notes/${id}` })
-    expect(read.json()).toMatchObject({ title: 'Second', body: 'two' })
+    expect(res.statusCode).toBe(400)
+    expect((await app.inject({ method: 'GET', url: `/api/notes/${id}` })).json()).toMatchObject({ title: null, body: '' })
   })
 
   it('moves the revision forward and keeps the creation time', async () => {
@@ -111,7 +186,7 @@ describe('saving a Note', () => {
     const { app } = await startApp()
     const { id } = await getLatestNote(app)
 
-    const res = await app.inject({ method: 'PUT', url: `/api/notes/${id}`, payload: { title: 'x' } })
+    const res = await put(app, id, { title: 'x', baseRevision: 1 })
 
     expect(res.statusCode).toBe(400)
   })

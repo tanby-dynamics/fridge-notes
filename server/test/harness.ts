@@ -3,6 +3,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { NoteText } from '@fridge-notes/shared'
 import { afterEach, expect } from 'vitest'
 import { buildApp } from '../src/app.js'
 import { loadConfig } from '../src/config.js'
@@ -72,10 +73,23 @@ export async function getLatestNote(app: App) {
   return res.json()
 }
 
+/**
+ * Saves a Note's Title and body through the API, started from its current
+ * revision (read first), as a Device that's up to date saves it. The response
+ * as it comes back; a Note that isn't there is a 404 save.
+ */
+export async function saveNote(app: App, id: number, content: NoteText) {
+  const read = await app.inject({ method: 'GET', url: `/api/notes/${id}` })
+  if (read.statusCode !== 200 && read.statusCode !== 404) throw new Error(`reading Note ${id} for its revision: ${read.statusCode}`)
+  // A Note that isn't there has no revision; the save goes anyway, for its 404.
+  const baseRevision: number = read.statusCode === 200 ? read.json().revision : 0
+  return app.inject({ method: 'PUT', url: `/api/notes/${id}`, payload: { ...content, baseRevision } })
+}
+
 /** Makes a Note with a Title (and body) through the API. It becomes the Latest edited note. */
 export async function createNote(app: App, title: string, body = '') {
   const { id } = (await app.inject({ method: 'POST', url: '/api/notes' })).json()
-  const saved = await app.inject({ method: 'PUT', url: `/api/notes/${id}`, payload: { title, body } })
+  const saved = await saveNote(app, id, { title, body })
   expect(saved.statusCode).toBe(200)
   return id as number
 }

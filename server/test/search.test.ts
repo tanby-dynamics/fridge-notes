@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { migrations } from '../src/db/migrations/index.js'
 import { openUpgradedDatabase } from '../src/db/upgrade.js'
 import { rebuildSearchIndex } from '../src/search/index.js'
-import { startApp, tempDataDir, tick } from './harness.js'
+import { saveNote, startApp, tempDataDir, tick } from './harness.js'
 
 type App = Awaited<ReturnType<typeof startApp>>['app']
 
@@ -24,7 +24,7 @@ interface Hit {
 
 async function noteWith(app: App, content: { title: string | null; body: string }): Promise<number> {
   const { id } = (await app.inject({ method: 'POST', url: '/api/notes' })).json()
-  const res = await app.inject({ method: 'PUT', url: `/api/notes/${id}`, payload: content })
+  const res = await saveNote(app, id, content)
   expect(res.statusCode).toBe(200)
   await tick()
   return id
@@ -87,7 +87,7 @@ describe('searching', () => {
     const oldest = await noteWith(app, { title: 'Bins', body: 'recycling on tuesday' })
     const middle = await noteWith(app, { title: null, body: 'recycling centre hours' })
     const newest = await noteWith(app, { title: 'Recycling', body: '' })
-    await app.inject({ method: 'PUT', url: `/api/notes/${oldest}`, payload: { title: 'Bins', body: 'recycling on wednesday' } })
+    await saveNote(app, oldest, { title: 'Bins', body: 'recycling on wednesday' })
 
     expect(ids(await search(app, 'recyc'))).toEqual([newest, middle, oldest])
   })
@@ -152,11 +152,7 @@ describe('Attachment filenames', () => {
     const { app } = await startApp()
     const id = await noteWith(app, { title: 'Boiler', body: 'settings are on the side' })
     const attachment = await upload(app, id, 'boiler-manual.pdf')
-    await app.inject({
-      method: 'PUT',
-      url: `/api/notes/${id}`,
-      payload: { title: 'Boiler', body: `settings are on the side\n[[attachment:${attachment}]]` },
-    })
+    await saveNote(app, id, { title: 'Boiler', body: `settings are on the side\n[[attachment:${attachment}]]` })
 
     const hits = await search(app, 'manual')
 
@@ -168,8 +164,8 @@ describe('Attachment filenames', () => {
     const { app } = await startApp()
     const id = await noteWith(app, { title: null, body: '' })
     const attachment = await upload(app, id, 'warranty.pdf')
-    await app.inject({ method: 'PUT', url: `/api/notes/${id}`, payload: { title: null, body: `[[attachment:${attachment}]]` } })
-    await app.inject({ method: 'PUT', url: `/api/notes/${id}`, payload: { title: null, body: 'gone now' } })
+    await saveNote(app, id, { title: null, body: `[[attachment:${attachment}]]` })
+    await saveNote(app, id, { title: null, body: 'gone now' })
 
     expect(ids(await search(app, 'warranty'))).toEqual([id])
   })
@@ -208,11 +204,7 @@ describe('Attachment tokens', () => {
     const { app } = await startApp()
     const id = await noteWith(app, { title: null, body: '' })
     const attachment = await upload(app, id, 'photo.jpg')
-    await app.inject({
-      method: 'PUT',
-      url: `/api/notes/${id}`,
-      payload: { title: null, body: `the fuse box [[attachment:${attachment}]] behind the door` },
-    })
+    await saveNote(app, id, { title: null, body: `the fuse box [[attachment:${attachment}]] behind the door` })
 
     const [hit] = await search(app, 'fuse door')
     expect(marked(hit)).toBe('the [fuse] box behind the [door]')
@@ -225,7 +217,7 @@ describe('saving a Note', () => {
     const { app } = await startApp()
     const id = await noteWith(app, { title: 'Plans', body: 'picnic on saturday' })
 
-    await app.inject({ method: 'PUT', url: `/api/notes/${id}`, payload: { title: 'Plans', body: 'cinema on sunday' } })
+    await saveNote(app, id, { title: 'Plans', body: 'cinema on sunday' })
 
     expect(await search(app, 'picnic')).toEqual([])
     expect(ids(await search(app, 'cinema sun'))).toEqual([id])
@@ -245,11 +237,7 @@ async function householdOfNotes(app: App) {
   const boiler = await noteWith(app, { title: 'Boiler', body: '' })
   const manual = await upload(app, boiler, 'boiler-manual.pdf')
   await upload(app, boiler, 'unreferenced-receipt.pdf')
-  await app.inject({
-    method: 'PUT',
-    url: `/api/notes/${boiler}`,
-    payload: { title: 'Boiler', body: `behind the door [[attachment:${manual}]] x` },
-  })
+  await saveNote(app, boiler, { title: 'Boiler', body: `behind the door [[attachment:${manual}]] x` })
 }
 
 describe('rebuilding the whole index', () => {

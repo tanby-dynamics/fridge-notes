@@ -10,7 +10,7 @@ import yazl from 'yazl'
 import { openDatabase } from '../src/db/database.js'
 import { migrate, type Migration } from '../src/db/migrator.js'
 import { migrations as realMigrations } from '../src/db/migrations/index.js'
-import { startApp, tempDataDir } from './harness.js'
+import { saveNote, startApp, tempDataDir } from './harness.js'
 
 const DB = 'fridge-notes.db'
 /** The latest real schema version; injected migrations come after it. */
@@ -222,6 +222,54 @@ describe('upgrading a database from before restored saves', () => {
   })
 })
 
+describe('upgrading a database whose Note ids could be reused', () => {
+  it('keeps every Note with its id, Attachments, saveIds and search row, and deleting the Note still takes them', async () => {
+    // Schema 9 is the last one that gives a new Note the id of a deleted newest one (ADR 0005).
+    const { dataDir, id } = databaseWithANoteAt(9, (db, noteId) => {
+      const now = new Date().toISOString()
+      const attachment = Number(
+        db
+          .prepare(
+            `INSERT INTO attachments (note_id, kind, filename, mime_type, size, created_at, status)
+             VALUES (?, 'file', 'list.txt', 'text/plain', 5, ?, 'complete')`,
+          )
+          .run(noteId, now).lastInsertRowid,
+      )
+      db.prepare('INSERT INTO attachment_chunks (attachment_id, seq, data) VALUES (?, 0, ?)').run(attachment, Buffer.from('bread'))
+      db.prepare("INSERT INTO save_ids (save_id, note_id) VALUES ('tab-a.1', ?)").run(noteId)
+    })
+
+    const { app } = await startApp({ dataDir })
+
+    const got = (await app.inject({ method: 'GET', url: `/api/notes/${id}` })).json()
+    expect(got).toMatchObject({ id, title: 'Milk', body: 'and eggs', revision: 1 })
+    const [attachment] = got.attachments
+    expect((await app.inject({ method: 'GET', url: `/api/attachments/${attachment.id}` })).body).toBe('bread')
+    expect((await app.inject({ method: 'GET', url: '/api/notes?q=milk' })).json()).toEqual([expect.objectContaining({ id })])
+    // Sent again by its saveId, the save is known to have gone through.
+    const again = await app.inject({
+      method: 'PUT',
+      url: `/api/notes/${id}`,
+      payload: { title: 'Milk', body: 'and eggs', baseRevision: 0, saveId: 'tab-a.1' },
+    })
+    expect(again.statusCode).toBe(200)
+
+    const newest = (await app.inject({ method: 'POST', url: '/api/notes' })).json().id
+    await app.inject({ method: 'DELETE', url: `/api/notes/${newest}` })
+    expect((await app.inject({ method: 'POST', url: '/api/notes' })).json().id).not.toBe(newest)
+
+    await app.inject({ method: 'DELETE', url: `/api/notes/${id}` })
+
+    expect((await app.inject({ method: 'GET', url: `/api/attachments/${attachment.id}` })).statusCode).toBe(404)
+    const db = new Database(join(dataDir, DB), { readonly: true })
+    try {
+      expect(db.prepare('SELECT count(*) AS n FROM attachment_chunks').get()).toEqual({ n: 0 })
+      expect(db.prepare('SELECT count(*) AS n FROM save_ids').get()).toEqual({ n: 0 })    } finally {
+      db.close()
+    }
+  })
+})
+
 /**
  * A data directory at an older schema `version`, made by the real migrations,
  * holding one Note titled "Milk". Today's store can't run against an old
@@ -255,11 +303,7 @@ function databaseWithANoteAt(
 async function databaseWithANote(): Promise<string> {
   const { app, dataDir, close } = await startApp()
   const { id } = (await app.inject({ method: 'GET', url: '/api/notes/latest' })).json()
-  const res = await app.inject({
-    method: 'PUT',
-    url: `/api/notes/${id}`,
-    payload: { title: 'Milk', body: 'and eggs' },
-  })
+  const res = await saveNote(app, id, { title: 'Milk', body: 'and eggs' })
   expect(res.statusCode).toBe(200)
   await close()
   return dataDir

@@ -3,7 +3,7 @@
 import Database from 'better-sqlite3'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { createNote, listIds, startApp, tick } from './harness.js'
+import { createNote, listIds, saveNote, startApp, tick } from './harness.js'
 
 type App = Awaited<ReturnType<typeof startApp>>['app']
 
@@ -91,7 +91,7 @@ describe('what a delete returns: the Note the deleting Device shows next', () =>
     await tick()
     const doomed = await createNote(app, 'Doomed')
     await tick()
-    await app.inject({ method: 'PUT', url: `/api/notes/${early}`, payload: { title: 'Edited last', body: 'kept' } })
+    await saveNote(app, early, { title: 'Edited last', body: 'kept' })
 
     const res = await deleteNote(app, doomed)
 
@@ -112,5 +112,20 @@ describe('what a delete returns: the Note the deleting Device shows next', () =>
     expect(fresh).toMatchObject({ title: null, body: '', attachments: [] })
     expect(fresh.id).not.toBe(only)
     expect(await listIds(app)).toEqual([fresh.id])
+  })
+})
+
+describe('a deleted Note’s id', () => {
+  // A Device keeps unsaved text, and its Current note, by Note id: given to
+  // another Note, that text would be merged into it.
+  it('is never given to another Note, even when it was the newest', async () => {
+    const { app } = await startApp()
+    await createNote(app, 'Kept')
+    const newest = await createNote(app, 'Newest')
+
+    const next = (await deleteNote(app, newest)).json()
+    const made = await createNote(app, 'Made after')
+
+    expect([next.id, made]).not.toContain(newest)
   })
 })

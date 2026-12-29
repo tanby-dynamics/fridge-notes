@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test'
-import { autosaveOf, editor, latestNote, resetLatestNote } from './support'
+import { autosaveOf, editor, latestNote, resetLatestNote, saveNote } from './support'
 
 test.beforeEach(async ({ request }) => {
   await resetLatestNote(request)
@@ -42,7 +42,7 @@ test('lines typed with "# " and "## " become headings, their hashes still showin
 
 test('a heading whose hashes are deleted is ordinary text again', async ({ page, request }) => {
   const { id } = await latestNote(request)
-  await request.put(`/api/notes/${id}`, { data: { title: null, body: '# Food' } })
+  await saveNote(request, id, { title: null, body: '# Food' })
   await page.goto('/')
   const line = editor(page).paragraphs.first()
   await expect(line).toHaveAttribute('role', 'heading')
@@ -58,7 +58,7 @@ test('a heading whose hashes are deleted is ordinary text again', async ({ page,
 test('headings go down to six hashes, each smaller than the last, and seven is ordinary text', async ({ page, request }) => {
   const { id } = await latestNote(request)
   const lines = [1, 2, 3, 4, 5, 6, 7].map((n) => `${'#'.repeat(n)} line`)
-  await request.put(`/api/notes/${id}`, { data: { title: 'Levels', body: lines.join('\n') } })
+  await saveNote(request, id, { title: 'Levels', body: lines.join('\n') })
   await page.goto('/')
   const { root, paragraphs } = editor(page)
 

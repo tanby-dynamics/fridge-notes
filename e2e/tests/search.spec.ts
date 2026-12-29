@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { editor, resetLatestNote, shell } from './support'
+import { editor, resetLatestNote, saveNote, shell } from './support'
 
 test.beforeEach(async ({ request }) => {
   await resetLatestNote(request)
@@ -15,10 +15,10 @@ test('the search box filters the list in place, highlights matches, and opens a 
   const tag = word()
   const listTitle = `Shopping ${tag}`
   const shopping = await (await request.post('/api/notes')).json()
-  await request.put(`/api/notes/${shopping.id}`, { data: { title: listTitle, body: `bread\nmilk and eggs ${tag}` } })
+  await saveNote(request, shopping.id, { title: listTitle, body: `bread\nmilk and eggs ${tag}` })
   const otherTitle = `Milk rota ${tag}`
   const other = await (await request.post('/api/notes')).json()
-  await request.put(`/api/notes/${other.id}`, { data: { title: otherTitle, body: 'whose turn it is' } })
+  await saveNote(request, other.id, { title: otherTitle, body: 'whose turn it is' })
   // Opening the app lands on the last Note created; open the shopping list through search.
   await page.goto('/')
   const app = shell(page)

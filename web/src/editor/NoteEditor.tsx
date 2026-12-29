@@ -6,7 +6,7 @@ import { Text } from '@tiptap/extension-text'
 import { Placeholder, UndoRedo } from '@tiptap/extensions'
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react'
 import { Selection } from '@tiptap/pm/state'
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react'
 import { createPortal } from 'react-dom'
 import type { Attachment, NoteText } from '@fridge-notes/shared'
 import { KINDS, kindOfNode } from '../attachment-kinds'
@@ -22,6 +22,7 @@ import { LinkPill } from './LinkPill'
 import { Links } from './links'
 import { ListParagraph } from './lists'
 import { PasteFlattening } from './paste'
+import { showMerge, type MergeToShow } from './show-merge'
 import { Title } from './title'
 import { UploadPasteAndDrop } from './upload-paste-drop'
 import { insertUploads, UploadNode, type UploadTarget } from './uploads'
@@ -41,6 +42,19 @@ export interface NoteEditorProps {
   linkPillSlot?: HTMLElement | null
   /** Where the Insert menu shows: its slot in the top bar. Without one there's no menu. */
   insertMenuSlot?: HTMLElement | null
+  /** What the Note's view does with the editor beyond typing. */
+  ref?: Ref<NoteEditorHandle>
+  /** Typing waits: the editor can't be changed, such as while a Clash is being settled. */
+  paused?: boolean
+}
+
+export interface NoteEditorHandle {
+  /**
+   * Shows a merge (show-merge.ts) in place of the text there, keeping the
+   * cursor on its line. `attachments` are the server copy's, which the
+   * merged text's tokens may refer to.
+   */
+  showMerge(merge: MergeToShow, attachments: readonly Attachment[]): void
 }
 
 export function NoteEditor({
@@ -52,6 +66,8 @@ export function NoteEditor({
   autofocus = false,
   linkPillSlot,
   insertMenuSlot,
+  ref,
+  paused = false,
 }: NoteEditorProps) {
   // The Note's Attachments, including those uploaded since it loaded. The
   // ref lets the editor's plugins, made once, see the latest list.
@@ -94,6 +110,30 @@ export function NoteEditor({
     },
     onUpdate: ({ editor }) => onChange(documentToText(editor.getJSON())),
   })
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      showMerge(merge, theirs) {
+        // Attachments uploaded on the other Device come with their copy.
+        const known = new Set(latest.current.map((a) => a.id))
+        const added = theirs.filter((a) => !known.has(a.id))
+        if (added.length) {
+          latest.current = [...latest.current, ...added]
+          setAttachments(latest.current)
+        }
+        showMerge(editor, merge, latest.current)
+      },
+    }),
+    [editor],
+  )
+
+  // Without an update: nothing was typed, so there's nothing to save.
+  useLayoutEffect(() => {
+    editor.setEditable(!paused, false)
+    if (paused) editor.view.dom.setAttribute('aria-readonly', 'true')
+    else editor.view.dom.removeAttribute('aria-readonly')
+  }, [editor, paused])
 
   useLayoutEffect(() => {
     if (!autofocus) return

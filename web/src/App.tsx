@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createNote, getLatestNote, getNote, unarchiveNote, type Note } from './api/notes'
 import { CurrentNote } from './CurrentNote'
 import { creatingNote, existingNote, madeNote, type PendingNote } from './pending-note'
+import { discardTextsOfDeletedNotes } from './editor/unsaved-text'
 import { loadDeviceNote, rememberNote } from './remembered-note'
 import { AppMenu } from './shell/AppMenu'
 import { BackupRestoreDialog } from './shell/BackupRestoreDialog'
@@ -18,7 +19,7 @@ import { useToast } from './use-toast'
 
 /** The Note in the editor, and the editor showing it. */
 interface EditorSession {
-  /** The editor's React key: new whenever a different Note (or a reloaded copy) is shown, so each gets a fresh editor. */
+  /** The editor's React key: new whenever a different Note (or a fresh copy of it) is shown, so each gets a fresh editor. */
   editorKey: number
   pending: PendingNote
   /** Made with New note. */
@@ -26,6 +27,9 @@ interface EditorSession {
   /** It's an Archived note, as this Device last heard: when loaded, after Unarchive here, or at a focus check. */
   archived: boolean
 }
+
+/** Said when a Note is found deleted elsewhere with typing in it unsaved. */
+const DELETED_ELSEWHERE = 'This note was deleted elsewhere, so what you typed in it couldn’t be saved.'
 
 /** A session showing a Note the server already has, in the editor `editorKey`. */
 const existingSession = (editorKey: number, note: Note): EditorSession => ({
@@ -60,6 +64,12 @@ export function App() {
   )
 
   useEffect(() => {
+    // Typing a tab left unsaved in a Note deleted since can't be saved now:
+    // the Note this Device remembered, or any other.
+    discardTextsOfDeletedNotes(getNote).then(
+      (found) => found && showMessage(DELETED_ELSEWHERE),
+      (err: unknown) => console.error('throwing away unsaved text of deleted notes failed', err),
+    )
     loadDeviceNote().then(
       (note) => {
         rememberNote(note.id)
@@ -69,7 +79,7 @@ export function App() {
       (err: unknown) => setError(String(err)),
     )
     refreshList()
-  }, [refreshList])
+  }, [refreshList, showMessage])
 
   const showNote = useCallback(
     (note: Note) => {
@@ -146,7 +156,7 @@ export function App() {
       (latest) => {
         if (editorKeys.current !== editorKey) return
         showNote(latest)
-        showMessage('This note was deleted elsewhere, so what you typed in it couldn’t be saved.')
+        showMessage(DELETED_ELSEWHERE)
       },
       (err: unknown) =>
         setActionError(`This note was deleted elsewhere, and loading the Latest edited note failed: ${String(err)}`),
@@ -234,12 +244,12 @@ export function App() {
           pending={session.pending}
           autofocus={session.isNew}
           onSaved={refreshList}
-          onReloaded={showNote}
+          onUpdatedElsewhere={() => showMessage('Updated with changes from another device.')}
           onDeletedElsewhere={() => deletedElsewhere(session.editorKey)}
           archived={session.archived}
           onArchivedCheck={archivedCheck(session.editorKey)}
           onUnarchive={unarchive}
-          topBar={(label, banner, flush, belowRef, insertRef) => (
+          topBar={(label, flush, belowRef, insertRef) => (
             <TopBar
               label={label}
               belowRef={belowRef}
@@ -247,9 +257,7 @@ export function App() {
               onOpenList={() => setDrawerOpen(true)}
               onNew={newNote}
               menuItems={menuItems(label, flush)}
-            >
-              {banner}
-            </TopBar>
+            />
           )}
         />
         {actionError && (

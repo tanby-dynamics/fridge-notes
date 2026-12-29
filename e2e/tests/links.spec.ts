@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test'
-import { autosaveOf, editor, latestNote, resetLatestNote } from './support'
+import { autosaveOf, editor, latestNote, resetLatestNote, saveNote } from './support'
 
 const URL_TYPED = 'https://example.com/boiler-manual'
 
@@ -55,7 +55,7 @@ test('a typed URL becomes a Link that a tap doesn’t open, but the pill’s Ope
 test('Ctrl-clicking a Link opens it in a new tab, staying in the app', async ({ page, context, request }) => {
   test.skip(test.info().project.name === 'phone', 'Ctrl-click needs a keyboard')
   const current = await resetLatestNote(request)
-  await request.put(`/api/notes/${current.id}`, { data: { title: 'Boiler', body: `Manual: ${URL_TYPED}` } })
+  await saveNote(request, current.id, { title: 'Boiler', body: `Manual: ${URL_TYPED}` })
   await page.goto('/')
   const appUrl = page.url()
 
@@ -70,7 +70,7 @@ test('Ctrl-clicking a Link opens it in a new tab, staying in the app', async ({ 
 test('the pill’s Copy button copies the URL to the clipboard, keeping the pill up', async ({ page, context, request }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   const current = await resetLatestNote(request)
-  await request.put(`/api/notes/${current.id}`, { data: { title: 'Boiler', body: `Manual: ${URL_TYPED}` } })
+  await saveNote(request, current.id, { title: 'Boiler', body: `Manual: ${URL_TYPED}` })
   await page.goto('/')
 
   await press(editor(page).root.getByRole('link', { name: URL_TYPED }))
@@ -104,9 +104,7 @@ test('the pill goes away when the cursor leaves the Link', async ({ page }) => {
 
 test('a Note with a URL shows it as a Link again after a reload', async ({ page, request }) => {
   const current = await resetLatestNote(request)
-  await request.put(`/api/notes/${current.id}`, {
-    data: { title: 'Boiler', body: `Manual (${URL_TYPED}).\nplain words here` },
-  })
+  await saveNote(request, current.id, { title: 'Boiler', body: `Manual (${URL_TYPED}).\nplain words here` })
 
   await page.goto('/')
   const note = editor(page)
@@ -119,7 +117,7 @@ test('a Note with a URL shows it as a Link again after a reload', async ({ page,
 test('the pill shows a long URL in full, wrapping rather than cut off', async ({ page, request }) => {
   const long = `https://example.com/manuals/${'boiler-and-hot-water-system-'.repeat(6)}page-4`
   const current = await resetLatestNote(request)
-  await request.put(`/api/notes/${current.id}`, { data: { title: 'Boiler', body: `Manual: ${long}` } })
+  await saveNote(request, current.id, { title: 'Boiler', body: `Manual: ${long}` })
   await page.goto('/')
 
   await press(editor(page).root.getByRole('link', { name: long }))
@@ -135,17 +133,12 @@ test('the pill shows a long URL in full, wrapping rather than cut off', async ({
   expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width)
 })
 
-test('the pill sits below the whole sticky header, banner included, over the note column', async ({ page, request }) => {
+test('the pill sits below the whole sticky header, over the note column', async ({ page, request }) => {
   const current = await resetLatestNote(request)
-  await request.put(`/api/notes/${current.id}`, { data: { title: 'Boiler', body: `Manual: ${URL_TYPED}` } })
+  await saveNote(request, current.id, { title: 'Boiler', body: `Manual: ${URL_TYPED}` })
   await page.goto('/')
   const note = editor(page)
   await expect(note.title).toHaveText('Boiler')
-
-  // Someone else saves: the changed-elsewhere banner shows in the header.
-  await request.put(`/api/notes/${current.id}`, { data: { title: 'Boiler', body: `Manual: ${URL_TYPED}` } })
-  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-  await expect(page.getByRole('status').filter({ hasText: /changed elsewhere/i })).toBeVisible()
 
   await press(note.root.getByRole('link', { name: URL_TYPED }))
   const pill = page.getByTestId('link-pill')
