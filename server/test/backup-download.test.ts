@@ -10,7 +10,7 @@ import sharp from 'sharp'
 import { describe, expect, it } from 'vitest'
 import yauzl from 'yauzl'
 import type { Db } from '../src/db/database.js'
-import { archiveNote, createNote, multipart, startApp } from './harness.js'
+import { archiveNote, createNote, multipart, saveNote, startApp } from './harness.js'
 
 type App = Awaited<ReturnType<typeof startApp>>['app']
 
@@ -135,7 +135,7 @@ describe('downloading a Backup', () => {
 
     const res = await fetch(`${url}/api/backup`)
     expect(res.status).toBe(200)
-    await app.inject({ method: 'PUT', url: `/api/notes/${plan}`, payload: { title: 'Plan', body: 'after' } })
+    await saveNote(app, plan, { title: 'Plan', body: 'after' })
     await createNote(app, 'Later', '')
     expect((await app.inject({ method: 'DELETE', url: `/api/notes/${gone}` })).statusCode).toBe(200)
     const entries = await unzip(Buffer.from(await res.arrayBuffer()))

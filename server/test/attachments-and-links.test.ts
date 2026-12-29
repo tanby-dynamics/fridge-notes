@@ -2,7 +2,7 @@
 // and every complete Attachment, referenced in the text or not.
 import { attachmentToken } from '@fridge-notes/shared'
 import { describe, expect, it } from 'vitest'
-import { multipart, startApp } from './harness.js'
+import { multipart, saveNote, startApp } from './harness.js'
 
 type App = Awaited<ReturnType<typeof startApp>>['app']
 
@@ -27,7 +27,7 @@ describe('a Note read, for the Attachments and links sheet', () => {
       'www.example.net',
     ].join('\n')
 
-    const saved = await app.inject({ method: 'PUT', url: `/api/notes/${id}`, payload: { title: null, body } })
+    const saved = await saveNote(app, id, { title: null, body })
 
     const expected = ['https://example.com/manual', 'https://example.org/recipe', 'https://www.example.net']
     expect(saved.json().links).toEqual(expected)
@@ -39,13 +39,9 @@ describe('a Note read, for the Attachments and links sheet', () => {
     const { id } = (await app.inject({ method: 'GET', url: '/api/notes/latest' })).json()
     const image = await upload(app, id, 'image', 'fridge.png')
     const file = await upload(app, id, 'file', 'manual.txt')
-    await app.inject({
-      method: 'PUT',
-      url: `/api/notes/${id}`,
-      payload: { title: null, body: `${attachmentToken(image.id)}\nsee ${attachmentToken(file.id)}` },
-    })
+    await saveNote(app, id, { title: null, body: `${attachmentToken(image.id)}\nsee ${attachmentToken(file.id)}` })
 
-    await app.inject({ method: 'PUT', url: `/api/notes/${id}`, payload: { title: null, body: 'tokens gone' } })
+    await saveNote(app, id, { title: null, body: 'tokens gone' })
 
     const read = (await app.inject({ method: 'GET', url: `/api/notes/${id}` })).json()
     expect(read.attachments).toEqual([image, file])

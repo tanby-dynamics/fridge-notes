@@ -30,7 +30,7 @@ describe('request logging', () => {
     await app.inject({
       method: 'PUT',
       url: `/api/notes/${note.id}`,
-      payload: { title: 'Secret shopping list', body: 'wifi password hunter2' },
+      payload: { title: 'Secret shopping list', body: 'wifi password hunter2', baseRevision: note.revision },
     })
 
     expect(logs).toHaveLength(1)

@@ -3,13 +3,13 @@
 // message elsewhere; see pdf-support.ts.
 import { describe, expect, it, vi } from 'vitest'
 import { chromiumPath, manualClock, NO_CHROMIUM, readPdf } from './pdf-support.js'
-import { multipart, startApp, type LogLine } from './harness.js'
+import { multipart, saveNote, startApp, type LogLine } from './harness.js'
 
 type App = Awaited<ReturnType<typeof startApp>>['app']
 
 async function newNote(app: App, content: { title: string | null; body: string }) {
   const { id } = (await app.inject({ method: 'POST', url: '/api/notes' })).json()
-  const saved = await app.inject({ method: 'PUT', url: `/api/notes/${id}`, payload: content })
+  const saved = await saveNote(app, id, content)
   expect(saved.statusCode).toBe(200)
   return saved.json() as { id: number; createdAt: string }
 }
@@ -67,14 +67,10 @@ describe.skipIf(!chromiumPath)(`PDF export (${chromiumPath ? `Chromium at ${chro
     const { id } = (await app.inject({ method: 'POST', url: '/api/notes' })).json()
     const file = await upload(app, id, 'file', { filename: 'boiler-manual.pdf', type: 'application/pdf', bytes: Buffer.alloc(2048, 1) })
     const image = await upload(app, id, 'image', { filename: 'dial.png', type: 'image/png', bytes: PNG })
-    await app.inject({
-      method: 'PUT',
-      url: `/api/notes/${id}`,
-      payload: {
-        title: 'Boiler',
-        // A URL right before a token mustn't run into it.
-        body: `Manual https://example.com/boiler[[attachment:${file.id}]] and www.example.org/parts.\n[[attachment:${image.id}]]\nThe end`,
-      },
+    await saveNote(app, id, {
+      title: 'Boiler',
+      // A URL right before a token mustn't run into it.
+      body: `Manual https://example.com/boiler[[attachment:${file.id}]] and www.example.org/parts.\n[[attachment:${image.id}]]\nThe end`,
     })
 
     const res = await exportPdf(app, id)

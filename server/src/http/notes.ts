@@ -5,13 +5,16 @@ import type { Note, NotesStore } from '../notes/store.js'
 import { idParams } from './common.js'
 
 
-const noteContentBody = {
+// A save names the revision it started from. One that doesn't (a tab still
+// running the app from before ADR 0005) is refused with a 400.
+const saveBody = {
   type: 'object',
-  required: ['title', 'body'],
+  required: ['title', 'body', 'baseRevision'],
   additionalProperties: false,
   properties: {
     title: { type: ['string', 'null'] },
     body: { type: 'string' },
+    baseRevision: { type: 'integer' },
   },
 } as const
 
@@ -55,11 +58,17 @@ export function notesRoutes(notes: NotesStore, attachments: AttachmentStore): Fa
       async (req, reply) => found(notes.get(req.params.id)) ?? reply.code(404).send({ error: 'note not found' }),
     )
 
-    app.put<{ Params: { id: number }; Body: { title: string | null; body: string } }>(
+    // A save started from an out-of-date revision is refused with a 409 and the
+    // Note as it is now, which the app merges with by line and saves again.
+    app.put<{ Params: { id: number }; Body: { title: string | null; body: string; baseRevision: number } }>(
       '/api/notes/:id',
-      { schema: { params: idParams, body: noteContentBody } },
-      async (req, reply) =>
-        found(notes.save(req.params.id, req.body)) ?? reply.code(404).send({ error: 'note not found' }),
+      { schema: { params: idParams, body: saveBody } },
+      async (req, reply) => {
+        const { baseRevision, ...content } = req.body
+        const result = notes.save(req.params.id, content, baseRevision)
+        if (!result) return reply.code(404).send({ error: 'note not found' })
+        return 'stale' in result ? reply.code(409).send(full(result.stale)) : full(result.saved)
+      },
     )
 
     // Returns the Note the deleting Device shows next: the Latest edited remaining Note, or a new empty one.

@@ -11,7 +11,7 @@ export interface Note extends NoteText {
   /** ISO 8601, UTC. */
   createdAt: string
   updatedAt: string
-  /** Goes up on every save. */
+  /** Goes up on every save, and when a Restore replaces it. A save names the one it started from. */
   revision: number
   /** Put away: never the Latest edited note, and left out of the notes list and search unless they ask for Archived notes. */
   archived: boolean
@@ -32,8 +32,13 @@ export interface NotesStore {
   list(options?: ListOptions): NoteSummary[]
   /** undefined when there's no such Note. */
   get(id: number): Note | undefined
-  /** Saves the Title and body; the last write wins. undefined when there's no such Note. */
-  save(id: number, content: NoteText): Note | undefined
+  /**
+   * Saves the Title and body, started from `baseRevision`. When the Note has
+   * moved on since then, the save is refused and nothing changes: the Note as
+   * it is now comes back as `stale`, for the Device to merge with (ADR 0005).
+   * undefined when there's no such Note.
+   */
+  save(id: number, content: NoteText, baseRevision: number): SaveResult | undefined
   /**
    * The Notes matching what someone typed (every word must start a word in the
    * Title, body or an Attachment's filename), newest created first. Archived
@@ -79,14 +84,17 @@ export interface NotesStore {
   /**
    * Replaces a Note in place with one from a Backup (Replace if newer): same
    * id and creation time, the backed-up Title, text, save time and archived
-   * state, and its revision goes up so a Device that has it open sees it
-   * changed elsewhere. Only while the Note is there and was last saved before
-   * the backed-up one; otherwise false, and no change. Its Attachments are the
-   * Attachment store's to replace. Synchronous, for a Restore's final
-   * transaction.
+   * state, and its revision goes up so a save from a Device that has it open
+   * is refused and merged with the restored text. Only while the Note is
+   * there and was last saved before the backed-up one; otherwise false, and no
+   * change. Its Attachments are the Attachment store's to replace.
+   * Synchronous, for a Restore's final transaction.
    */
   replaceRestored(id: number, note: Omit<RestoredNote, 'createdAt'>): boolean
 }
+
+/** A save that went through, or one refused because the Note had changed since its base revision. */
+export type SaveResult = { saved: Note } | { stale: Note }
 
 /** A Note as a Restore adds it. */
 export interface RestoredNote extends NoteText {
@@ -150,9 +158,10 @@ export function createNotesStore(
        archived_at = CASE WHEN ? THEN coalesce(archived_at, ?) ELSE NULL END
      WHERE id = ? AND updated_at < ?`,
   )
-  const updateNote = db.prepare<[string | null, string, string, number], NoteRow>(
+  // Only while the Note is still at the revision the save started from.
+  const updateNote = db.prepare<[string | null, string, string, number, number], NoteRow>(
     `UPDATE notes SET title = ?, body = ?, updated_at = ?, revision = revision + 1, restored = 0
-     WHERE id = ? RETURNING *`,
+     WHERE id = ? AND revision = ? RETURNING *`,
   )
 
   // The Latest edited note: saved or created most recently (updated_at starts
@@ -217,11 +226,14 @@ export function createNotesStore(
   })
 
   // The Note and its search row change together, or not at all.
-  const save = db.transaction((id: number, { title, body }: NoteText): Note | undefined => {
-    const row = updateNote.get(normaliseTitle(title), body, now().toISOString(), id)
-    if (!row) return undefined
+  const save = db.transaction((id: number, { title, body }: NoteText, baseRevision: number): SaveResult | undefined => {
+    const row = updateNote.get(normaliseTitle(title), body, now().toISOString(), id, baseRevision)
+    if (!row) {
+      const current = selectNote.get(id)
+      return current && { stale: toNote(current) }
+    }
     searchIndex.reindex(id)
-    return toNote(row)
+    return { saved: toNote(row) }
   })
 
   const latestEdited = db.transaction((): Note => {
@@ -282,7 +294,7 @@ export function createNotesStore(
       const row = selectNote.get(id)
       return row && toNote(row)
     },
-    save: (id, content) => save(id, content),
+    save: (id, content, baseRevision) => save(id, content, baseRevision),
     delete(id) {
       const after = remove(id)
       // Freed pages go back to the filesystem, after the transaction has committed.

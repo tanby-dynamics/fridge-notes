@@ -12,7 +12,7 @@ import { Readable } from 'node:stream'
 import sharp from 'sharp'
 import { describe, expect, it } from 'vitest'
 import yazl from 'yazl'
-import { archiveNote, createNote, getLatestNote, listIds, multipart, startApp, tempDataDir, tick } from './harness.js'
+import { archiveNote, createNote, getLatestNote, listIds, multipart, saveNote, startApp, tempDataDir, tick } from './harness.js'
 
 type App = Awaited<ReturnType<typeof startApp>>['app']
 
@@ -25,7 +25,7 @@ async function attach(app: App, noteId: number, kind: 'image' | 'file', file: { 
 }
 
 const save = (app: App, id: number, title: string, body: string) =>
-  app.inject({ method: 'PUT', url: `/api/notes/${id}`, payload: { title, body } })
+  saveNote(app, id, { title, body })
 
 const backupOf = async (app: App) => (await app.inject({ method: 'GET', url: '/api/backup' })).rawPayload
 
@@ -510,6 +510,23 @@ describe('restoring in Replace if newer', () => {
     expect((await allNotes(app)).filter((n) => n.title?.toLowerCase() === 'shopping')).toHaveLength(1)
     expect(await listIds(app, 'eggs')).toEqual([])
     expect(leftovers(dataDir)).toEqual({ uploading: 0, files: [] })
+  })
+
+  it('refuses, with 409 and the restored Note, a save from a Device that had the replaced Note open', async () => {
+    const { app } = await startApp()
+    const { mine, zip } = await newerShopping(app)
+    const open = (await app.inject({ method: 'GET', url: `/api/notes/${mine}` })).json()
+    await restore(app, zip, 'replace-if-newer')
+
+    const res = await app.inject({
+      method: 'PUT',
+      url: `/api/notes/${mine}`,
+      payload: { title: 'shopping', body: 'typed on the open Device', baseRevision: open.revision },
+    })
+
+    expect(res.statusCode).toBe(409)
+    expect(res.json()).toMatchObject({ id: mine, title: 'Shopping', revision: open.revision + 1 })
+    expect(res.json().body).toMatch(/^eggs\n/)
   })
 
   it('makes the replaced Note findable by its new text and Attachments, and not by its old ones', async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getLatestNote, startApp, tick } from './harness.js'
+import { getLatestNote, saveNote, startApp, tick } from './harness.js'
 
 type App = Awaited<ReturnType<typeof startApp>>['app']
 
@@ -10,7 +10,7 @@ async function createNote(app: App) {
 }
 
 async function saveNote(app: App, id: number, note: { title: string | null; body: string }) {
-  const res = await app.inject({ method: 'PUT', url: `/api/notes/${id}`, payload: note })
+  const res = await saveNote(app, id, note)
   expect(res.statusCode).toBe(200)
   return res.json()
 }
