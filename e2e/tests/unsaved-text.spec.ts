@@ -156,36 +156,44 @@ test('a save that went through as the tab closed isn’t merged in again: a line
   expect((await latestNote(request)).body).toBe('milk')
 })
 
-test('typing kept by another tab that’s still open is left to that tab, and merged once it closes', async ({
-  page,
-  request,
-}) => {
-  const { id } = await latestNote(request)
-  await saveNote(request, id, { title: null, body: 'milk' })
-  await page.goto('/')
-  await expect(editor(page).paragraphs).toHaveText(['milk'])
+for (const webLocks of [true, false]) {
+  test(`typing kept by another tab that’s still open is left to that tab, and merged once it closes${webLocks ? '' : ', without Web Locks (plain HTTP)'}`, async ({
+    page,
+    request,
+  }) => {
+    // A page served over plain HTTP, as on a LAN, has no Web Locks; 127.0.0.1 counts as secure, so they're taken away.
+    if (!webLocks) {
+      await page.context().addInitScript(() =>
+        Object.defineProperty(Navigator.prototype, 'locks', { get: () => undefined, configurable: true }),
+      )
+    }
+    const { id } = await latestNote(request)
+    await saveNote(request, id, { title: null, body: 'milk' })
+    await page.goto('/')
+    await expect(editor(page).paragraphs).toHaveText(['milk'])
 
-  // This tab's saves never get an answer, so its typing stays kept.
-  await page.route(/\/api\/notes\/\d+$/, (route) => (route.request().method() === 'PUT' ? undefined : route.continue()))
-  const typed = unique('eggs')
-  await newLineAtEnd(page)
-  await page.keyboard.type(typed)
-  await expect
-    .poll(() => page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes('unsaved-text')).length))
-    .toBe(1)
+    // This tab's saves never get an answer, so its typing stays kept.
+    await page.route(/\/api\/notes\/\d+$/, (route) => (route.request().method() === 'PUT' ? undefined : route.continue()))
+    const typed = unique('eggs')
+    await newLineAtEnd(page)
+    await page.keyboard.type(typed)
+    await expect
+      .poll(() => page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes('unsaved-text')).length))
+      .toBe(1)
 
-  const other = await page.context().newPage()
-  await other.goto('/')
-  await expect(editor(other).paragraphs).toHaveText(['milk'])
-  // Give it every chance to take the other tab's typing.
-  await other.evaluate(() => window.dispatchEvent(new Event('focus')))
-  await other.waitForTimeout(1500)
-  expect((await latestNote(request)).body).toBe('milk')
-  await expect(editor(other).paragraphs).toHaveText(['milk'])
+    const other = await page.context().newPage()
+    await other.goto('/')
+    await expect(editor(other).paragraphs).toHaveText(['milk'])
+    // Give it every chance to take the other tab's typing.
+    await other.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await other.waitForTimeout(1500)
+    expect((await latestNote(request)).body).toBe('milk')
+    await expect(editor(other).paragraphs).toHaveText(['milk'])
 
-  await page.close()
-  await other.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await page.close()
+    await other.evaluate(() => window.dispatchEvent(new Event('focus')))
 
-  await expect(editor(other).paragraphs).toHaveText(['milk', typed])
-  await expect.poll(async () => (await latestNote(request)).body).toBe(`milk\n${typed}`)
-})
+    await expect(editor(other).paragraphs).toHaveText(['milk', typed])
+    await expect.poll(async () => (await latestNote(request)).body).toBe(`milk\n${typed}`)
+  })
+}

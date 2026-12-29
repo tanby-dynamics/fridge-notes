@@ -7,7 +7,8 @@
 //
 // Each editor in each tab has a copy of its own, so two tabs on one Device
 // never overwrite each other's. An editor holds a lock on its copy (Web
-// Locks) while it's open, so only a copy nobody holds any more is merged,
+// Locks, or asking the other tabs where a page served over plain HTTP has
+// none) while it's open, so only a copy nobody holds any more is merged,
 // and a merge holds it too, so two tabs opening the Note never both merge it.
 // A tab that closes lets its locks go.
 //
@@ -54,13 +55,80 @@ export interface CopyLocks {
   claim(key: string, task: () => Promise<void>): Promise<boolean>
 }
 
+/** How a tab finds out what the Device's other tabs hold (tabLocks). */
+export interface TabLockMeans {
+  /** Web Locks: only in a secure context (HTTPS, or localhost). */
+  manager?: Pick<LockManager, 'request'>
+  /** Without Web Locks, a channel to every other tab on the Device, which answer for what they hold. */
+  channel?: Pick<BroadcastChannel, 'postMessage' | 'addEventListener'>
+  /** How long a claim without Web Locks waits for other tabs to answer. */
+  answerWithinMs?: number
+}
+
+/** The channel tabs ask on, when there are no Web Locks. */
+export const UNSAVED_TEXT_LOCKS_CHANNEL = 'fridge-notes.unsaved-text-locks'
+
+/** How long a claim without Web Locks waits for answers: far longer than a message between tabs takes. */
+const ANSWER_WITHIN_MS = 250
+
+// Without Web Locks: a tab about to claim a copy asks every other tab, and
+// waits. One that holds it answers so. One claiming it too at the same moment
+// answers with its own token, and the lower token goes ahead: each of the two
+// hears the other's, so they agree. A tab that has closed answers nothing.
+type LockMessage =
+  | { ask: string; token: string }
+  | { held: string; to: string }
+  | { claiming: string; token: string; to: string }
+
+const defaultMeans = (): TabLockMeans => {
+  const manager = globalThis.navigator?.locks
+  if (manager) return { manager }
+  return typeof BroadcastChannel === 'function' ? { channel: new BroadcastChannel(UNSAVED_TEXT_LOCKS_CHANNEL) } : {}
+}
+
 /**
- * One tab's locks on stored copies: Web Locks, so they're shared by every
- * tab on the Device and let go when a tab closes. Where the browser has no
- * Web Locks, only this tab's own are known.
+ * One tab's locks on stored copies, shared by every tab on the Device and let
+ * go when a tab closes: Web Locks where there are any, and otherwise asking
+ * the other tabs (pages served over plain HTTP have no Web Locks). With
+ * neither, only this tab's own are known.
  */
-export function tabLocks(manager: Pick<LockManager, 'request'> | undefined = globalThis.navigator?.locks): CopyLocks {
+export function tabLocks({ manager, channel, answerWithinMs = ANSWER_WITHIN_MS }: TabLockMeans = defaultMeans()): CopyLocks {
   const held = new Set<string>()
+  // This tab's claims waiting for answers, by key: each one's token, and whether another tab has it.
+  const claiming = new Map<string, { token: string; lost: boolean }>()
+
+  channel?.addEventListener('message', (event: MessageEvent<LockMessage>) => {
+    const m = event.data
+    if ('ask' in m) {
+      const mine = claiming.get(m.ask)
+      if (held.has(m.ask)) channel.postMessage({ held: m.ask, to: m.token } satisfies LockMessage)
+      else if (mine) {
+        channel.postMessage({ claiming: m.ask, token: mine.token, to: m.token } satisfies LockMessage)
+        if (m.token < mine.token) mine.lost = true
+      }
+    } else if ('held' in m) {
+      const mine = claiming.get(m.held)
+      if (mine?.token === m.to) mine.lost = true
+    } else {
+      const mine = claiming.get(m.claiming)
+      if (mine?.token === m.to && m.token < mine.token) mine.lost = true
+    }
+  })
+
+  /** Without Web Locks: true once no other tab holds `key` or is claiming it first. */
+  const nobodyElseHolds = async (key: string): Promise<boolean> => {
+    if (!channel) return true
+    const mine = { token: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`, lost: false }
+    claiming.set(key, mine)
+    try {
+      channel.postMessage({ ask: key, token: mine.token } satisfies LockMessage)
+      await new Promise((resolve) => setTimeout(resolve, answerWithinMs))
+      return !mine.lost
+    } finally {
+      claiming.delete(key)
+    }
+  }
+
   return {
     hold(key) {
       held.add(key)
@@ -75,7 +143,8 @@ export function tabLocks(manager: Pick<LockManager, 'request'> | undefined = glo
       }
     },
     async claim(key, task) {
-      if (held.has(key)) return false
+      if (held.has(key) || claiming.has(key)) return false
+      if (!manager && !(await nobodyElseHolds(key))) return false
       held.add(key)
       try {
         if (!manager) {

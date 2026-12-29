@@ -4,6 +4,7 @@ import { HttpError, type Note, type SaveOutcome, type SendOptions } from '../api
 import {
   discardTextsOfDeletedNotes,
   mergeStoredTexts,
+  tabLocks,
   unsavedText,
   type CopyLocks,
   type UnsavedTextStorage,
@@ -420,6 +421,77 @@ describe('unsaved text kept in the browser', () => {
     expect(await discardTextsOfDeletedNotes(getNote, { storage, locks: locks.tab() })).toBe(true)
     expect(storage.keys).toEqual([expect.stringContaining('.7.')])
     expect(await discardTextsOfDeletedNotes(getNote, { storage, locks: locks.tab() })).toBe(false)
+  })
+
+  describe('without Web Locks (a page served over plain HTTP)', () => {
+    let channels = 0
+    /**
+     * A tab's locks with no Web Locks, only a BroadcastChannel shared by
+     * every tab on the Device. A tab that closes closes its channel.
+     */
+    const deviceWithoutWebLocks = () => {
+      const name = `fridge-notes-test-locks-${++channels}`
+      const open: BroadcastChannel[] = []
+      const tab = () => {
+        const channel = new BroadcastChannel(name)
+        open.push(channel)
+        return { locks: tabLocks({ channel }), close: () => channel.close() }
+      }
+      return { tab, closeAll: () => open.forEach((c) => c.close()) }
+    }
+
+    it('leaves the copy of an editor in another tab that’s still open alone, until that tab closes', async () => {
+      const device = deviceWithoutWebLocks()
+      try {
+        const storage = deviceStorage()
+        const server = fakeServer(note(null, 'milk'))
+        const other = device.tab()
+        const copy = unsavedText(7, { storage, locks: other.locks })
+        copy.keep(baseOf(server.note), note(null, 'milk', 'eggs'))
+
+        expect(await mergeStoredTexts(7, { storage, locks: device.tab().locks, server })).toBeUndefined()
+        expect(server.sent).toEqual([])
+
+        other.close()
+        await mergeStoredTexts(7, { storage, locks: device.tab().locks, server })
+        expect(server.text).toEqual(note(null, 'milk', 'eggs'))
+        expect(storage.keys).toEqual([])
+      } finally {
+        device.closeAll()
+      }
+    })
+
+    it('is merged once when two tabs open the Note at the same moment', async () => {
+      const device = deviceWithoutWebLocks()
+      try {
+        const storage = deviceStorage()
+        const server = fakeServer(note(null, 'milk'))
+        const closed = device.tab()
+        unsavedText(7, { storage, locks: closed.locks }).keep(baseOf(server.note), note(null, 'milk', 'eggs'))
+        closed.close()
+
+        await Promise.all([
+          mergeStoredTexts(7, { storage, locks: device.tab().locks, server }),
+          mergeStoredTexts(7, { storage, locks: device.tab().locks, server }),
+        ])
+
+        expect(server.text).toEqual(note(null, 'milk', 'eggs'))
+        expect(server.sent).toHaveLength(1)
+      } finally {
+        device.closeAll()
+      }
+    })
+
+    it('lets a claim go ahead when no other tab is open', async () => {
+      const device = deviceWithoutWebLocks()
+      try {
+        let ran = false
+        expect(await device.tab().locks.claim('k', async () => void (ran = true))).toBe(true)
+        expect(ran).toBe(true)
+      } finally {
+        device.closeAll()
+      }
+    })
   })
 
   it('is neither kept nor merged when storage is blocked, and nothing throws', async () => {
