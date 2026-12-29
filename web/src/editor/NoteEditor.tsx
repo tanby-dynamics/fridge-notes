@@ -44,6 +44,8 @@ export interface NoteEditorProps {
   insertMenuSlot?: HTMLElement | null
   /** What the Note's view does with the editor beyond typing. */
   ref?: Ref<NoteEditorHandle>
+  /** Typing waits: the editor can't be changed, such as while a Clash is being settled. */
+  paused?: boolean
 }
 
 export interface NoteEditorHandle {
@@ -66,6 +68,7 @@ export function NoteEditor({
   linkPillSlot,
   insertMenuSlot,
   ref,
+  paused = false,
 }: NoteEditorProps) {
   // The Note's Attachments, including those uploaded since it loaded. The
   // ref lets the editor's plugins, made once, see the latest list.
@@ -125,6 +128,13 @@ export function NoteEditor({
     }),
     [editor],
   )
+
+  // Without an update: nothing was typed, so there's nothing to save.
+  useLayoutEffect(() => {
+    editor.setEditable(!paused, false)
+    if (paused) editor.view.dom.setAttribute('aria-readonly', 'true')
+    else editor.view.dom.removeAttribute('aria-readonly')
+  }, [editor, paused])
 
   useLayoutEffect(() => {
     if (!autofocus) return

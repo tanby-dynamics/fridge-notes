@@ -10,6 +10,7 @@ import { createAutosaver } from './editor/autosave'
 import { ArchivedNotice } from './editor/ArchivedNotice'
 import { ChangedElsewhereBanner } from './editor/ChangedElsewhereBanner'
 import { useChangedElsewhere } from './editor/changed-elsewhere'
+import { useClashQuestion } from './editor/ClashDialog'
 import { createNoteSaver } from './editor/note-saver'
 import { NoteEditor, type NoteEditorHandle } from './editor/NoteEditor'
 import type { PendingNote } from './pending-note'
@@ -75,6 +76,8 @@ export function CurrentNote({
   const deletedElsewhere = useRef(onDeletedElsewhere)
   deletedElsewhere.current = onDeletedElsewhere
   const editor = useRef<NoteEditorHandle>(null)
+  // A merge with Clashes asks which version to keep; typing waits meanwhile.
+  const clashes = useClashQuestion()
   // True while a merge goes into the editor: the saver saves it itself.
   const showingMerge = useRef(false)
   const loaded = useRef(note)
@@ -87,6 +90,7 @@ export function CurrentNote({
       loaded: loaded.current,
       send: (t, baseRevision, options) => saveNote(id, t, baseRevision, options),
       current: () => latest.current,
+      settle: clashes.settle,
       show(merged, lineOfMine, serverCopy) {
         watch.caughtUp(serverCopy.revision)
         showingMerge.current = true
@@ -113,7 +117,7 @@ export function CurrentNote({
       onSaved()
     })
     return { saver, autosaver }
-  }, [id, watch, onSaved])
+  }, [id, watch, onSaved, clashes.settle])
   const autosaver = saving?.autosaver ?? null
 
   useEffect(() => {
@@ -201,8 +205,10 @@ export function CurrentNote({
           autofocus={autofocus}
           linkPillSlot={linkPillSlot}
           insertMenuSlot={insertMenuSlot}
+          paused={clashes.asking}
         />
       </main>
+      {clashes.dialog}
     </div>
   )
 }
