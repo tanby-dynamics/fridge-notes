@@ -1,6 +1,7 @@
 import type { NoteText } from '@fridge-notes/shared'
 import { describe, expect, it } from 'vitest'
 import type { Note, SaveOutcome } from '../api/notes'
+import { mergeNote } from '../note-text/merge'
 import { createNoteSaver, type NoteSaverOptions } from './note-saver'
 
 const note = (title: string | null, ...lines: string[]): NoteText => ({ title, body: lines.join('\n') })
@@ -132,6 +133,15 @@ describe('a Note saver', () => {
     await saver.save(editor.text)
 
     expect(server.note).toMatchObject(note(null, 'oat milk'))
+  })
+
+  it('lends its way of settling Clashes to other merges of the Note, Keep both unless told otherwise', async () => {
+    const merge = mergeNote(note(null, 'milk'), note(null, 'oat milk'), note(null, 'soy milk'))
+    const told = setUp(fakeServer(note(null, 'milk')), { settle: () => 'theirs' }).saver
+    const untold = setUp(fakeServer(note(null, 'milk'))).saver
+
+    expect(await told.settle(merge)).toBe('theirs')
+    expect(await untold.settle(merge)).toBe('both')
   })
 
   it('merges again when someone else saved while the merge was on its way', async () => {

@@ -51,6 +51,8 @@ export interface NoteSaver {
    * base changes nothing.
    */
   catchUp(serverCopy: Note, options?: SaveOptions): Promise<Note>
+  /** How this saver settles a merge's Clashes, so other merges of the Note settle theirs the same way. */
+  readonly settle: SettleClashes
 }
 
 const textOf = ({ title, body }: NoteText): NoteText => ({ title, body })
@@ -65,6 +67,7 @@ export function createNoteSaver({ loaded, send, current, show, settle = keepBoth
     get base() {
       return base
     },
+    settle,
     async save(text, options = {}) {
       const outcome = await send(text, base.revision, options)
       if ('stale' in outcome) return saver.catchUp(outcome.stale, options)

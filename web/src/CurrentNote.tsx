@@ -1,7 +1,10 @@
 // The Current note in its editor, under the top bar: it autosaves what's
 // typed, merges a save refused as out of date with the server's copy and saves
 // that (note-saver.ts), says when the Note changed elsewhere and reloads it,
-// and keeps what's typed in a new Note before the server has made it.
+// and keeps what's typed in a new Note before the server has made it. Typing
+// not saved yet is kept in the browser too, and what other tabs left unsaved
+// is merged in when the Note opens, gets focus or the server is back
+// (unsaved-text.ts).
 import { creationDateLabel, noteLabel, type Attachment, type NoteText } from '@fridge-notes/shared'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { connection } from './api/connection'
@@ -12,6 +15,7 @@ import { ChangedElsewhereBanner } from './editor/ChangedElsewhereBanner'
 import { useChangedElsewhere } from './editor/changed-elsewhere'
 import { createNoteSaver } from './editor/note-saver'
 import { NoteEditor, type NoteEditorHandle } from './editor/NoteEditor'
+import { mergeStoredTexts, unsavedText } from './editor/unsaved-text'
 import type { PendingNote } from './pending-note'
 
 interface CurrentNoteProps {
@@ -98,47 +102,98 @@ export function CurrentNote({
         }
       },
     })
+    // What's typed and not saved yet, kept in the browser until a save goes
+    // through, in case the tab closes first (unsaved-text.ts).
+    const unsaved = unsavedText(id)
     // Once a save finds the Note deleted elsewhere, nothing more is sent: retrying can't succeed.
     let gone = false
+    const deleted = () => {
+      gone = true
+      unsaved.clear()
+      deletedElsewhere.current()
+    }
+    // After a save: the copy goes, unless more typing is still waiting.
+    const saved = () => {
+      if (autosaver.pending) unsaved.keep(saver.base, latest.current)
+      else unsaved.clear()
+      onSaved()
+    }
     const autosaver = createAutosaver(async (t: NoteText, options) => {
       if (gone) return
       try {
         await watch.save(() => saver.save(t, options))
       } catch (err) {
         if (!(err instanceof HttpError && err.status === 404)) throw err
-        gone = true
-        deletedElsewhere.current()
-        return
+        return deleted()
       }
-      onSaved()
+      saved()
     })
-    return { saver, autosaver }
+    const change = (t: NoteText) => {
+      unsaved.keep(saver.base, t)
+      autosaver.change(t)
+    }
+    // Text other tabs left unsaved (closed during an outage, or as a save was
+    // refused) is merged into the server's copy and saved, then into the editor.
+    let merging = Promise.resolve()
+    const mergeStored = () => {
+      merging = merging
+        .then(async () => {
+          if (gone) return
+          const merged = await mergeStoredTexts(id, {
+            getNote: () => getNote(id),
+            send: (t, baseRevision) => saveNote(id, t, baseRevision),
+            settle: saver.settle,
+            except: unsaved,
+          })
+          if (merged === undefined) return
+          if (merged === 'deleted') return deleted()
+          await watch.save(async () => {
+            // So the editor's own save waiting doesn't race this one.
+            if (autosaver.pending) await autosaver.flush()
+            return saver.catchUp(merged)
+          })
+          saved()
+        })
+        .catch((err: unknown) => console.error('merging unsaved text failed', err))
+    }
+    return { saver, autosaver, unsaved, change, mergeStored }
   }, [id, watch, onSaved])
   const autosaver = saving?.autosaver ?? null
 
   useEffect(() => {
-    if (!autosaver) return
+    if (!saving) return
+    const { autosaver, change, mergeStored } = saving
     // Typed while the server was still making the Note: save it now it's there.
-    if (latest.current !== initial) autosaver.change(latest.current)
+    if (latest.current !== initial) change(latest.current)
+    mergeStored()
     // A last-chance save when the tab is hidden or closed.
     const onHide = () => {
       if (autosaver.pending) void autosaver.flush({ keepalive: true })
     }
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') mergeStored()
+    }
     // A save that failed while the server was down: retry it once it's back.
     const unsubscribe = connection.subscribe(() => {
-      if (connection.up && autosaver.pending) void autosaver.flush()
+      if (!connection.up) return
+      if (autosaver.pending) void autosaver.flush()
+      mergeStored()
     })
     window.addEventListener('pagehide', onHide)
     document.addEventListener('visibilitychange', onHide)
+    window.addEventListener('focus', mergeStored)
+    document.addEventListener('visibilitychange', onVisible)
     return () => {
       unsubscribe()
       window.removeEventListener('pagehide', onHide)
       document.removeEventListener('visibilitychange', onHide)
+      window.removeEventListener('focus', mergeStored)
+      document.removeEventListener('visibilitychange', onVisible)
       // Opening another Note unmounts this one: save what's pending first.
       onHide()
       autosaver.dispose()
     }
-  }, [autosaver, initial])
+  }, [saving, initial])
 
   // A new Note left (for another New note) before the server made it: what was
   // typed is saved once it has. noteRef is already the Note when it arrived
@@ -150,9 +205,16 @@ export function CurrentNote({
     return () => {
       if (noteRef.current || latest.current === initial) return
       const typed = latest.current
-      // No one is left to merge with if this is refused, but the new Note has hardly been seen elsewhere.
+      // Kept in the browser and merged with the server's copy like a closed tab's,
+      // since no editor is left to merge it if someone saved the new Note first.
       made
-        .then((n) => saveNote(n.id, typed, n.revision))
+        .then((n) => {
+          unsavedText(n.id).keep({ text: { title: n.title, body: n.body }, revision: n.revision }, typed)
+          return mergeStoredTexts(n.id, {
+            getNote: () => getNote(n.id),
+            send: (t, baseRevision) => saveNote(n.id, t, baseRevision),
+          })
+        })
         .then(onSaved, (err: unknown) => console.error('saving a new note’s typing failed', err))
     }
   }, [note, made, initial, onSaved])
@@ -162,7 +224,7 @@ export function CurrentNote({
     setText(t)
     // A merge going in is saved by the saver. A change still waiting takes it
     // in, so the wait doesn't end in saving the text from before the merge.
-    if (!showingMerge.current || autosaver?.pending) autosaver?.change(t)
+    if (!showingMerge.current || autosaver?.pending) saving?.change(t)
   }
 
   // Reload takes the server's copy: unsaved typing here is dropped, not saved over it.
@@ -171,6 +233,7 @@ export function CurrentNote({
     setReloading(true)
     try {
       await autosaver.discard()
+      saving?.unsaved.clear()
       onReloaded(await getNote(note.id))
     } catch (err) {
       console.error('reload failed', err)
