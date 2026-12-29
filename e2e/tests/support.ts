@@ -1,5 +1,11 @@
 import { test as base, expect, type APIRequestContext, type BrowserContext, type Page } from '@playwright/test'
 
+/** A Note's Title and body, as the API takes them. */
+export interface NoteText {
+  title: string | null
+  body: string
+}
+
 export interface ApiNote {
   id: number
   title: string | null
@@ -20,9 +26,11 @@ export async function latestNote(request: APIRequestContext): Promise<ApiNote> {
  * revision (read first), as a Device that's up to date saves it: someone
  * else's save, as far as a page under test knows. The response as it comes back.
  */
-export async function saveNote(request: APIRequestContext, id: number, content: { title: string | null; body: string }) {
+export async function saveNote(request: APIRequestContext, id: number, content: NoteText) {
   const read = await request.get(`/api/notes/${id}`)
-  const baseRevision = read.ok() ? ((await read.json()) as ApiNote).revision : 1
+  if (!read.ok() && read.status() !== 404) throw new Error(`reading Note ${id} for its revision: ${read.status()}`)
+  // A Note that isn't there has no revision; the save goes anyway, for its 404.
+  const baseRevision = read.ok() ? ((await read.json()) as ApiNote).revision : 0
   return request.put(`/api/notes/${id}`, { data: { ...content, baseRevision } })
 }
 
