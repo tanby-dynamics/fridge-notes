@@ -16,12 +16,23 @@ export async function latestNote(request: APIRequestContext): Promise<ApiNote> {
 }
 
 /**
+ * Saves a Note's Title and body through the API, started from its current
+ * revision (read first), as a Device that's up to date saves it: someone
+ * else's save, as far as a page under test knows. The response as it comes back.
+ */
+export async function saveNote(request: APIRequestContext, id: number, content: { title: string | null; body: string }) {
+  const read = await request.get(`/api/notes/${id}`)
+  const baseRevision = read.ok() ? ((await read.json()) as ApiNote).revision : 1
+  return request.put(`/api/notes/${id}`, { data: { ...content, baseRevision } })
+}
+
+/**
  * Empties the Latest edited note through the API, so each test starts from a
  * blank Note. Each test's page is a fresh Device, which opens to that Note.
  */
 export async function resetLatestNote(request: APIRequestContext): Promise<ApiNote> {
   const latest = await latestNote(request)
-  const res = await request.put(`/api/notes/${latest.id}`, { data: { title: null, body: '' } })
+  const res = await saveNote(request, latest.id, { title: null, body: '' })
   expect(res.ok()).toBe(true)
   return res.json()
 }
@@ -29,7 +40,7 @@ export async function resetLatestNote(request: APIRequestContext): Promise<ApiNo
 /** Makes a Note with a Title through the API. It becomes the Latest edited note. */
 export async function noteTitled(request: APIRequestContext, title: string, body = `${title} body`): Promise<ApiNote> {
   const made: ApiNote = await (await request.post('/api/notes')).json()
-  const res = await request.put(`/api/notes/${made.id}`, { data: { title, body } })
+  const res = await saveNote(request, made.id, { title, body })
   expect(res.ok()).toBe(true)
   return res.json()
 }

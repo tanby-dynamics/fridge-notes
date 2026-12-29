@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Download, type Locator, type Page } from '@playwright/test'
-import { editor, shell } from './support'
+import { editor, saveNote, shell } from './support'
 
 /** A tap on a phone, a click on a desktop. */
 async function press(target: Locator) {
@@ -31,7 +31,7 @@ async function seedNote(request: APIRequestContext) {
     'Wi-Fi help at https://help.example.com/wifi',
     'Recipe again: https://example.org/recipe',
   ].join('\n')
-  const saved = await request.put(`/api/notes/${note.id}`, { data: { title: 'Kitchen', body } })
+  const saved = await saveNote(request, note.id, { title: 'Kitchen', body })
   expect(saved.ok()).toBe(true)
   return { image, file }
 }
@@ -137,7 +137,7 @@ test('the Links listed are the ones in the current text, typed just now', async 
 
 test('empty sections show a short empty state', async ({ page, request }) => {
   const note = await (await request.post('/api/notes')).json()
-  await request.put(`/api/notes/${note.id}`, { data: { title: 'Kitchen', body: 'nothing to see' } })
+  await saveNote(request, note.id, { title: 'Kitchen', body: 'nothing to see' })
   await page.goto('/')
   const sheet = await openSheet(page)
 

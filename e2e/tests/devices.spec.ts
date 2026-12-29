@@ -1,6 +1,6 @@
 // Each Device (browser context) remembers its own Current note.
 import { expect, type Page } from '@playwright/test'
-import { editor, noteTitled, resetLatestNote, shell, test, unique } from './support'
+import { editor, noteTitled, resetLatestNote, saveNote, shell, test, unique } from './support'
 
 test.beforeEach(async ({ request }) => {
   await resetLatestNote(request)
@@ -57,7 +57,7 @@ test('a Device with nothing remembered opens the Latest edited note, and keeps i
 
   // Someone elsewhere edits another Note, which becomes the Latest edited note.
   const elsewhere = await noteTitled(request, later)
-  await request.put(`/api/notes/${elsewhere.id}`, { data: { title: later, body: 'edited again' } })
+  await saveNote(request, elsewhere.id, { title: later, body: 'edited again' })
   await page.reload()
 
   await expect(editor(page).title).toHaveText(first)

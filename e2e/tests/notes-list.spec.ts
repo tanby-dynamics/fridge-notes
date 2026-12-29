@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { autosaveOf, editor, latestNote, noteTitled, resetLatestNote, shell, unique } from './support'
+import { autosaveOf, editor, latestNote, noteTitled, resetLatestNote, saveNote, shell, unique } from './support'
 
 test.beforeEach(async ({ request }) => {
   await resetLatestNote(request)
@@ -13,7 +13,7 @@ test('on a phone: open the drawer, create a second Note, switch back to the firs
   const first = unique('First')
   const second = unique('Second')
   const current = await latestNote(request)
-  await request.put(`/api/notes/${current.id}`, { data: { title: first, body: 'the first body' } })
+  await saveNote(request, current.id, { title: first, body: 'the first body' })
 
   await page.goto('/')
   const app = shell(page)
@@ -56,10 +56,10 @@ test('on a wide screen: the list is a sidebar, with no ☰, and the Current note
   test.skip(testInfo.project.name !== 'desktop', 'the sidebar is the wide-screen layout')
   const older = unique('Older')
   const current = await latestNote(request)
-  await request.put(`/api/notes/${current.id}`, { data: { title: older, body: '' } })
+  await saveNote(request, current.id, { title: older, body: '' })
   const newer = unique('Newer')
   const created = await (await request.post('/api/notes')).json()
-  await request.put(`/api/notes/${created.id}`, { data: { title: newer, body: 'newer body' } })
+  await saveNote(request, created.id, { title: newer, body: 'newer body' })
 
   await page.goto('/')
   const app = shell(page)
@@ -96,7 +96,7 @@ test('Notes made, saved and deleted elsewhere show in the list without a reload'
   const made = unique('Made elsewhere')
   await noteTitled(request, made, 'made on another Device')
   const after = unique('After rename')
-  await request.put(`/api/notes/${renamed.id}`, { data: { title: after, body: '' } })
+  await saveNote(request, renamed.id, { title: after, body: '' })
   await request.delete(`/api/notes/${doomed.id}`)
 
   // The list polls every few seconds.
@@ -129,7 +129,7 @@ test('an untitled Note shows its creation date in the list and in the top bar', 
 test('New note puts the cursor in an empty Note, which is what opens on reload', async ({ page, request }) => {
   const before = unique('Before')
   const current = await latestNote(request)
-  await request.put(`/api/notes/${current.id}`, { data: { title: before, body: 'the old body' } })
+  await saveNote(request, current.id, { title: before, body: 'the old body' })
   await page.goto('/')
   const app = shell(page)
   const note = editor(page)
@@ -162,7 +162,7 @@ test('New note puts the cursor in an empty Note, which is what opens on reload',
 test('typing in a new Note is kept when another Note is opened before the server has made it', async ({ page, request }) => {
   const other = unique('Other')
   const otherNote = await (await request.post('/api/notes')).json()
-  await request.put(`/api/notes/${otherNote.id}`, { data: { title: other, body: 'opened next' } })
+  await saveNote(request, otherNote.id, { title: other, body: 'opened next' })
   await page.goto('/')
   const app = shell(page)
   const note = editor(page)

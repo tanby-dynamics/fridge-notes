@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 import { png } from './png'
-import { editor, latestNote } from './support'
+import { editor, latestNote, saveNote } from './support'
 
 test.beforeEach(async ({ request }) => {
   // A new Latest edited note each time, for the fresh Device to open: Attachments stay with their Note.
@@ -34,7 +34,7 @@ async function noteWithThreeImages(request: APIRequestContext) {
   ]
   const [a, b, c] = images.map((i) => `[[attachment:${i.id}]]`)
   const body = `Receipt:\n${a}\nFuses:\n${b}\nBoiler:\n${c}\nThe end.`
-  expect((await request.put(`/api/notes/${current.id}`, { data: { title: 'Photos', body } })).ok()).toBe(true)
+  expect((await saveNote(request, current.id, { title: 'Photos', body })).ok()).toBe(true)
   return images
 }
 

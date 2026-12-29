@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import { editor, latestNote, noteTitled, regainFocus, resetLatestNote, test, typeAndSave, unique } from './support'
+import { editor, latestNote, noteTitled, regainFocus, resetLatestNote, saveNote, test, typeAndSave, unique } from './support'
 
 test.beforeEach(async ({ request }) => {
   await resetLatestNote(request)
@@ -22,7 +22,11 @@ test('the banner shows when the tab regains focus after someone else saved', asy
   await expect(banner(other)).toBeHidden()
 })
 
-test('the banner shows when my save follows someone else’s', async ({ page, anotherDevice }) => {
+test('no banner shows when my save follows someone else’s: it’s merged with theirs instead', async ({
+  page,
+  anotherDevice,
+  request,
+}) => {
   await page.goto('/')
   await expect(editor(page).root).toBeVisible()
   const other = await anotherDevice()
@@ -31,7 +35,11 @@ test('the banner shows when my save follows someone else’s', async ({ page, an
 
   await typeAndSave(page, 'mine')
 
-  await expect(banner(page)).toBeVisible()
+  // Both changed the one empty line: a Clash, kept both, theirs first.
+  await expect(editor(page).paragraphs).toHaveText(['theirs', 'mine'])
+  expect((await latestNote(request)).body).toBe('theirs\nmine')
+  await regainFocus(page)
+  await expect(banner(page)).toBeHidden()
 })
 
 test('Reload shows the other tab’s text and hides the banner', async ({ page, anotherDevice }) => {
@@ -54,7 +62,11 @@ test('Reload shows the other tab’s text and hides the banner', async ({ page, 
   await expect(banner(page)).toBeHidden()
 })
 
-test('ignoring the banner, typing still autosaves and the last write wins', async ({ page, anotherDevice, request }) => {
+test('ignoring the banner, typing still autosaves, merged with their save, and the banner goes', async ({
+  page,
+  anotherDevice,
+  request,
+}) => {
   await page.goto('/')
   await expect(editor(page).root).toBeVisible()
   const other = await anotherDevice()
@@ -63,12 +75,13 @@ test('ignoring the banner, typing still autosaves and the last write wins', asyn
   await regainFocus(page)
   await expect(banner(page)).toBeVisible()
 
-  await typeAndSave(page, 'mine wins')
+  await typeAndSave(page, 'mine too')
 
-  const current = await latestNote(request)
-  expect(current.body).toBe('mine wins')
+  expect((await latestNote(request)).body).toBe('theirs\nmine too')
+  await expect(editor(page).paragraphs).toHaveText(['theirs', 'mine too'])
+  await expect(banner(page)).toBeHidden()
   await other.reload()
-  await expect(editor(other).paragraphs).toHaveText(['mine wins'])
+  await expect(editor(other).paragraphs).toHaveText(['theirs', 'mine too'])
 })
 
 test('my own saves never show the banner', async ({ page }) => {
@@ -101,7 +114,7 @@ test('typing into a Note someone else deleted says so once, then shows and remem
   await expect(note.paragraphs).toHaveText(['going'])
 
   // Someone else edits the Note created first, then deletes this one; this tab doesn't know yet.
-  await request.put(`/api/notes/${kept.id}`, { data: { title: fallback, body: 'kept' } })
+  await saveNote(request, kept.id, { title: fallback, body: 'kept' })
   expect((await request.delete(`/api/notes/${doomed.id}`)).ok()).toBe(true)
   await note.paragraphs.last().click()
   await page.keyboard.press('End')
@@ -120,7 +133,7 @@ test('typing into a Note someone else deleted says so once, then shows and remem
   await expect(toast).toHaveCount(1)
 
   // Remembered: a later edit elsewhere doesn't move this Device on reload.
-  await request.put(`/api/notes/${newest.id}`, { data: { title: createdLast, body: 'edited after' } })
+  await saveNote(request, newest.id, { title: createdLast, body: 'edited after' })
   await page.reload()
   await expect(note.title).toHaveText(fallback)
 })

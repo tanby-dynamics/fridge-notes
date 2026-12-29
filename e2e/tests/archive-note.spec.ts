@@ -2,7 +2,7 @@
 // The Device moves to the Latest edited note, and the Archived note leaves the
 // notes list and search on every Device.
 import { expect, type Page } from '@playwright/test'
-import { editor, latestNote, noteTitled, openList, resetLatestNote, shell, test, unique, type ApiNote } from './support'
+import { editor, latestNote, noteTitled, openList, resetLatestNote, saveNote, shell, test, type ApiNote, unique } from './support'
 
 test.beforeEach(async ({ request }) => {
   await resetLatestNote(request)
@@ -73,7 +73,7 @@ test('archiving the last Note that is not archived leaves one new empty Note', a
   for (const { id } of await (await request.get('/api/notes')).json()) await request.post(`/api/notes/${id}/archive`)
   const last = unique('The last one')
   const only: ApiNote = await latestNote(request)
-  await request.put(`/api/notes/${only.id}`, { data: { title: last, body: 'only text' } })
+  await saveNote(request, only.id, { title: last, body: 'only text' })
 
   await page.goto('/')
   const note = editor(page)

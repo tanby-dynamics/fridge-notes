@@ -50,15 +50,30 @@ export const getNote = (id: number): Promise<Note> => connection.fetch(`/api/not
 /** Browsers refuse a keepalive request whose body is over 64 KiB, so a bigger one is sent without it. */
 const KEEPALIVE_MAX_BYTES = 60 * 1024
 
-/** Saves a Note. keepalive lets the request finish after the page has gone (the last-chance save). */
-export function saveNote(id: number, text: NoteText, options: { keepalive?: boolean } = {}): Promise<Note> {
-  const body = JSON.stringify({ title: text.title, body: text.body })
-  return connection.fetch(`/api/notes/${id}`, {
+/** A save that went through, or one refused because the Note changed since its base revision, with the Note as it is now. */
+export type SaveOutcome = { saved: Note } | { stale: Note }
+
+/**
+ * Saves a Note, started from `baseRevision`: the revision of the text this tab
+ * last got from the server. The server refuses it (409) if the Note has moved
+ * on since, and sends its copy back to merge with (ADR 0005). keepalive lets
+ * the request finish after the page has gone (the last-chance save).
+ */
+export async function saveNote(
+  id: number,
+  text: NoteText,
+  baseRevision: number,
+  options: { keepalive?: boolean } = {},
+): Promise<SaveOutcome> {
+  const body = JSON.stringify({ title: text.title, body: text.body, baseRevision })
+  const res = await connection.fetch(`/api/notes/${id}`, {
     method: 'PUT',
     headers: { 'content-type': 'application/json' },
     body,
     keepalive: options.keepalive === true && new Blob([body]).size <= KEEPALIVE_MAX_BYTES,
-  }).then((r) => json<Note>(r))
+  })
+  if (res.status === 409) return { stale: (await res.json()) as Note }
+  return { saved: await json<Note>(res) }
 }
 
 

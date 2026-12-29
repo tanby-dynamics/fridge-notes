@@ -84,11 +84,13 @@ async function api(path, init = {}) {
   return res.json()
 }
 
-function put(id, title, body) {
+/** Saves a Note, started from its current revision. */
+async function put(id, title, body) {
+  const { revision } = await api(`/api/notes/${id}`)
   return api(`/api/notes/${id}`, {
     method: 'PUT',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ title, body }),
+    body: JSON.stringify({ title, body, baseRevision: revision }),
   })
 }
 

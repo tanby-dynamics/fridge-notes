@@ -93,7 +93,8 @@ describe(`PDF export in ${IMAGE}${PLATFORM ? ` (${PLATFORM})` : ''}`, { timeout:
   })
 
   it('exports a Note as a PDF with its text, Links, File pill and Image', async () => {
-    const { id } = await (await fetch(`${base}/api/notes`, { method: 'POST' })).json()
+    // Uploads don't move the revision on.
+    const { id, revision } = await (await fetch(`${base}/api/notes`, { method: 'POST' })).json()
     const file = await upload(id, 'file', 'boiler-manual.pdf', 'application/pdf', Buffer.alloc(2048, 1))
     const image = await upload(id, 'image', 'dial.png', 'image/png', PNG)
     const saved = await fetch(`${base}/api/notes/${id}`, {
@@ -102,6 +103,7 @@ describe(`PDF export in ${IMAGE}${PLATFORM ? ` (${PLATFORM})` : ''}`, { timeout:
       body: JSON.stringify({
         title: 'Boiler: settings',
         body: `Café crème, winter 65° https://example.com/boiler and [[attachment:${file.id}]]\n[[attachment:${image.id}]]`,
+        baseRevision: revision,
       }),
     })
     assert.equal(saved.status, 200)
