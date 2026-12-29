@@ -7,6 +7,7 @@ The merge happens when a save is turned down and when the window gets focus. The
 ## Consequences
 
 - Each save carries a `saveId`. The server keeps every one that went through, until its Note is deleted. A save sent as the tab closes never sees its answer, so its stored text could otherwise be merged a second time and bring back lines deleted since. The table is never pruned on purpose: a cut-off would bring that bug back for any text left waiting longer than it.
+- Unsaved text is kept by Note id, so Note ids are never reused (`AUTOINCREMENT`, migration 10). Otherwise text kept for a deleted Note could be merged into a new Note that took its id, with no word that the Note it was typed in had gone.
 - A Clash found after the Note was left (the final save on switching Notes, or a new Note left before the server made it) is settled as Keep both without asking, the same as closing the dialog.
 
 ## Considered Options

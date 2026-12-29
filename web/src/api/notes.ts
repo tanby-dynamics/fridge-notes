@@ -6,6 +6,7 @@ import {
   type NoteSummary,
   type NoteText,
   type SaveOutcome as SharedSaveOutcome,
+  type SaveRequest,
   type SearchResult,
 } from '@fridge-notes/shared'
 import { connection } from './connection'
@@ -78,7 +79,8 @@ export async function saveNote(
   baseRevision: number,
   { keepalive = false, saveId }: SendOptions = {},
 ): Promise<SaveOutcome> {
-  const body = JSON.stringify({ title: text.title, body: text.body, baseRevision, ...(saveId && { saveId }) })
+  const request: SaveRequest = { title: text.title, body: text.body, baseRevision, ...(saveId && { saveId }) }
+  const body = JSON.stringify(request)
   const res = await connection.fetch(`/api/notes/${id}`, {
     method: 'PUT',
     headers: { 'content-type': 'application/json' },

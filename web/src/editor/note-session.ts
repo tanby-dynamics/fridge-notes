@@ -87,15 +87,12 @@ export function createNoteSession({
   // What's typed and not saved yet, kept in the browser until a save goes
   // through, in case the tab closes first (unsaved-text.ts).
   const unsaved = unsavedText(loaded.id, { storage, locks })
-  let saves = 0
-  const saveIdPrefix = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
   const saver = createNoteSaver({
     base: baseOf(loaded),
     send(t, baseRevision, options) {
       // Recorded with the kept text first: the tab may close before the answer comes.
-      const saveId = `${saveIdPrefix}.${++saves}`
-      unsaved.keep(saver.base, latest, { saveId, text: t })
-      return server.send(t, baseRevision, { ...options, saveId })
+      unsaved.keep(saver.base, latest, { saveId: options.saveId, text: t })
+      return server.send(t, baseRevision, options)
     },
     current: () => latest,
     settle: settleOrKeepBoth,

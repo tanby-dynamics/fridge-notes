@@ -1,4 +1,4 @@
-import { INCLUDE_ARCHIVED, noteLinks, ownAttachments } from '@fridge-notes/shared'
+import { INCLUDE_ARCHIVED, noteLinks, ownAttachments, type SaveRequest } from '@fridge-notes/shared'
 import type { FastifyPluginAsync } from 'fastify'
 import type { AttachmentStore } from '../attachments/store.js'
 import type { Note, NotesStore } from '../notes/store.js'
@@ -64,7 +64,7 @@ export function notesRoutes(notes: NotesStore, attachments: AttachmentStore): Fa
     // Note as it is now, which the app merges with by line and saves again.
     // A save sent again with the saveId of one that went through is answered
     // with the Note as it is now, as saved.
-    app.put<{ Params: { id: number }; Body: { title: string | null; body: string; baseRevision: number; saveId?: string } }>(
+    app.put<{ Params: { id: number }; Body: SaveRequest }>(
       '/api/notes/:id',
       { schema: { params: idParams, body: saveBody } },
       async (req, reply) => {

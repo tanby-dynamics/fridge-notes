@@ -114,3 +114,18 @@ describe('what a delete returns: the Note the deleting Device shows next', () =>
     expect(await listIds(app)).toEqual([fresh.id])
   })
 })
+
+describe('a deleted Note’s id', () => {
+  // A Device keeps unsaved text, and its Current note, by Note id: given to
+  // another Note, that text would be merged into it.
+  it('is never given to another Note, even when it was the newest', async () => {
+    const { app } = await startApp()
+    await createNote(app, 'Kept')
+    const newest = await createNote(app, 'Newest')
+
+    const next = (await deleteNote(app, newest)).json()
+    const made = await createNote(app, 'Made after')
+
+    expect([next.id, made]).not.toContain(newest)
+  })
+})

@@ -170,6 +170,27 @@ describe('a Note session', () => {
     expect(server.text).toEqual(note(null, 'milk', 'tea', 'eggs'))
   })
 
+  it('after a save went through but its answer was lost, doesn’t merge with its own text: the typing since is saved once', async () => {
+    const server = fakeServer(note(null, 'milk'))
+    const { session } = open(server)
+    await settled()
+    // The first save reaches the server; its answer never comes back.
+    const send = server.send
+    server.send = async (t, baseRevision, options) => {
+      const outcome = await send(t, baseRevision, options)
+      if (server.sent.length === 1) throw new TypeError('Failed to fetch')
+      return outcome
+    }
+
+    session.edited(note(null, 'milk', 'eggs'))
+    await session.flush()
+    session.edited(note(null, 'milk', 'eggs', 'tea'))
+    await session.flush()
+
+    expect(server.text).toEqual(note(null, 'milk', 'eggs', 'tea'))
+    expect(session.text).toEqual(note(null, 'milk', 'eggs', 'tea'))
+  })
+
   it('keeps both versions of a Clash found by the save as it ends, with no dialog left to ask', async () => {
     const server = fakeServer(note(null, 'milk'))
     // The dialog has gone with the editor: asked now, it would never answer.
