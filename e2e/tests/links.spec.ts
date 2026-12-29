@@ -133,17 +133,12 @@ test('the pill shows a long URL in full, wrapping rather than cut off', async ({
   expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width)
 })
 
-test('the pill sits below the whole sticky header, banner included, over the note column', async ({ page, request }) => {
+test('the pill sits below the whole sticky header, over the note column', async ({ page, request }) => {
   const current = await resetLatestNote(request)
   await saveNote(request, current.id, { title: 'Boiler', body: `Manual: ${URL_TYPED}` })
   await page.goto('/')
   const note = editor(page)
   await expect(note.title).toHaveText('Boiler')
-
-  // Someone else saves: the changed-elsewhere banner shows in the header.
-  await saveNote(request, current.id, { title: 'Boiler', body: `Manual: ${URL_TYPED}` })
-  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-  await expect(page.getByRole('status').filter({ hasText: /changed elsewhere/i })).toBeVisible()
 
   await press(note.root.getByRole('link', { name: URL_TYPED }))
   const pill = page.getByTestId('link-pill')

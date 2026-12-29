@@ -267,7 +267,7 @@ async function notesTitled(request: APIRequestContext, title: string): Promise<R
   return Promise.all(ids.map(async (id) => (await request.get(`/api/notes/${id}`)).json()))
 }
 
-test('Replace if newer replaces a matching Note in place, and a Device that has it open sees it changed elsewhere', async ({
+test('Replace if newer replaces a matching Note in place, and a Device that has it open takes the change on focus', async ({
   page,
   request,
   anotherDevice,
@@ -310,9 +310,7 @@ test('Replace if newer replaces a matching Note in place, and a Device that has 
   expect(replaced.attachments.map((a) => a.filename)).toEqual(['newer.png'])
 
   await regainFocus(page)
-  const banner = page.getByRole('status').filter({ hasText: /changed elsewhere/i })
-  await expect(banner).toBeVisible()
-  await banner.getByRole('button', { name: 'Reload' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Updated with changes from another device' })).toBeVisible()
   await expect(editor(page).root.getByRole('img', { name: 'newer.png' })).toBeVisible()
   await expect(editor(page).root.getByRole('img', { name: 'older.png' })).toHaveCount(0)
 })
