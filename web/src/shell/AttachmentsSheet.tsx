@@ -9,6 +9,7 @@ import { getNote, type Note } from '../api/notes'
 import { KINDS } from '../attachment-kinds'
 import { FilePillLabel } from '../editor/FilePill'
 import { useEscape } from '../use-escape'
+import { Sheet } from './Sheet'
 
 export interface AttachmentsSheetProps {
   noteId: number
@@ -22,8 +23,6 @@ export interface AttachmentsSheetProps {
 export function AttachmentsSheet({ noteId, label, flush, onClose }: AttachmentsSheetProps) {
   const [note, setNote] = useState<Note | null>(null)
   const [failed, setFailed] = useState(false)
-  // Mounted below the screen, then slid into place on the next frame.
-  const [shown, setShown] = useState(false)
 
   useEffect(() => {
     let live = true
@@ -41,68 +40,51 @@ export function AttachmentsSheet({ noteId, label, flush, onClose }: AttachmentsS
     }
   }, [noteId, flush])
 
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => setShown(true))
-    return () => cancelAnimationFrame(frame)
-  }, [])
   useEscape(onClose)
 
   return (
-    <div
-      className={`fixed inset-0 z-50 flex items-end justify-center transition-colors duration-200 sm:items-center sm:p-6 ${shown ? 'bg-black/40' : 'bg-black/0'}`}
-      onClick={onClose}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={`In “${label}”`}
-        className={`max-h-[85dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-white p-4 shadow-2xl dark:bg-stone-900 transition-[translate,opacity] duration-200 sm:rounded-2xl ${
-          shown ? 'translate-y-0 sm:opacity-100' : 'translate-y-full sm:translate-y-0 sm:opacity-0'
-        }`}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="mb-3 flex items-center gap-2">
-          <h2 className="heading min-w-0 flex-1 truncate">In “{label}”</h2>
-          <button type="button" className="rounded-lg px-2 py-1 text-stone-500 dark:text-stone-400" onClick={onClose}>
-            Done
-          </button>
-        </div>
-        {failed ? (
-          <p role="alert" className="py-2 text-sm text-red-700 dark:text-red-400">
-            Couldn’t load the attachments and links. Check the connection and try again.
-          </p>
-        ) : !note ? (
-          <p className="py-2 text-sm text-stone-400 dark:text-stone-500">Loading…</p>
-        ) : (
-          <>
-            {ATTACHMENT_KINDS.map((kind) => {
-              const ofKind = note.attachments.filter((a) => a.kind === kind)
-              const Shown = SHOWN[kind]
-              return (
-                <Section key={kind} title={KINDS[kind].plural} count={ofKind.length}>
-                  <Shown attachments={ofKind} />
-                </Section>
-              )
-            })}
-            <Section title="Links" count={note.links.length}>
-              <ul className="divide-y divide-stone-100 dark:divide-stone-800">
-                {note.links.map((href) => (
-                  <li key={href} className="flex min-w-0 items-center gap-2 py-2.5">
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate font-medium">{new URL(href).host}</span>
-                      <span className="block truncate text-xs text-stone-500 dark:text-stone-400">{href}</span>
-                    </span>
-                    <a href={href} target="_blank" rel="noopener noreferrer" className={OPEN}>
-                      Open
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </Section>
-          </>
-        )}
+    <Sheet label={`In “${label}”`} onBackdropTap={onClose}>
+      <div className="mb-3 flex items-center gap-2">
+        <h2 className="heading min-w-0 flex-1 truncate">In “{label}”</h2>
+        <button type="button" className="rounded-lg px-2 py-1 text-stone-500 dark:text-stone-400" onClick={onClose}>
+          Done
+        </button>
       </div>
-    </div>
+      {failed ? (
+        <p role="alert" className="py-2 text-sm text-red-700 dark:text-red-400">
+          Couldn’t load the attachments and links. Check the connection and try again.
+        </p>
+      ) : !note ? (
+        <p className="py-2 text-sm text-stone-400 dark:text-stone-500">Loading…</p>
+      ) : (
+        <>
+          {ATTACHMENT_KINDS.map((kind) => {
+            const ofKind = note.attachments.filter((a) => a.kind === kind)
+            const Shown = SHOWN[kind]
+            return (
+              <Section key={kind} title={KINDS[kind].plural} count={ofKind.length}>
+                <Shown attachments={ofKind} />
+              </Section>
+            )
+          })}
+          <Section title="Links" count={note.links.length}>
+            <ul className="divide-y divide-stone-100 dark:divide-stone-800">
+              {note.links.map((href) => (
+                <li key={href} className="flex min-w-0 items-center gap-2 py-2.5">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium">{new URL(href).host}</span>
+                    <span className="block truncate text-xs text-stone-500 dark:text-stone-400">{href}</span>
+                  </span>
+                  <a href={href} target="_blank" rel="noopener noreferrer" className={OPEN}>
+                    Open
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </Section>
+        </>
+      )}
+    </Sheet>
   )
 }
 

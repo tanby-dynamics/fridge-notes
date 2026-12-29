@@ -1,6 +1,6 @@
 // The client side of the Attachment API. Its shapes are shared/src/api.ts.
 import { opensInBrowser, type Attachment, type AttachmentKind } from '@fridge-notes/shared'
-import { connection } from './connection'
+import { DISK_FULL_MESSAGE, said, sendWithProgress, type Answer } from './send-with-progress'
 
 /** Where an Attachment's original is served, byte for byte. */
 export const attachmentUrl = (id: number) => `/api/attachments/${id}`
@@ -28,44 +28,26 @@ export class UploadError extends Error {
   override name = 'UploadError'
 }
 
-/**
- * Uploads one file as an Attachment of a Note, reporting progress from 0 to 1.
- * XMLHttpRequest rather than fetch, because only it reports upload progress.
- */
-export function uploadAttachment(
+/** Uploads one file as an Attachment of a Note, reporting progress from 0 to 1. */
+export async function uploadAttachment(
   noteId: number,
   file: File,
   kind: AttachmentKind,
   onProgress: (fraction: number) => void,
 ): Promise<Attachment> {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest()
-    xhr.open('POST', `/api/notes/${noteId}/attachments?kind=${kind}`)
-    xhr.responseType = 'json'
-    xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable) onProgress(e.loaded / e.total)
-    }
-    xhr.onload = () => {
-      connection.report(xhr.status)
-      if (xhr.status === 201) return resolve(xhr.response as Attachment)
-      reject(new UploadError(failureMessage(xhr.status, xhr.response)))
-    }
-    xhr.onerror = () => {
-      connection.report(0)
-      reject(new UploadError('The upload failed: check the connection and try again'))
-    }
-    const form = new FormData()
-    form.append('file', file, file.name)
-    xhr.send(form)
-  })
+  const form = new FormData()
+  form.append('file', file, file.name)
+  const answer = await sendWithProgress(`/api/notes/${noteId}/attachments?kind=${kind}`, form, onProgress)
+  if (!answer) throw new UploadError('The upload failed: check the connection and try again')
+  if (answer.status === 201) return answer.body as Attachment
+  throw new UploadError(failureMessage(answer))
 }
 
-function failureMessage(status: number, body: unknown): string {
-  const said = (key: string) =>
-    typeof body === 'object' && body !== null && key in body ? String((body as Record<string, unknown>)[key]) : null
-  if (status === 507) return 'Not enough space on the server'
-  if (status === 413) return said('message') ?? 'This file is over the upload cap'
+function failureMessage({ status, body }: Answer): string {
+  if (status === 507) return DISK_FULL_MESSAGE
+  if (status === 413) return said(body, 'message') ?? 'This file is over the upload cap'
   if (status === 404) return 'This note was deleted, so the upload stopped'
+  if (status === 409) return 'This note was replaced by a restore, so the upload stopped'
   if (status === 410) return 'The upload took over an hour and was abandoned'
   return `The upload failed (${status})`
 }

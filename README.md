@@ -65,6 +65,8 @@ Here `fridge-notes` is the container's name; with the compose example, `docker c
 0 3 * * * cd /srv/fridge-notes && docker compose exec -T fridge-notes node backup.js /backups/fridge-notes-$(date +\%F).db && find backups -name 'fridge-notes-*.db' -mtime +14 -delete
 ```
 
+**From the app.** Anyone using the app can download a Backup: open the app menu, choose Backup/Restore, then "Download backup". It saves `fridge-notes-YYYY-MM-DD.zip`, holding `notes.json` (every Note, Archived notes included, with its Title, text, times and Attachment details) and each Attachment's original bytes as its own file under `attachments/`. Display variants are left out; they're made again on Restore. It's read from one snapshot while Notes are still being saved, and streamed, so the server needs no extra disk or memory for it. Unlike `backup.js`, it doesn't depend on the schema version, but it's a copy of the Notes, not of the database: use `backup.js` or an offline copy for a full server backup.
+
 > [!WARNING]
 > Don't copy only `fridge-notes.db` out of a running container. Recent saves can still be in `fridge-notes.db-wal`, so the copy can lose writes or be inconsistent. Stop the container first, or use `backup.js`.
 
@@ -87,6 +89,15 @@ docker compose run --rm --no-deps fridge-notes sh -c \
 
 For an offline backup of the whole data directory, put the copied directory's contents back instead, with `cp -a /backups/fridge-notes-2026-01-31/. /data/` in place of the `cp` above.
 
+**From the app.** A Backup downloaded from the app is restored from the app too, on this server or another, while it keeps running: open the app menu, choose Backup/Restore, pick the `.zip`, choose what happens to "Notes that match", and choose "Restore". A backed-up Note matches (is a Duplicate of) a Note already there when both have the same Title, ignoring letter case and spaces at either end, or both are untitled and were created at the same moment. Backed-up Notes keep their creation and last-saved times, so a Restore changes the Latest edited note only if a restored Note really was saved more recently. There are four modes:
+
+- **Keep existing** (selected each time the dialog opens): every backed-up Note that isn't a Duplicate is added; the Duplicates are skipped, and the Notes already there stay as they are.
+- **Replace if newer**: as Keep existing, but where the backed-up Note was saved more recently than the matching Note, it replaces that Note in place: its Title, text, archived state and Attachments become the backed-up ones. A tie keeps the Note already there.
+- **Keep both**: every backed-up Note is added alongside the Notes already there, so a Note that's in both appears twice.
+- **Replace everything**: deletes every Note in the app, Archived notes included, with its Attachments, and leaves only the backed-up ones. It asks first, saying how many Notes will be deleted, and offers "Download a backup first".
+
+The dialog ends with how many backed-up Notes were added, replaced and skipped. A Restore applies completely or not at all: a damaged file, a Backup from a newer version of fridge-notes or a failure partway (a full disk, say) changes no Note. Other Devices can keep saving while it runs. Sending the Backup to the server isn't limited by `MAX_UPLOAD_MB`, but a Restore needs free disk of about twice the Backup's size in the data directory: the zip is kept there as a temporary file (`restore-*.zip.tmp`, deleted when the Restore ends, or at the next start if the server stopped partway) while its Attachments are copied into the database.
+
 **Restoring a pre-migration copy.** A database is upgraded as soon as a newer image starts, and an older image refuses to open it, exiting with this as the `msg` of its last log line (with `restart: unless-stopped`, it keeps restarting until you stop it):
 
 ```
@@ -97,14 +108,14 @@ To go back, set `image:` to the previous tag (say `ghcr.io/tanby-dynamics/fridge
 
 ## Behind a reverse proxy
 
-Each upload is one streamed multipart request of up to `MAX_UPLOAD_MB` (1 GiB by default), so the proxy has to allow large bodies, pass them through without buffering them, and wait for slow uploads.
+Each upload is one streamed multipart request of up to `MAX_UPLOAD_MB` (1 GiB by default), and a Restore sends the whole Backup as one request with no size limit, since a Backup holds every Attachment. So the proxy has to allow bodies of any size, pass them through without buffering them, and wait for slow uploads and for a Restore to finish after its upload.
 
 nginx:
 
 ```nginx
 location / {
     proxy_pass http://127.0.0.1:3000;
-    client_max_body_size 1100m;
+    client_max_body_size 0;  # no limit: a Restore sends the whole Backup
     proxy_request_buffering off;
     proxy_read_timeout 3600s;
     proxy_send_timeout 3600s;
@@ -119,7 +130,7 @@ notes.home.example {
 }
 ```
 
-Anything else: allow request bodies a little over `MAX_UPLOAD_MB`, don't buffer them, and allow requests that run for an hour.
+Anything else: allow request bodies at least as large as your biggest Backup (or turn the limit off), don't buffer them, and allow requests that run for an hour.
 
 ## Development
 

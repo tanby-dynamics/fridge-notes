@@ -6,6 +6,7 @@ import Database from 'better-sqlite3'
 import { mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import yazl from 'yazl'
 import { openDatabase } from '../src/db/database.js'
 import { migrate, type Migration } from '../src/db/migrator.js'
 import { migrations as realMigrations } from '../src/db/migrations/index.js'
@@ -163,6 +164,60 @@ describe('upgrading a database from before Archive', () => {
       expect.objectContaining({ id, archived: false }),
     ])
     expect((await app.inject({ method: 'GET', url: '/api/notes?q=milk' })).json()).toHaveLength(1)
+    expect((await app.inject({ method: 'GET', url: '/api/notes/latest' })).json().id).toBe(id)
+  })
+})
+
+describe('upgrading a database from before Restore', () => {
+  it('keeps every Attachment, its bytes and its Note, and deleting the Note still takes them', async () => {
+    // Schema 6 is the last one where every Attachment row needs a Note (#55).
+    const { dataDir, id } = databaseWithANoteAt(6, (db, noteId) => {
+      const now = new Date().toISOString()
+      const attachment = Number(
+        db
+          .prepare(
+            `INSERT INTO attachments (note_id, kind, filename, mime_type, size, created_at, status)
+             VALUES (?, 'file', 'list.txt', 'text/plain', 5, ?, 'complete')`,
+          )
+          .run(noteId, now).lastInsertRowid,
+      )
+      db.prepare('INSERT INTO attachment_chunks (attachment_id, seq, data) VALUES (?, 0, ?)').run(attachment, Buffer.from('bread'))
+    })
+
+    const { app } = await startApp({ dataDir })
+
+    const [attachment] = (await app.inject({ method: 'GET', url: `/api/notes/${id}` })).json().attachments
+    expect(attachment).toMatchObject({ filename: 'list.txt', size: 5 })
+    expect((await app.inject({ method: 'GET', url: `/api/attachments/${attachment.id}` })).body).toBe('bread')
+    expect((await app.inject({ method: 'DELETE', url: `/api/notes/${id}` })).statusCode).toBe(200)
+    expect((await app.inject({ method: 'GET', url: `/api/attachments/${attachment.id}` })).statusCode).toBe(404)
+    const db = new Database(join(dataDir, DB), { readonly: true })
+    try {
+      expect(db.prepare('SELECT count(*) AS n FROM attachment_chunks').get()).toEqual({ n: 0 })
+    } finally {
+      db.close()
+    }
+  })
+})
+
+describe('upgrading a database from before restored saves', () => {
+  it('counts every existing Note as saved here: it still wins a tie with a restored Note for the Latest edited note', async () => {
+    // Schema 7 is the last one that doesn't know which saves a Restore made.
+    const { dataDir, id } = databaseWithANoteAt(7)
+    const { app } = await startApp({ dataDir })
+    const { createdAt, updatedAt } = (await app.inject({ method: 'GET', url: `/api/notes/${id}` })).json()
+    const zip = await new Promise<Buffer>((resolve) => {
+      const z = new yazl.ZipFile()
+      const notes = [{ title: 'Tied', body: '', createdAt, updatedAt, archived: false, attachments: [] }]
+      z.addBuffer(Buffer.from(JSON.stringify({ version: 1, createdAt: updatedAt, notes })), 'notes.json')
+      z.end()
+      const parts: Buffer[] = []
+      z.outputStream.on('data', (p: Buffer) => parts.push(p)).on('end', () => resolve(Buffer.concat(parts)))
+    })
+
+    const res = await app.inject({ method: 'POST', url: '/api/restore?mode=keep-both', headers: { 'content-type': 'application/zip' }, payload: zip })
+
+    expect(res.json()).toMatchObject({ added: 1 })
     expect((await app.inject({ method: 'GET', url: '/api/notes/latest' })).json().id).toBe(id)
   })
 })

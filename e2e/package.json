@@ -12,6 +12,8 @@
   "devDependencies": {
     "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",
-    "pdfjs-dist": "^6.5.438"
+    "@types/yauzl": "^3.4.0",
+    "pdfjs-dist": "^6.5.438",
+    "yauzl": "^3.4.0"
   }
 }

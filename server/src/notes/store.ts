@@ -60,6 +60,40 @@ export interface NotesStore {
    * the unarchiving Device to stay on. undefined when there's no such Note.
    */
   unarchive(id: number): Note | undefined
+  /** Every Note, Archived notes included, oldest first: what a Restore compares backed-up Notes with. */
+  all(): Note[]
+  /**
+   * Adds a Note from a Backup, keeping its creation and save times: a Restore
+   * isn't an edit. Synchronous, for a Restore's final transaction; returns the
+   * new Note's id. An archived one is archived as of now.
+   */
+  addRestored(note: RestoredNote): number
+  /**
+   * Deletes every Note but `keep`, Archived notes included, with its
+   * Attachments and search row: how a Replace everything Restore clears out
+   * the Notes there. Synchronous, for the Restore's final transaction; it
+   * doesn't hand the freed space back, so the caller calls reclaimSpace once
+   * that has committed. Returns how many it deleted.
+   */
+  deleteAllBut(keep: readonly number[]): number
+  /**
+   * Replaces a Note in place with one from a Backup (Replace if newer): same
+   * id and creation time, the backed-up Title, text, save time and archived
+   * state, and its revision goes up so a Device that has it open sees it
+   * changed elsewhere. Only while the Note is there and was last saved before
+   * the backed-up one; otherwise false, and no change. Its Attachments are the
+   * Attachment store's to replace. Synchronous, for a Restore's final
+   * transaction.
+   */
+  replaceRestored(id: number, note: Omit<RestoredNote, 'createdAt'>): boolean
+}
+
+/** A Note as a Restore adds it. */
+export interface RestoredNote extends NoteText {
+  /** ISO 8601, UTC, kept exactly. */
+  createdAt: string
+  updatedAt: string
+  archived: boolean
 }
 
 
@@ -84,6 +118,14 @@ const toNote = (row: NoteRow): Note => ({
   archived: row.archived_at !== null,
 })
 
+/**
+ * Every Note, Archived notes included, oldest first, read on `db`: a Backup's
+ * own snapshot connection, which the store (bound to the app's) can't use.
+ */
+export function readNotesForBackup(db: Db): Note[] {
+  return db.prepare<[], NoteRow>('SELECT * FROM notes ORDER BY id').all().map(toNote)
+}
+
 export interface NotesStoreOptions {
   /** Shared with the Attachment store, which reindexes a Note when an upload completes. */
   searchIndex?: SearchIndex
@@ -99,14 +141,24 @@ export function createNotesStore(
   const insertNote = db.prepare<[string, string], NoteRow>(
     `INSERT INTO notes (title, body, created_at, updated_at) VALUES (NULL, '', ?, ?) RETURNING *`,
   )
+  const insertRestored = db.prepare<[string | null, string, string, string, string | null], { id: number }>(
+    `INSERT INTO notes (title, body, created_at, updated_at, archived_at, restored) VALUES (?, ?, ?, ?, ?, 1) RETURNING id`,
+  )
+  // An archived Note that stays archived keeps when it was archived.
+  const replaceWithRestored = db.prepare<[string | null, string, string, number, string, number, string]>(
+    `UPDATE notes SET title = ?, body = ?, updated_at = ?, revision = revision + 1, restored = 1,
+       archived_at = CASE WHEN ? THEN coalesce(archived_at, ?) ELSE NULL END
+     WHERE id = ? AND updated_at < ?`,
+  )
   const updateNote = db.prepare<[string | null, string, string, number], NoteRow>(
-    `UPDATE notes SET title = ?, body = ?, updated_at = ?, revision = revision + 1
+    `UPDATE notes SET title = ?, body = ?, updated_at = ?, revision = revision + 1, restored = 0
      WHERE id = ? RETURNING *`,
   )
 
   // The Latest edited note: saved or created most recently (updated_at starts
-  // as created_at), and never an Archived note.
-  const LATEST_EDITED_FIRST = 'ORDER BY updated_at DESC, id DESC'
+  // as created_at), and never an Archived note. A Note whose save time came
+  // from a Backup loses a tie with one saved here (migration 8).
+  const LATEST_EDITED_FIRST = 'ORDER BY updated_at DESC, restored ASC, id DESC'
   const selectLatestEdited = db.prepare<[], NoteRow>(
     `SELECT * FROM notes WHERE archived_at IS NULL ${LATEST_EDITED_FIRST} LIMIT 1`,
   )
@@ -120,6 +172,10 @@ export function createNotesStore(
   const unarchiveNoteRow = db.prepare<[number], NoteRow>('UPDATE notes SET archived_at = NULL WHERE id = ? RETURNING *')
   // Its Attachments, their chunks (and Image variants) go by ON DELETE CASCADE.
   const deleteNoteRow = db.prepare<[number]>('DELETE FROM notes WHERE id = ?')
+  // A Restore's staged Attachments belong to no Note yet, so they stay.
+  const deleteNoteRowsBut = db.prepare<[string], { id: number }>(
+    'DELETE FROM notes WHERE id NOT IN (SELECT value FROM json_each(?)) RETURNING id',
+  )
 
   // The head of the body is plenty for a one-line preview. The Note's
   // complete Attachments decide which of its tokens count.
@@ -189,7 +245,36 @@ export function createNotesStore(
     return latestEdited()
   })
 
+  // The Note and its search row are added together.
+  const addRestored = db.transaction(({ title, body, createdAt, updatedAt, archived }: RestoredNote): number => {
+    const { id } = insertRestored.get(normaliseTitle(title), body, createdAt, updatedAt, archived ? now().toISOString() : null)!
+    searchIndex.reindex(id)
+    return id
+  })
+
+  // The Notes and their search rows go together.
+  const deleteAllBut = db.transaction((keep: readonly number[]): number => {
+    const deleted = deleteNoteRowsBut.all(JSON.stringify(keep))
+    for (const { id } of deleted) searchIndex.remove(id)
+    return deleted.length
+  })
+
+  // The Note and its search row change together.
+  const replaceRestored = db.transaction(
+    (id: number, { title, body, updatedAt, archived }: Omit<RestoredNote, 'createdAt'>): boolean => {
+      const stamp = now().toISOString()
+      const { changes } = replaceWithRestored.run(normaliseTitle(title), body, updatedAt, archived ? 1 : 0, stamp, id, updatedAt)
+      if (changes === 0) return false
+      searchIndex.reindex(id)
+      return true
+    },
+  )
+
   return {
+    all: () => readNotesForBackup(db),
+    deleteAllBut: (keep) => deleteAllBut(keep),
+    replaceRestored: (id, note) => replaceRestored(id, note),
+    addRestored: (note) => addRestored(note),
     latestEdited: () => latestEdited(),
     create: () => create(),
     list: (options) => list(options),

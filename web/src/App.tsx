@@ -1,9 +1,11 @@
+import { RESTORE_MODE_RULES } from '@fridge-notes/shared'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createNote, getLatestNote, getNote, unarchiveNote, type Note } from './api/notes'
 import { CurrentNote } from './CurrentNote'
 import { creatingNote, existingNote, madeNote, type PendingNote } from './pending-note'
 import { loadDeviceNote, rememberNote } from './remembered-note'
 import { AppMenu } from './shell/AppMenu'
+import { BackupRestoreDialog } from './shell/BackupRestoreDialog'
 import { Drawer } from './shell/Drawer'
 import { noteMenuItems } from './shell/note-menu-items'
 import { NotesList } from './shell/NotesList'
@@ -50,7 +52,7 @@ export function App() {
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
-  // A modal opened from the ⋯ menu, such as "Delete this note?".
+  // A modal opened from the ⋯ menu, such as "Delete this note?", or from the app menu (Backup/Restore).
   const [dialog, setDialog] = useState<ReactNode>(null)
   const openDialog = useCallback(
     (render: (close: () => void) => ReactNode) => setDialog(render(() => setDialog(null))),
@@ -186,6 +188,20 @@ export function App() {
           onThemeChange={setTheme}
           showArchived={list.showArchived}
           onShowArchivedChange={list.setShowArchived}
+          onBackupRestore={() => {
+            // On a phone the menu is in the drawer; the dialog replaces it, as opening a Note does.
+            setDrawerOpen(false)
+            openDialog((close) => (
+              <BackupRestoreDialog
+                onClose={close}
+                onRestored={(mode) => {
+                  // Replace everything deleted the Current note: show the Latest edited note, as after a Delete.
+                  if (RESTORE_MODE_RULES[mode].deletesEverything) loadDeviceNote().then(showNote, (err: unknown) => setError(String(err)))
+                  else refreshList()
+                }}
+              />
+            ))
+          }}
         />
       }
     />

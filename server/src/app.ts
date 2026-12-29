@@ -10,9 +10,11 @@ import { openUpgradedDatabase } from './db/upgrade.js'
 import { createAttachmentStore } from './attachments/store.js'
 import { diskFullAware } from './http/errors.js'
 import { attachmentRoutes } from './http/attachments.js'
+import { backupRoutes } from './http/backup.js'
 import { healthRoutes } from './http/health.js'
 import { notesRoutes } from './http/notes.js'
 import { pdfRoutes } from './http/pdf.js'
+import { restoreRoutes } from './http/restore.js'
 import { DEFAULT_WEB_ROOT, webRoutes } from './http/web.js'
 import { createNotesStore } from './notes/store.js'
 import { createPdfExporter, type Clock } from './pdf/exporter.js'
@@ -84,6 +86,8 @@ export async function buildApp(
   await app.register(notesRoutes(notes, attachments))
   await app.register(pdfRoutes(notes, attachments, exporter, loadPrinter()))
   await app.register(attachmentRoutes(attachments, { maxUploadMb: config.maxUploadMb }))
+  await app.register(backupRoutes({ dataDir: config.dataDir }))
+  await app.register(restoreRoutes({ dataDir: config.dataDir, db, notes, attachments }))
   await app.register(webRoutes(webRoot))
 
   const disk = statfsSync(config.dataDir)

@@ -47,9 +47,13 @@ function assertWritable(dataDir: string) {
   }
 }
 
-/** SQLite's SQLITE_FULL: the disk (or the database's size limit) is full. better-sqlite3 names its result codes. */
+/**
+ * The disk is full: SQLite's SQLITE_FULL (the disk, or the database's size
+ * limit; better-sqlite3 names its result codes), or the filesystem's ENOSPC
+ * (a Restore's temporary file).
+ */
 export const isDiskFull = (err: unknown): boolean =>
-  typeof err === 'object' && err !== null && 'code' in err && err.code === 'SQLITE_FULL'
+  typeof err === 'object' && err !== null && 'code' in err && (err.code === 'SQLITE_FULL' || err.code === 'ENOSPC')
 
 /** "writable", and by whom when the platform says: the image runs as uid 1000. */
 export function writableByUs(): string {
