@@ -3,7 +3,8 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createNote, getLatestNote, getNote, unarchiveNote, type Note } from './api/notes'
 import { CurrentNote } from './CurrentNote'
 import { creatingNote, existingNote, madeNote, type PendingNote } from './pending-note'
-import { loadDeviceNote, rememberNote } from './remembered-note'
+import { discardStoredTexts } from './editor/unsaved-text'
+import { loadDeviceNote, rememberedNoteId, rememberNote } from './remembered-note'
 import { AppMenu } from './shell/AppMenu'
 import { BackupRestoreDialog } from './shell/BackupRestoreDialog'
 import { Drawer } from './shell/Drawer'
@@ -26,6 +27,9 @@ interface EditorSession {
   /** It's an Archived note, as this Device last heard: when loaded, after Unarchive here, or at a focus check. */
   archived: boolean
 }
+
+/** Said when a Note is found deleted elsewhere with typing in it unsaved. */
+const DELETED_ELSEWHERE = 'This note was deleted elsewhere, so what you typed in it couldn’t be saved.'
 
 /** A session showing a Note the server already has, in the editor `editorKey`. */
 const existingSession = (editorKey: number, note: Note): EditorSession => ({
@@ -60,8 +64,11 @@ export function App() {
   )
 
   useEffect(() => {
+    const remembered = rememberedNoteId()
     loadDeviceNote().then(
       (note) => {
+        // The Note this Device remembers is gone. Typing a tab left unsaved in it can't be saved now.
+        if (remembered !== null && remembered !== note.id && discardStoredTexts(remembered)) showMessage(DELETED_ELSEWHERE)
         rememberNote(note.id)
         // An Archived note still exists, so a Device that remembers one keeps showing it.
         setSession(existingSession(++editorKeys.current, note))
@@ -69,7 +76,7 @@ export function App() {
       (err: unknown) => setError(String(err)),
     )
     refreshList()
-  }, [refreshList])
+  }, [refreshList, showMessage])
 
   const showNote = useCallback(
     (note: Note) => {
@@ -146,7 +153,7 @@ export function App() {
       (latest) => {
         if (editorKeys.current !== editorKey) return
         showNote(latest)
-        showMessage('This note was deleted elsewhere, so what you typed in it couldn’t be saved.')
+        showMessage(DELETED_ELSEWHERE)
       },
       (err: unknown) =>
         setActionError(`This note was deleted elsewhere, and loading the Latest edited note failed: ${String(err)}`),
