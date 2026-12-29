@@ -5,6 +5,11 @@
 // the server's copy by line, shows the merge in the editor and saves that,
 // again and again until a save goes through.
 //
+// Each save goes with a saveId. One whose answer was lost may still have gone
+// through, so it's sent again, by the same saveId, before the next save from
+// that base: sent as a new save, it would be refused, and the editor's text
+// merged with itself.
+//
 // catchUp is the one place that merges a server copy into the editor and
 // saves the result. A refused save goes through it, and so can anything else
 // that learns of a newer copy.
@@ -28,11 +33,24 @@ export type SettleClashes = (merge: NoteMerge) => Choices | Promise<Choices>
 /** Every Clash kept both: what closing the Clash dialog does, and what's done with no way to ask. */
 export const keepBoth: SettleClashes = () => 'both'
 
+/** A save as the saver sends it: always named by a saveId. */
+export type NamedSendOptions = SendOptions & { saveId: string }
+
+// This page's own part of each saveId, so no two pages' saves share one.
+const thisPage = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+let saveIds = 0
+const newSaveId = () => `${thisPage}.${++saveIds}`
+
 export interface NoteSaverOptions {
   /** What the first save starts from: the Note as it was loaded. */
   base: SaveBase
-  /** Sends one save, started from `baseRevision` (api/notes.ts NoteServer). */
-  send(text: NoteText, baseRevision: number, options: SendOptions): Promise<SaveOutcome>
+  /**
+   * Sends one save, started from `baseRevision` (api/notes.ts NoteServer),
+   * named by `options.saveId`. A save whose answer never came (it threw)
+   * may have gone through: it's sent again, with the same saveId, before
+   * anything else is sent from that base.
+   */
+  send(text: NoteText, baseRevision: number, options: NamedSendOptions): Promise<SaveOutcome>
   /** What the editor holds now: mine, in a merge. */
   current(): NoteText
   /**
@@ -64,13 +82,31 @@ export interface NoteSaver {
 
 export function createNoteSaver({ base: loaded, send, current, show, settle = keepBoth }: NoteSaverOptions): NoteSaver {
   let base = loaded
+  // The last save sent whose answer never came, from the base revision it named.
+  let unanswered: { text: NoteText; revision: number; saveId: string } | undefined
 
   const saver: NoteSaver = {
     get base() {
       return base
     },
     async save(text, options = {}) {
-      const outcome = await send(text, base.revision, options)
+      if (unanswered?.revision === base.revision) {
+        // It may have gone through. Sent again, the server says which: saved
+        // (now, or before), and the Note moved on from the base by exactly
+        // that save; or refused, and it never went through.
+        const again = unanswered
+        const outcome = await send(again.text, again.revision, { ...options, saveId: again.saveId })
+        unanswered = undefined
+        if ('stale' in outcome) return saver.catchUp(outcome.stale, options)
+        const moved = outcome.saved.revision === again.revision + 1
+        base = moved ? baseOf(outcome.saved) : { text: textOf(again.text), revision: again.revision + 1 }
+        if (outcome.saved.revision > base.revision) return saver.catchUp(outcome.saved, options)
+        if (sameText(text, base.text)) return outcome.saved
+      }
+      const saveId = newSaveId()
+      unanswered = { text, revision: base.revision, saveId }
+      const outcome = await send(text, base.revision, { ...options, saveId })
+      unanswered = undefined
       if ('stale' in outcome) return saver.catchUp(outcome.stale, options)
       base = baseOf(outcome.saved)
       return outcome.saved
