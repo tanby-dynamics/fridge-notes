@@ -12,6 +12,7 @@ import { getNote, saveNote, HttpError, type Note } from './api/notes'
 import { createAutosaver } from './editor/autosave'
 import { ArchivedNotice } from './editor/ArchivedNotice'
 import { useFocusCheck } from './editor/changed-elsewhere'
+import { useClashQuestion } from './editor/ClashDialog'
 import { createNoteSaver } from './editor/note-saver'
 import { NoteEditor, type NoteEditorHandle } from './editor/NoteEditor'
 import { mergeStoredTexts, unsavedText } from './editor/unsaved-text'
@@ -73,6 +74,8 @@ export function CurrentNote({
   const updatedElsewhere = useRef(onUpdatedElsewhere)
   updatedElsewhere.current = onUpdatedElsewhere
   const editor = useRef<NoteEditorHandle>(null)
+  // A merge with Clashes asks which version to keep; typing waits meanwhile.
+  const clashes = useClashQuestion()
   // True while a merge goes into the editor: the saver saves it itself.
   const showingMerge = useRef(false)
   const loaded = useRef(note)
@@ -85,6 +88,7 @@ export function CurrentNote({
       loaded: loaded.current,
       send: (t, baseRevision, options) => saveNote(id, t, baseRevision, options),
       current: () => latest.current,
+      settle: clashes.settle,
       show(merged, lineOfMine, serverCopy) {
         showingMerge.current = true
         try {
@@ -155,7 +159,7 @@ export function CurrentNote({
         }
       })
     return { saver, autosaver, change, takeIn, mergeStored }
-  }, [id, onSaved])
+  }, [id, onSaved, clashes.settle])
   const autosaver = saving?.autosaver ?? null
 
   // Archiving elsewhere isn't a save: it's found at the same focus check.
@@ -250,8 +254,10 @@ export function CurrentNote({
           autofocus={autofocus}
           linkPillSlot={linkPillSlot}
           insertMenuSlot={insertMenuSlot}
+          paused={clashes.asking}
         />
       </main>
+      {clashes.dialog}
     </div>
   )
 }

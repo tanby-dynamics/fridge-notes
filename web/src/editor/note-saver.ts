@@ -35,7 +35,11 @@ export interface NoteSaverOptions {
    * `serverCopy` is the Note merged with, for its Attachments.
    */
   show(merged: NoteText, lineOfMine: (line: number) => number, serverCopy: Note): void
-  /** Settles a merge's Clashes. Until there's a way to ask, every Clash is Keep both. */
+  /**
+   * Settles a merge's Clashes, such as by asking (ClashDialog.tsx). It runs
+   * after `current()` is read and before `show`, so typing must wait while it
+   * does. Without one, every Clash is Keep both.
+   */
   settle?: SettleClashes
 }
 

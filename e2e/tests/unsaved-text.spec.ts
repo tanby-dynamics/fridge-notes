@@ -74,6 +74,32 @@ test('a save refused as the tab closed is merged in the next time the Note is op
   await expect.poll(async () => (await latestNote(request)).body).toBe(`tea\nmilk\n${typed}`)
 })
 
+test('a Clash between kept typing and the server’s copy asks which version to keep', async ({ page, request }) => {
+  const { id } = await latestNote(request)
+  await saveNote(request, id, { title: null, body: 'milk' })
+  await page.goto('/')
+  await expect(editor(page).paragraphs).toHaveText(['milk'])
+
+  await stopServer(page)
+  await editor(page).paragraphs.last().click()
+  await page.keyboard.press('Home')
+  await page.keyboard.type('oat ')
+  await expect(overlay(page)).toBeVisible()
+  // Before the tab closes: the save it sends as it goes can get past the outage.
+  await saveNote(request, id, { title: null, body: 'soy milk' })
+  await page.close()
+
+  const reopened = await page.context().newPage()
+  await reopened.goto('/')
+  const dialog = reopened.getByRole('dialog', { name: 'Which version to keep?' })
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('group').first().getByRole('button', { name: 'Keep mine' }).click()
+
+  await expect(dialog).toBeHidden()
+  await expect(editor(reopened).paragraphs).toHaveText(['oat milk'])
+  await expect.poll(async () => (await latestNote(request)).body).toBe('oat milk')
+})
+
 test('typing kept for a Note deleted since is thrown away, saying so', async ({ page, request }) => {
   const made = await (await request.post('/api/notes')).json()
   await saveNote(request, made.id, { title: unique('Doomed'), body: 'milk' })
