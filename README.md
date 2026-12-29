@@ -108,6 +108,8 @@ To go back, set `image:` to the previous tag (say `ghcr.io/tanby-dynamics/fridge
 
 ## Behind a reverse proxy
 
+Serving fridge-notes over HTTPS is recommended. On a phone or computer with the same Note open in more than one tab, typing that hasn't been saved yet is shared out between the tabs safely only over HTTPS (or `localhost`). Over plain `http://`, a tab the browser has put to sleep in the background can't speak up for its unsaved typing, so that typing can end up saved twice. A reverse proxy is the easy way to get HTTPS: Caddy, below, sets it up by itself for a real domain name, or with `tls internal` for a name that only exists on your network.
+
 Each upload is one streamed multipart request of up to `MAX_UPLOAD_MB` (1 GiB by default), and a Restore sends the whole Backup as one request with no size limit, since a Backup holds every Attachment. So the proxy has to allow bodies of any size, pass them through without buffering them, and wait for slow uploads and for a Restore to finish after its upload.
 
 nginx:
