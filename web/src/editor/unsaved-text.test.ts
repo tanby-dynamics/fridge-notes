@@ -352,6 +352,25 @@ describe('unsaved text kept in the browser', () => {
     })
   })
 
+  it('isn’t merged in twice when the save of its merge went through but the answer was lost', async () => {
+    const storage = deviceStorage()
+    const server = fakeServer(note(null, 'milk'))
+    closedTab(7, storage).keep(baseOf(server.note), note(null, 'milk', 'eggs'))
+    server.savedElsewhere(note(null, 'milk', 'tea'))
+    // The merge's save reaches the server; its answer never comes back.
+    const lost = async (t: NoteText, baseRevision: number, options?: SendOptions): Promise<SaveOutcome> => {
+      await server.send(t, baseRevision, options)
+      throw new TypeError('Failed to fetch')
+    }
+    await expect(mergeStoredTexts(7, { storage, locks: locks.tab(), server: { getNote: server.getNote, send: lost } })).rejects.toThrow('fetch')
+    expect(server.text).toEqual(note(null, 'milk', 'tea', 'eggs'))
+
+    await mergeStoredTexts(7, { storage, locks: locks.tab(), server })
+
+    expect(server.text).toEqual(note(null, 'milk', 'tea', 'eggs'))
+    expect(storage.keys).toEqual([])
+  })
+
   describe('with a Clash', () => {
     const clashing = () => {
       const storage = deviceStorage()

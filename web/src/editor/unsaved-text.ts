@@ -328,12 +328,15 @@ export interface MergeStoredOptions extends UnsavedTextOptions {
  * Merges one stored copy into the Note on the server, `server` its copy as
  * last seen (undefined before it's fetched), and saves the merge, as a live
  * editor holding the copy's text would. Resolves with the Note as saved.
+ * Each save of the merge is recorded in the copy, by `keep`, before it's
+ * sent, so one whose answer is lost isn't merged in again from the old base.
  */
 async function mergeCopy(
   { base, mine, sent }: Stored,
   server: Note | undefined,
   note: NoteServer,
   settle: SettleClashes,
+  keep: (copy: Omit<Stored, 'keptAt'>) => void,
 ): Promise<Note> {
   let from = base
   if (sent) {
@@ -348,7 +351,10 @@ async function mergeCopy(
   let text = mine
   const saver = createNoteSaver({
     base: from,
-    send: (t, baseRevision) => note.send(t, baseRevision),
+    send(t, baseRevision, options) {
+      keep({ base: saver.base, mine: text, sent: { saveId: options.saveId, text: textOf(t) } })
+      return note.send(t, baseRevision, options)
+    },
     current: () => text,
     show: (merge) => void (text = merge.text),
     settle,
@@ -377,7 +383,9 @@ export async function mergeStoredTexts(
         // Read again, now it's held: another tab may have merged it meanwhile.
         const stored = read(storage, key)
         if (!stored) return
-        server = await mergeCopy(stored, server, note, settle)
+        const keep = (copy: Omit<Stored, 'keptAt'>) =>
+          attempt(() => storage.setItem(key, JSON.stringify({ ...copy, keptAt: stored.keptAt } satisfies Stored)), undefined)
+        server = await mergeCopy(stored, server, note, settle, keep)
         merged = true
         attempt(() => storage.removeItem(key), undefined)
       })
