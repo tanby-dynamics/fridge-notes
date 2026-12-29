@@ -1,8 +1,7 @@
 import type { NoteText } from '@fridge-notes/shared'
 import { describe, expect, it } from 'vitest'
 import type { Note, SaveOutcome } from '../api/notes'
-import { mergeNote } from '../note-text/merge'
-import { createNoteSaver, type NoteSaverOptions } from './note-saver'
+import { baseOf, createNoteSaver, type NoteSaverOptions } from './note-saver'
 
 const note = (title: string | null, ...lines: string[]): NoteText => ({ title, body: lines.join('\n') })
 
@@ -46,10 +45,10 @@ function setUp(server: ReturnType<typeof fakeServer>, options: Partial<NoteSaver
   const shown: Array<{ text: NoteText; lineOfMine: (line: number) => number }> = []
   const editor = { text: { title: server.note.title, body: server.note.body } as NoteText }
   const saver = createNoteSaver({
-    loaded: server.note,
+    base: baseOf(server.note),
     send: server.send,
     current: () => editor.text,
-    show: (text, lineOfMine) => {
+    show: ({ text, lineOfMine }) => {
       shown.push({ text, lineOfMine })
       editor.text = text
     },
@@ -135,15 +134,6 @@ describe('a Note saver', () => {
     expect(server.note).toMatchObject(note(null, 'oat milk'))
   })
 
-  it('lends its way of settling Clashes to other merges of the Note, Keep both unless told otherwise', async () => {
-    const merge = mergeNote(note(null, 'milk'), note(null, 'oat milk'), note(null, 'soy milk'))
-    const told = setUp(fakeServer(note(null, 'milk')), { settle: () => 'theirs' }).saver
-    const untold = setUp(fakeServer(note(null, 'milk'))).saver
-
-    expect(await told.settle(merge)).toBe('theirs')
-    expect(await untold.settle(merge)).toBe('both')
-  })
-
   it('merges again when someone else saved while the merge was on its way', async () => {
     const server = fakeServer(note(null, 'milk'))
     const send = server.send
@@ -204,5 +194,24 @@ describe('a Note saver', () => {
     await saver.save(editor.text)
 
     expect(server.note).toMatchObject(note('Plan', 'from the Backup', 'typed after'))
+  })
+
+  it('takes in what changed in the editor while a Clash was being settled, such as an upload finishing', async () => {
+    const server = fakeServer(note(null, 'milk', 'uploading'))
+    const { saver, shown, editor } = setUp(server, {
+      settle: async () => {
+        // Typing waits, but the upload finishes and puts its Attachment's token in.
+        editor.text = note(null, 'oat milk', '[[attachment:9]]')
+        return 'mine' as const
+      },
+    })
+    server.savedElsewhere(note(null, 'soy milk', 'uploading', 'tea'))
+
+    editor.text = note(null, 'oat milk', 'uploading')
+    await saver.save(editor.text)
+
+    expect(server.note).toMatchObject(note(null, 'oat milk', '[[attachment:9]]', 'tea'))
+    // The cursor's line is followed from what the editor holds now.
+    expect([1, 2].map(shown[0]!.lineOfMine)).toEqual([1, 2])
   })
 })

@@ -13,6 +13,9 @@ import type { NoteText } from '@fridge-notes/shared'
 /** How a Clash is settled: keep my version, theirs, or both (theirs, then mine). */
 export type Settle = 'mine' | 'theirs' | 'both'
 
+/** How a merge's Clashes are settled: one choice for all, or one per Clash, in the order of `clashes`. */
+export type Choices = Settle | readonly Settle[]
+
 /**
  * Where both sides changed the same thing differently, with both versions.
  * In the body, either side's lines can be empty, where that side deleted them.
@@ -32,7 +35,7 @@ export interface NoteMerge {
    * per Clash, in the order of `clashes`. Settling a Title Clash as Both keeps
    * their Title and puts mine in as the first line of the body.
    */
-  settle(choices: Settle | readonly Settle[]): NoteText
+  settle(choices: Choices): NoteText
   /**
    * Where one of my lines is in the text `settle(choices)` gives, so the
    * cursor can stay on its line. Lines count as the editor does: 0 is the
@@ -40,7 +43,7 @@ export interface NoteMerge {
    * is followed to their version of it. A line of mine that's gone goes to the
    * line that now follows it, or the last line when none does.
    */
-  lineOfMine(choices: Settle | readonly Settle[], line: number): number
+  lineOfMine(choices: Choices, line: number): number
 }
 
 /**
@@ -214,7 +217,7 @@ export function mergeNote(base: NoteText, mine: NoteText, theirs: NoteText): Not
    * The settled Note and, for each of its lines (0 the Title), the line of
    * mine it is, counted the same way, or null for one only they have.
    */
-  const settleLines = (choices: Settle | readonly Settle[]) => {
+  const settleLines = (choices: Choices) => {
     const choiceAt = (index: number) => (typeof choices === 'string' ? choices : choices[index]!)
     const offset = titleClash ? 1 : 0
     const lines: string[] = []

@@ -1,6 +1,6 @@
 // Notes store: the one module that reads and writes Notes. It keeps no Current
 // note: each Device remembers its own, falling back to the Latest edited note.
-import { normaliseTitle, type ListOptions, type NoteSummary, type NoteText, type SearchResult } from '@fridge-notes/shared'
+import { normaliseTitle, type ListOptions, type SaveOutcome, type NoteSummary, type NoteText, type SearchResult } from '@fridge-notes/shared'
 import { reclaimSpace, type Db } from '../db/database.js'
 import { OWN_ATTACHMENT_IDS, ownAttachmentIds } from '../note-text/own-attachments.js'
 import { previewOf } from '../note-text/preview.js'
@@ -36,9 +36,11 @@ export interface NotesStore {
    * Saves the Title and body, started from `baseRevision`. When the Note has
    * moved on since then, the save is refused and nothing changes: the Note as
    * it is now comes back as `stale`, for the Device to merge with (ADR 0005).
+   * A save named by a `saveId` the Note has been through already changes
+   * nothing either, and comes back `saved` with the Note as it is now.
    * undefined when there's no such Note.
    */
-  save(id: number, content: NoteText, baseRevision: number): SaveResult | undefined
+  save(id: number, content: NoteText, baseRevision: number, saveId?: string): SaveOutcome<Note> | undefined
   /**
    * The Notes matching what someone typed (every word must start a word in the
    * Title, body or an Attachment's filename), newest created first. Archived
@@ -93,8 +95,6 @@ export interface NotesStore {
   replaceRestored(id: number, note: Omit<RestoredNote, 'createdAt'>): boolean
 }
 
-/** A save that went through, or one refused because the Note had changed since its base revision. */
-export type SaveResult = { saved: Note } | { stale: Note }
 
 /** A Note as a Restore adds it. */
 export interface RestoredNote extends NoteText {
@@ -164,6 +164,11 @@ export function createNotesStore(
      WHERE id = ? AND revision = ? RETURNING *`,
   )
 
+  const selectSaveId = db.prepare<[string, number], { save_id: string }>(
+    'SELECT save_id FROM save_ids WHERE save_id = ? AND note_id = ?',
+  )
+  const insertSaveId = db.prepare<[string, number]>('INSERT OR IGNORE INTO save_ids (save_id, note_id) VALUES (?, ?)')
+
   // The Latest edited note: saved or created most recently (updated_at starts
   // as created_at), and never an Archived note. A Note whose save time came
   // from a Backup loses a tie with one saved here (migration 8).
@@ -226,15 +231,23 @@ export function createNotesStore(
   })
 
   // The Note and its search row change together, or not at all.
-  const save = db.transaction((id: number, { title, body }: NoteText, baseRevision: number): SaveResult | undefined => {
-    const row = updateNote.get(normaliseTitle(title), body, now().toISOString(), id, baseRevision)
-    if (!row) {
-      const current = selectNote.get(id)
-      return current && { stale: toNote(current) }
-    }
-    searchIndex.reindex(id)
-    return { saved: toNote(row) }
-  })
+  const save = db.transaction(
+    (id: number, { title, body }: NoteText, baseRevision: number, saveId?: string): SaveOutcome<Note> | undefined => {
+      // Sent again: it went through the first time.
+      if (saveId !== undefined && selectSaveId.get(saveId, id)) {
+        const current = selectNote.get(id)
+        return current && { saved: toNote(current) }
+      }
+      const row = updateNote.get(normaliseTitle(title), body, now().toISOString(), id, baseRevision)
+      if (!row) {
+        const current = selectNote.get(id)
+        return current && { stale: toNote(current) }
+      }
+      if (saveId !== undefined) insertSaveId.run(saveId, id)
+      searchIndex.reindex(id)
+      return { saved: toNote(row) }
+    },
+  )
 
   const latestEdited = db.transaction((): Note => {
     const row = selectLatestEdited.get()
@@ -294,7 +307,7 @@ export function createNotesStore(
       const row = selectNote.get(id)
       return row && toNote(row)
     },
-    save: (id, content, baseRevision) => save(id, content, baseRevision),
+    save: (id, content, baseRevision, saveId) => save(id, content, baseRevision, saveId),
     delete(id) {
       const after = remove(id)
       // Freed pages go back to the filesystem, after the transaction has committed.

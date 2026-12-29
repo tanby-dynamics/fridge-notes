@@ -22,7 +22,7 @@ import { LinkPill } from './LinkPill'
 import { Links } from './links'
 import { ListParagraph } from './lists'
 import { PasteFlattening } from './paste'
-import { showMerge } from './show-merge'
+import { showMerge, type MergeToShow } from './show-merge'
 import { Title } from './title'
 import { UploadPasteAndDrop } from './upload-paste-drop'
 import { insertUploads, UploadNode, type UploadTarget } from './uploads'
@@ -51,11 +51,10 @@ export interface NoteEditorProps {
 export interface NoteEditorHandle {
   /**
    * Shows a merge (show-merge.ts) in place of the text there, keeping the
-   * cursor on its line: `lineOfMine` maps each line now in the editor to its
-   * line in `text`. `attachments` are the server copy's, which the merged
-   * text's tokens may refer to.
+   * cursor on its line. `attachments` are the server copy's, which the
+   * merged text's tokens may refer to.
    */
-  showMerge(text: NoteText, lineOfMine: (line: number) => number, attachments: readonly Attachment[]): void
+  showMerge(merge: MergeToShow, attachments: readonly Attachment[]): void
 }
 
 export function NoteEditor({
@@ -115,7 +114,7 @@ export function NoteEditor({
   useImperativeHandle(
     ref,
     () => ({
-      showMerge(text, lineOfMine, theirs) {
+      showMerge(merge, theirs) {
         // Attachments uploaded on the other Device come with their copy.
         const known = new Set(latest.current.map((a) => a.id))
         const added = theirs.filter((a) => !known.has(a.id))
@@ -123,7 +122,7 @@ export function NoteEditor({
           latest.current = [...latest.current, ...added]
           setAttachments(latest.current)
         }
-        showMerge(editor, text, latest.current, lineOfMine)
+        showMerge(editor, merge, latest.current)
       },
     }),
     [editor],

@@ -100,3 +100,11 @@ export interface RestoreSummary {
   replaced: number
   skipped: number
 }
+
+/**
+ * What a save comes back with (ADR 0005): the Note as saved, or, when the
+ * Note had moved on since the save's base revision, the Note as it is now,
+ * for the Device to merge with. The server's Note and the client's differ in
+ * what comes with them, so each names its own.
+ */
+export type SaveOutcome<N> = { saved: N } | { stale: N }

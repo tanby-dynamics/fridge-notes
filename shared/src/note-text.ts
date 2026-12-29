@@ -13,6 +13,12 @@ export interface NoteText {
   body: string
 }
 
+/** Just the Title and body of something that has them, such as a whole Note. */
+export const textOf = ({ title, body }: NoteText): NoteText => ({ title, body })
+
+/** Whether two texts have the same Title and body. */
+export const sameText = (a: NoteText, b: NoteText): boolean => a.title === b.title && a.body === b.body
+
 /** A Title as it's stored: trimmed, and null when it's empty or blank (untitled). */
 export const normaliseTitle = (title: string | null): string | null =>
   title === null || title.trim() === '' ? null : title.trim()

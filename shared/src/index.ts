@@ -2,9 +2,9 @@
 // the contract between them (the HTTP API's wire types and the print
 // renderer's), and the pure rules for a Note's text (its Title, Links,
 // Attachment tokens, labels, which types open in the browser).
-export { BACKUP_PATH, DEFAULT_RESTORE_MODE, INCLUDE_ARCHIVED, RESTORE_MODE_RULES, RESTORE_MODES, RESTORE_PATH, type Attachment, type RestoreMode, type RestoreSummary, type ListOptions, type NoteSummary, type SearchResult, type SnippetPart } from './api.js'
+export { BACKUP_PATH, DEFAULT_RESTORE_MODE, INCLUDE_ARCHIVED, RESTORE_MODE_RULES, RESTORE_MODES, RESTORE_PATH, type Attachment, type RestoreMode, type RestoreSummary, type ListOptions, type NoteSummary, type SaveOutcome, type SearchResult, type SnippetPart } from './api.js'
 export { extractLinks, findLinks, noteLinks, type LinkMatch } from './links.js'
-export { ATTACHMENT_KINDS, normaliseTitle, type AttachmentKind, type NoteText } from './note-text.js'
+export { ATTACHMENT_KINDS, normaliseTitle, sameText, textOf, type AttachmentKind, type NoteText } from './note-text.js'
 export { opensInBrowser } from './attachment-serving.js'
 export { attachmentToken, ownAttachments, splitAtTokens, stripTokens, type TokenSegment } from './attachment-tokens.js'
 export { creationDateLabel, noteLabel, type LabelZone } from './note-label.js'

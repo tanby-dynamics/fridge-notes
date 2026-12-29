@@ -121,3 +121,71 @@ test('typing kept for a Note deleted since is thrown away, saying so', async ({ 
   const keys = await reopened.evaluate(() => Object.keys(localStorage).filter((k) => k.includes('unsaved-text')))
   expect(keys).toEqual([])
 })
+
+test('a save that went through as the tab closed isn’t merged in again: a line deleted since stays deleted', async ({
+  page,
+  request,
+}) => {
+  const { id } = await latestNote(request)
+  await saveNote(request, id, { title: null, body: 'milk' })
+  await page.goto('/')
+  await expect(editor(page).paragraphs).toHaveText(['milk'])
+
+  // The tab's save goes through, but it's gone before the answer comes back.
+  let reached!: (status: number) => void
+  const answered = new Promise<number>((resolve) => (reached = resolve))
+  await page.route(/\/api\/notes\/\d+$/, async (route) => {
+    if (route.request().method() !== 'PUT') return route.continue()
+    reached((await route.fetch()).status())
+  })
+  const typed = unique('eggs')
+  await newLineAtEnd(page)
+  await page.keyboard.type(typed)
+  expect(await answered).toBe(200)
+  await page.close()
+  // Then someone else deletes the line.
+  await saveNote(request, id, { title: null, body: 'milk' })
+
+  const reopened = await page.context().newPage()
+  await reopened.goto('/')
+
+  await expect
+    .poll(() => reopened.evaluate(() => Object.keys(localStorage).filter((k) => k.includes('unsaved-text'))))
+    .toEqual([])
+  await expect(editor(reopened).paragraphs).toHaveText(['milk'])
+  expect((await latestNote(request)).body).toBe('milk')
+})
+
+test('typing kept by another tab that’s still open is left to that tab, and merged once it closes', async ({
+  page,
+  request,
+}) => {
+  const { id } = await latestNote(request)
+  await saveNote(request, id, { title: null, body: 'milk' })
+  await page.goto('/')
+  await expect(editor(page).paragraphs).toHaveText(['milk'])
+
+  // This tab's saves never get an answer, so its typing stays kept.
+  await page.route(/\/api\/notes\/\d+$/, (route) => (route.request().method() === 'PUT' ? undefined : route.continue()))
+  const typed = unique('eggs')
+  await newLineAtEnd(page)
+  await page.keyboard.type(typed)
+  await expect
+    .poll(() => page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes('unsaved-text')).length))
+    .toBe(1)
+
+  const other = await page.context().newPage()
+  await other.goto('/')
+  await expect(editor(other).paragraphs).toHaveText(['milk'])
+  // Give it every chance to take the other tab's typing.
+  await other.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await other.waitForTimeout(1500)
+  expect((await latestNote(request)).body).toBe('milk')
+  await expect(editor(other).paragraphs).toHaveText(['milk'])
+
+  await page.close()
+  await other.evaluate(() => window.dispatchEvent(new Event('focus')))
+
+  await expect(editor(other).paragraphs).toHaveText(['milk', typed])
+  await expect.poll(async () => (await latestNote(request)).body).toBe(`milk\n${typed}`)
+})
