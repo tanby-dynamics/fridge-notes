@@ -108,14 +108,14 @@ To go back, set `image:` to the previous tag (say `ghcr.io/tanby-dynamics/fridge
 
 ## Behind a reverse proxy
 
-Each upload is one streamed multipart request of up to `MAX_UPLOAD_MB` (1 GiB by default), so the proxy has to allow large bodies, pass them through without buffering them, and wait for slow uploads.
+Each upload is one streamed multipart request of up to `MAX_UPLOAD_MB` (1 GiB by default), and a Restore sends the whole Backup as one request with no size limit, since a Backup holds every Attachment. So the proxy has to allow bodies of any size, pass them through without buffering them, and wait for slow uploads and for a Restore to finish after its upload.
 
 nginx:
 
 ```nginx
 location / {
     proxy_pass http://127.0.0.1:3000;
-    client_max_body_size 1100m;
+    client_max_body_size 0;  # no limit: a Restore sends the whole Backup
     proxy_request_buffering off;
     proxy_read_timeout 3600s;
     proxy_send_timeout 3600s;
@@ -130,7 +130,7 @@ notes.home.example {
 }
 ```
 
-Anything else: allow request bodies a little over `MAX_UPLOAD_MB`, don't buffer them, and allow requests that run for an hour.
+Anything else: allow request bodies at least as large as your biggest Backup (or turn the limit off), don't buffer them, and allow requests that run for an hour.
 
 ## Development
 
