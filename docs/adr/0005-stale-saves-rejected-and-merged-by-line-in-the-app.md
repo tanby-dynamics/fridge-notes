@@ -4,6 +4,11 @@ Saving used to replace the whole Note, so the last write won. If two people adde
 
 The merge happens when a save is turned down and when the window gets focus. The app still doesn't poll and has no real-time sync. Unsaved text is kept in the browser until a save succeeds. That covers a save sent as the tab closed, which is turned down when nobody is left to merge it, and it also covers a tab closed while the server was down.
 
+## Consequences
+
+- Each save carries a `saveId`. The server keeps every one that went through, until its Note is deleted. A save sent as the tab closes never sees its answer, so its stored text could otherwise be merged a second time and bring back lines deleted since. The table is never pruned on purpose: a cut-off would bring that bug back for any text left waiting longer than it.
+- A Clash found after the Note was left (the final save on switching Notes, or a new Note left before the server made it) is settled as Keep both without asking, the same as closing the dialog.
+
 ## Considered Options
 
 - **Last write wins, with a banner afterwards.** This is the v1 behaviour, and the one we dropped. It quietly loses edits in the most common case: two people adding to one list.
