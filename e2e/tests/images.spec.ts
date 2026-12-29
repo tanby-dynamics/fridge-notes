@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 import { png } from './png'
-import { autosaveOf, editor, latestNote } from './support'
+import { autosaveOf, editor, latestNote, saveNote } from './support'
 
 test.beforeEach(async ({ request }) => {
   // A new Latest edited note each time, for the fresh Device to open: Attachments stay with their Note.
@@ -22,7 +22,7 @@ async function noteWithImage(request: APIRequestContext, name: string, bytes: Bu
   expect(res.status()).toBe(201)
   const image = await res.json()
   const token = `[[attachment:${image.id}]]`
-  expect((await request.put(`/api/notes/${current.id}`, { data: { title: 'Photos', body: body(token) } })).ok()).toBe(true)
+  expect((await saveNote(request, current.id, { title: 'Photos', body: body(token) })).ok()).toBe(true)
   return { noteId: current.id as number, image }
 }
 

@@ -136,11 +136,11 @@ describe('the README docker-compose example', () => {
 
   it('ships backup.js, which writes a copy holding the Notes with docker exec', async () => {
     const created = await fetch(`http://127.0.0.1:${PORT}/api/notes`, { method: 'POST' })
-    const { id } = await created.json()
+    const { id, revision } = await created.json()
     const saved = await fetch(`http://127.0.0.1:${PORT}/api/notes/${id}`, {
       method: 'PUT',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ title: 'Boiler settings', body: 'winter: 65' }),
+      body: JSON.stringify({ title: 'Boiler settings', body: 'winter: 65', baseRevision: revision }),
     })
     assert.equal(saved.status, 200)
 

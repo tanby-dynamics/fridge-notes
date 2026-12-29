@@ -10,7 +10,7 @@ import yazl from 'yazl'
 import { openDatabase } from '../src/db/database.js'
 import { migrate, type Migration } from '../src/db/migrator.js'
 import { migrations as realMigrations } from '../src/db/migrations/index.js'
-import { startApp, tempDataDir } from './harness.js'
+import { saveNote, startApp, tempDataDir } from './harness.js'
 
 const DB = 'fridge-notes.db'
 /** The latest real schema version; injected migrations come after it. */
@@ -255,11 +255,7 @@ function databaseWithANoteAt(
 async function databaseWithANote(): Promise<string> {
   const { app, dataDir, close } = await startApp()
   const { id } = (await app.inject({ method: 'GET', url: '/api/notes/latest' })).json()
-  const res = await app.inject({
-    method: 'PUT',
-    url: `/api/notes/${id}`,
-    payload: { title: 'Milk', body: 'and eggs' },
-  })
+  const res = await saveNote(app, id, { title: 'Milk', body: 'and eggs' })
   expect(res.statusCode).toBe(200)
   await close()
   return dataDir

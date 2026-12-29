@@ -12,6 +12,8 @@ export interface PendingNote {
    * with it if making the Note failed.
    */
   readonly id: Promise<number>
+  /** Settles with the server's copy as it was made (or loaded), like `id`: the base of a save sent before this view had it. */
+  readonly made: Promise<Note>
   /** ISO 8601, UTC. Until the server has made it, when New note was pressed. */
   readonly createdAt: string
 }
@@ -20,6 +22,7 @@ export interface PendingNote {
 export const existingNote = (note: Note): PendingNote => ({
   note,
   id: Promise.resolve(note.id),
+  made: Promise.resolve(note),
   createdAt: note.createdAt,
 })
 
@@ -28,7 +31,7 @@ export function creatingNote(made: Promise<Note>): PendingNote {
   const id = made.then((note) => note.id)
   // Whoever waits on the id sees the failure; it isn't unhandled meanwhile.
   id.catch(() => {})
-  return { note: null, id, createdAt: new Date().toISOString() }
+  return { note: null, id, made, createdAt: new Date().toISOString() }
 }
 
 /** The same Note, now the server has made it. Its id stays the promise that's already settled. */

@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { autosaveOf, editor, latestNote, resetLatestNote } from './support'
+import { autosaveOf, editor, latestNote, resetLatestNote, saveNote } from './support'
 
 test.beforeEach(async ({ request }) => {
   await resetLatestNote(request)
@@ -172,7 +172,7 @@ test('"- [ ] " typed becomes a checkbox, and Enter starts an unticked one', asyn
 
 test('tapping a checkbox ticks and unticks its line, without putting the cursor in the Note', async ({ page, request }) => {
   const { id } = await latestNote(request)
-  await request.put(`/api/notes/${id}`, { data: { title: 'Shopping', body: '- [ ] milk\n- [ ] eggs' } })
+  await saveNote(request, id, { title: 'Shopping', body: '- [ ] milk\n- [ ] eggs' })
   await page.goto('/')
   const eggs = boxes(page).nth(1)
 
@@ -197,7 +197,7 @@ test('tapping a checkbox ticks and unticks its line, without putting the cursor 
 
 test('Space ticks a focused checkbox, which keeps the focus', async ({ page, request }) => {
   const { id } = await latestNote(request)
-  await request.put(`/api/notes/${id}`, { data: { title: null, body: '- [ ] milk' } })
+  await saveNote(request, id, { title: null, body: '- [ ] milk' })
   await page.goto('/')
   const milk = boxes(page).first()
 
@@ -211,7 +211,7 @@ test('Space ticks a focused checkbox, which keeps the focus', async ({ page, req
 
 test('Enter at the start of a ticked item puts an unticked one above it', async ({ page, request }) => {
   const { id } = await latestNote(request)
-  await request.put(`/api/notes/${id}`, { data: { title: null, body: '- [x] milk' } })
+  await saveNote(request, id, { title: null, body: '- [x] milk' })
   await page.goto('/')
 
   await editor(page).paragraphs.first().click()
@@ -224,7 +224,7 @@ test('Enter at the start of a ticked item puts an unticked one above it', async 
 
 test('a numbered item inserted above checkboxes leaves them alone', async ({ page, request }) => {
   const { id } = await latestNote(request)
-  await request.put(`/api/notes/${id}`, { data: { title: null, body: '1. shop\n- [x] milk' } })
+  await saveNote(request, id, { title: null, body: '1. shop\n- [x] milk' })
   await page.goto('/')
 
   await editor(page).paragraphs.first().click()
@@ -241,7 +241,7 @@ test('Left at the start of a checkbox’s text moves to the line before, and Bac
   request,
 }) => {
   const { id } = await latestNote(request)
-  await request.put(`/api/notes/${id}`, { data: { title: null, body: 'before\n- [ ] milk' } })
+  await saveNote(request, id, { title: null, body: 'before\n- [ ] milk' })
   await page.goto('/')
   const note = editor(page)
 
@@ -261,7 +261,7 @@ test('Left at the start of a checkbox’s text moves to the line before, and Bac
 
 test('Enter straight after the cursor moves splits the line where the cursor is now', async ({ page, request }) => {
   const { id } = await latestNote(request)
-  await request.put(`/api/notes/${id}`, { data: { title: null, body: 'milk' } })
+  await saveNote(request, id, { title: null, body: 'milk' })
   await page.goto('/')
   const note = editor(page)
 

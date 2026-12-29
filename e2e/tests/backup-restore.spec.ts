@@ -13,7 +13,7 @@ import { randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import yauzl from 'yauzl'
 import { png } from './png'
-import { editor, noteTitled, openAppMenu, openList, regainFocus, resetLatestNote, test, unique } from './support'
+import { editor, noteTitled, openAppMenu, openList, regainFocus, resetLatestNote, saveNote, test, unique } from './support'
 
 test.beforeEach(async ({ request }) => {
   await resetLatestNote(request)
@@ -151,7 +151,7 @@ test('Keep existing, the default, skips the Duplicates and adds back the rest', 
   expect((await request.delete(`/api/notes/${gone.id}`)).ok()).toBe(true)
   // Still a Duplicate: Titles match ignoring letter case and spaces at either end.
   const edited = keptTitle.toUpperCase()
-  expect((await request.put(`/api/notes/${kept.id}`, { data: { title: `  ${edited} `, body: 'edited since' } })).ok()).toBe(true)
+  expect((await saveNote(request, kept.id, { title: `  ${edited} `, body: 'edited since' })).ok()).toBe(true)
 
   await expect(dialog.getByRole('radio', { name: 'Keep existing' })).toBeChecked()
   await expect(dialog.getByRole('radio', { name: 'Keep both' })).not.toBeChecked()
@@ -210,7 +210,7 @@ test('Replace everything asks first, counting Archived notes, then leaves exactl
   const gone = await noteTitled(request, goneTitle)
   const archivedGone = await noteTitled(request, unique('Archived, not in the backup'))
   await request.post(`/api/notes/${archivedGone.id}/archive`)
-  await request.put(`/api/notes/${gone.id}`, { data: { title: goneTitle, body: 'latest' } })
+  await saveNote(request, gone.id, { title: goneTitle, body: 'latest' })
 
   // Both Devices are on the Note the Restore will delete.
   const other = await anotherDevice()
@@ -283,11 +283,11 @@ test('Replace if newer replaces a matching Note in place, and a Device that has 
   // Mine, and a Duplicate saved after it, which only the Backup keeps.
   const mine = await noteTitled(request, title, 'older text')
   const mineImage = await image(mine.id, 'older.png')
-  expect((await request.put(`/api/notes/${mine.id}`, { data: { title, body: `older text\n${mineImage}` } })).ok()).toBe(true)
+  expect((await saveNote(request, mine.id, { title, body: `older text\n${mineImage}` })).ok()).toBe(true)
   await page.waitForTimeout(5)
   const newer = await noteTitled(request, title.toLowerCase(), 'newer text')
   const newerImage = await image(newer.id, 'newer.png')
-  expect((await request.put(`/api/notes/${newer.id}`, { data: { title: title.toLowerCase(), body: `newer text\n${newerImage}` } })).ok()).toBe(true)
+  expect((await saveNote(request, newer.id, { title: title.toLowerCase(), body: `newer text\n${newerImage}` })).ok()).toBe(true)
   const backup = Buffer.from(await (await request.get('/api/backup')).body())
   expect((await request.delete(`/api/notes/${newer.id}`)).ok()).toBe(true)
 

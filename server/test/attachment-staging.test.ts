@@ -134,7 +134,7 @@ describe('a Staging', () => {
     const title = 'Not added'
     expect(() =>
       db.transaction(() => {
-        notes.save(noteId, { title, body: '' })
+        notes.save(noteId, { title, body: '' }, notes.get(noteId)!.revision)
         staging.complete(id, noteId)
       })(),
     ).toThrow(StagedAttachmentLostError)

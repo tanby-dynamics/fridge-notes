@@ -1,6 +1,7 @@
 // The Current note in its editor, under the top bar: it autosaves what's
-// typed, says when the Note changed elsewhere and reloads it, and keeps what's
-// typed in a new Note before the server has made it.
+// typed, merges a save refused as out of date with the server's copy and saves
+// that (note-saver.ts), says when the Note changed elsewhere and reloads it,
+// and keeps what's typed in a new Note before the server has made it.
 import { creationDateLabel, noteLabel, type Attachment, type NoteText } from '@fridge-notes/shared'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { connection } from './api/connection'
@@ -9,7 +10,8 @@ import { createAutosaver } from './editor/autosave'
 import { ArchivedNotice } from './editor/ArchivedNotice'
 import { ChangedElsewhereBanner } from './editor/ChangedElsewhereBanner'
 import { useChangedElsewhere } from './editor/changed-elsewhere'
-import { NoteEditor } from './editor/NoteEditor'
+import { createNoteSaver } from './editor/note-saver'
+import { NoteEditor, type NoteEditorHandle } from './editor/NoteEditor'
 import type { PendingNote } from './pending-note'
 
 interface CurrentNoteProps {
@@ -57,7 +59,7 @@ export function CurrentNote({
   onUnarchive,
   topBar,
 }: CurrentNoteProps) {
-  const { note, createdAt, id: pendingId } = pending
+  const { note, createdAt, id: pendingId, made } = pending
   const [initial] = useState<NoteText>(() => (note ? { title: note.title, body: note.body } : EMPTY))
   const [text, setText] = useState<NoteText>(initial)
   const latest = useRef(text)
@@ -72,15 +74,36 @@ export function CurrentNote({
 
   const deletedElsewhere = useRef(onDeletedElsewhere)
   deletedElsewhere.current = onDeletedElsewhere
+  const editor = useRef<NoteEditorHandle>(null)
+  // True while a merge goes into the editor: the saver saves it itself.
+  const showingMerge = useRef(false)
+  const loaded = useRef(note)
+  loaded.current = note
   const id = note?.id
-  const autosaver = useMemo(() => {
-    if (id === undefined) return null
+  // The saver merges and saves; the autosaver decides when. Both are for this Note as loaded.
+  const saving = useMemo(() => {
+    if (id === undefined || !loaded.current) return null
+    const saver = createNoteSaver({
+      loaded: loaded.current,
+      send: (t, baseRevision, options) => saveNote(id, t, baseRevision, options),
+      current: () => latest.current,
+      show(merged, lineOfMine, serverCopy) {
+        watch.caughtUp(serverCopy.revision)
+        showingMerge.current = true
+        try {
+          if (editor.current) editor.current.showMerge(merged, lineOfMine, serverCopy.attachments)
+          else latest.current = merged
+        } finally {
+          showingMerge.current = false
+        }
+      },
+    })
     // Once a save finds the Note deleted elsewhere, nothing more is sent: retrying can't succeed.
     let gone = false
-    return createAutosaver(async (t: NoteText, options) => {
+    const autosaver = createAutosaver(async (t: NoteText, options) => {
       if (gone) return
       try {
-        await watch.save(() => saveNote(id, t, options))
+        await watch.save(() => saver.save(t, options))
       } catch (err) {
         if (!(err instanceof HttpError && err.status === 404)) throw err
         gone = true
@@ -89,7 +112,9 @@ export function CurrentNote({
       }
       onSaved()
     })
+    return { saver, autosaver }
   }, [id, watch, onSaved])
+  const autosaver = saving?.autosaver ?? null
 
   useEffect(() => {
     if (!autosaver) return
@@ -125,16 +150,19 @@ export function CurrentNote({
     return () => {
       if (noteRef.current || latest.current === initial) return
       const typed = latest.current
-      pendingId
-        .then((id) => saveNote(id, typed))
+      // No one is left to merge with if this is refused, but the new Note has hardly been seen elsewhere.
+      made
+        .then((n) => saveNote(n.id, typed, n.revision))
         .then(onSaved, (err: unknown) => console.error('saving a new note’s typing failed', err))
     }
-  }, [note, pendingId, initial, onSaved])
+  }, [note, made, initial, onSaved])
 
   const onChange = (t: NoteText) => {
     latest.current = t
     setText(t)
-    autosaver?.change(t)
+    // A merge going in is saved by the saver. A change still waiting takes it
+    // in, so the wait doesn't end in saving the text from before the merge.
+    if (!showingMerge.current || autosaver?.pending) autosaver?.change(t)
   }
 
   // Reload takes the server's copy: unsaved typing here is dropped, not saved over it.
@@ -169,6 +197,7 @@ export function CurrentNote({
           attachments={note?.attachments ?? NO_ATTACHMENTS}
           untitledLabel={creationDateLabel(createdAt)}
           onChange={onChange}
+          ref={editor}
           autofocus={autofocus}
           linkPillSlot={linkPillSlot}
           insertMenuSlot={insertMenuSlot}

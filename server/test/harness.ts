@@ -72,10 +72,21 @@ export async function getLatestNote(app: App) {
   return res.json()
 }
 
+/**
+ * Saves a Note's Title and body through the API, started from its current
+ * revision (read first), as a Device that's up to date saves it. The response
+ * as it comes back; a Note that isn't there is a 404 save.
+ */
+export async function saveNote(app: App, id: number, content: { title: string | null; body: string }) {
+  const read = await app.inject({ method: 'GET', url: `/api/notes/${id}` })
+  const baseRevision = read.statusCode === 200 ? read.json().revision : 1
+  return app.inject({ method: 'PUT', url: `/api/notes/${id}`, payload: { ...content, baseRevision } })
+}
+
 /** Makes a Note with a Title (and body) through the API. It becomes the Latest edited note. */
 export async function createNote(app: App, title: string, body = '') {
   const { id } = (await app.inject({ method: 'POST', url: '/api/notes' })).json()
-  const saved = await app.inject({ method: 'PUT', url: `/api/notes/${id}`, payload: { title, body } })
+  const saved = await saveNote(app, id, { title, body })
   expect(saved.statusCode).toBe(200)
   return id as number
 }

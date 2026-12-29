@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process'
 import { copyFileSync, existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { startApp, tempDataDir } from './harness.js'
+import { saveNote, startApp, tempDataDir } from './harness.js'
 
 type App = Awaited<ReturnType<typeof startApp>>['app']
 
@@ -31,7 +31,7 @@ async function createNote(app: App, note: { title: string | null; body: string }
   const created = await app.inject({ method: 'POST', url: '/api/notes' })
   expect(created.statusCode).toBe(201)
   const { id } = created.json()
-  const saved = await app.inject({ method: 'PUT', url: `/api/notes/${id}`, payload: note })
+  const saved = await saveNote(app, id, note)
   expect(saved.statusCode).toBe(200)
   return id as number
 }

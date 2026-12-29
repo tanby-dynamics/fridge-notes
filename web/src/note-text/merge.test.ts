@@ -168,3 +168,64 @@ describe('mergeNote', () => {
     })
   })
 })
+
+// A Note's lines as the editor counts them: line 0 is the Title, line 1 the
+// body's first line, and so on.
+describe('where my lines land once merged', () => {
+  it('leaves them where they were when nothing was added above', () => {
+    const merge = mergeNote(note('Shopping', 'milk', 'eggs'), note('Shopping', 'milk', 'eggs'), note('Shopping', 'milk', 'eggs', 'tea'))
+    expect([0, 1, 2].map((line) => merge.lineOfMine('both', line))).toEqual([0, 1, 2])
+  })
+
+  it('moves them down past lines they added above', () => {
+    const merge = mergeNote(note(null, 'milk', 'eggs'), note(null, 'milk', 'eggs'), note(null, 'tea', 'jam', 'milk', 'eggs'))
+    expect(merge.lineOfMine('both', 1)).toBe(3)
+    expect(merge.lineOfMine('both', 2)).toBe(4)
+  })
+
+  it('moves them up past lines they deleted above', () => {
+    const merge = mergeNote(note(null, 'tea', 'milk', 'eggs'), note(null, 'tea', 'milk', 'eggs'), note(null, 'eggs'))
+    expect(merge.lineOfMine('both', 3)).toBe(1)
+  })
+
+  it('puts my new line after theirs when both of us added to the end of a list', () => {
+    const base = note('Shopping', '- [ ] milk')
+    const merge = mergeNote(base, note('Shopping', '- [ ] milk', '- [ ] eggs'), note('Shopping', '- [ ] milk', '- [ ] tea', '- [ ] jam'))
+    expect(merge.settle('both')).toEqual(note('Shopping', '- [ ] milk', '- [ ] tea', '- [ ] jam', '- [ ] eggs'))
+    expect(merge.lineOfMine('both', 2)).toBe(4)
+    expect(merge.lineOfMine('both', 1)).toBe(1)
+  })
+
+  it('keeps my place on a line they changed and I did not', () => {
+    const merge = mergeNote(note(null, 'milk', 'eggs'), note(null, 'milk', 'eggs', 'tea'), note(null, 'oat milk', 'eggs'))
+    expect(merge.settle('both')).toEqual(note(null, 'oat milk', 'eggs', 'tea'))
+    expect(merge.lineOfMine('both', 1)).toBe(1)
+    expect(merge.lineOfMine('both', 3)).toBe(3)
+  })
+
+  it('goes to the line that now follows when they deleted mine', () => {
+    const merge = mergeNote(note(null, 'milk', 'eggs', 'tea'), note(null, 'milk', 'eggs', 'tea'), note(null, 'milk', 'tea'))
+    expect(merge.lineOfMine('both', 2)).toBe(2)
+  })
+
+  it('goes to the last line when they deleted mine at the end', () => {
+    const merge = mergeNote(note(null, 'milk', 'eggs'), note(null, 'milk', 'eggs'), note(null, 'milk'))
+    expect(merge.lineOfMine('both', 2)).toBe(1)
+  })
+
+  it('follows each way a body Clash is settled', () => {
+    const merge = mergeNote(note(null, 'milk', 'eggs'), note(null, 'oat milk', 'eggs'), note(null, 'soy milk', 'eggs'))
+    expect(merge.lineOfMine('mine', 1)).toBe(1)
+    expect(merge.lineOfMine('theirs', 1)).toBe(1)
+    expect(merge.lineOfMine('both', 1)).toBe(2)
+    expect(merge.lineOfMine('both', 2)).toBe(3)
+  })
+
+  it('keeps the Title in the Title, unless Both moves my Title into the body', () => {
+    const merge = mergeNote(note('Shopping', 'milk'), note('Groceries', 'milk'), note('Weekly shop', 'milk'))
+    expect(merge.lineOfMine(['mine'], 0)).toBe(0)
+    expect(merge.lineOfMine(['theirs'], 0)).toBe(0)
+    expect(merge.lineOfMine(['both'], 0)).toBe(1)
+    expect(merge.lineOfMine(['both'], 1)).toBe(2)
+  })
+})

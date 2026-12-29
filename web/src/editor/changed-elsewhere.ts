@@ -1,6 +1,9 @@
 // Changed elsewhere: notices when someone else saved the Note after this tab
-// loaded it, by comparing revisions. There's no real-time sync and no locking:
-// the last write still wins, and this only tells the person their copy is stale.
+// last got it from the server, by comparing revisions. There's no real-time
+// sync and no locking. A save of this tab's started from an out-of-date
+// revision is refused and merged (note-saver.ts), and the merge tells this
+// watch the revision it caught up with; this only tells the person when the
+// server holds a save they haven't seen.
 //
 // The server's contract: every save returns a revision exactly one past the one
 // it replaced. So a save that comes back more than one past the revision this tab
@@ -20,6 +23,8 @@ export interface RevisionWatch {
    * tab's own saves is ignored.
    */
   check(serverRevision: () => Promise<number>): Promise<void>
+  /** This tab has merged in the server's copy at `revision`: it has seen it, and isn't stale. */
+  caughtUp(revision: number): void
   /** True once the server is known to hold someone else's save. */
   readonly stale: boolean
   subscribe(listener: () => void): () => void
@@ -44,8 +49,9 @@ export function createRevisionWatch(loadedRevision: number): RevisionWatch {
       savesInFlight++
       try {
         const saved = await run()
-        if (saved.revision !== seen + 1) markStale()
-        seen = saved.revision
+        // A merge that found nothing to save comes back with the revision it caught up with.
+        if (saved.revision > seen + 1) markStale()
+        seen = Math.max(seen, saved.revision)
         return saved
       } finally {
         savesInFlight--
@@ -57,6 +63,13 @@ export function createRevisionWatch(loadedRevision: number): RevisionWatch {
       const revision = await serverRevision()
       if (overlapped || savesBegun !== begun || savesInFlight > 0) return
       if (revision !== seen) markStale()
+    },
+    caughtUp(revision) {
+      seen = Math.max(seen, revision)
+      // The editor shows the server's copy now: there's nothing left to reload.
+      if (!stale) return
+      stale = false
+      for (const listener of listeners) listener()
     },
     get stale() {
       return stale
