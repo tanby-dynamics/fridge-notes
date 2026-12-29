@@ -1,6 +1,6 @@
 // The HTTP API's wire types: the JSON shapes the server sends and the web
 // client reads. Both sides import them from here, so neither restates the other.
-import type { AttachmentKind } from './note-text.js'
+import type { AttachmentKind, NoteText } from './note-text.js'
 
 /** A complete Attachment of a Note. An upload in progress isn't one yet. */
 export interface Attachment {
@@ -99,6 +99,17 @@ export interface RestoreSummary {
   added: number
   replaced: number
   skipped: number
+}
+
+/**
+ * What a save sends: PUT /api/notes/:id (ADR 0005). `baseRevision` is the
+ * revision of the text it started from; one the Note has moved on from is
+ * refused. `saveId` names it, so it can be sent again without being saved
+ * twice: one the server has been through already is answered as saved.
+ */
+export interface SaveRequest extends NoteText {
+  baseRevision: number
+  saveId?: string
 }
 
 /**
