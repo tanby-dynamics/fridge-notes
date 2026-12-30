@@ -13,7 +13,7 @@ export const LIST_POLL_MS = 5000
 export type ListedNote = NoteSummary | SearchResult
 
 export interface NotesListRows {
-  /** Newest created first. */
+  /** Pinned notes first, then the rest, each newest created first. */
   notes: ListedNote[]
   /** The rows answer a search that matched nothing. */
   noMatches: boolean
