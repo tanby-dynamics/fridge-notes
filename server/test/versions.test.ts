@@ -1,7 +1,8 @@
 // Versions (#69, ADR 0006): a save that arrives after the Note has gone
 // 10 minutes without one keeps the Title and text from before it, and
-// GET /api/notes/:id/versions lists them, newest first. The server's clock is
-// moved on by hand through the test clock (TEST_CLOCK).
+// GET /api/notes/:id/versions lists them, newest first. Saves that never pause
+// that long still keep one every 30 minutes (#72). The server's clock is moved
+// on by hand through the test clock (TEST_CLOCK).
 import { describe, expect, it } from 'vitest'
 import { advanceClock, archiveNote, createNote, listIds, saveNote, startApp } from './harness.js'
 
@@ -62,6 +63,61 @@ describe('a save after the Note has gone 10 minutes without one', () => {
       (await versionsOf(app, id)).map(async (v) => (await versionOf(app, id, v.id)).json().body),
     )
     expect(bodies).toEqual(['eggs', 'milk'])
+  })
+})
+
+describe('saves that keep arriving less than 10 minutes apart', () => {
+  /** Saves "milk", then "milk 1", "milk 2" and so on, each `every` after the last. */
+  async function keepEditing(app: App, id: number, saves: number, every = 9 * MINUTE) {
+    for (let i = 1; i <= saves; i++) {
+      await advanceClock(app, every)
+      expect((await saveNote(app, id, { title: 'Shopping', body: `milk ${i}` })).statusCode).toBe(200)
+    }
+  }
+
+  it('keep a Version once 30 minutes have passed since the last one', async () => {
+    const { app } = await startWithClock()
+    const id = await createNote(app, 'Shopping', 'milk')
+    await advanceClock(app, 10 * MINUTE)
+    await saveNote(app, id, { title: 'Shopping', body: 'milk 0' })
+    expect(await versionsOf(app, id)).toHaveLength(1)
+
+    // 9, 18 and 27 minutes after the last Version: none.
+    await keepEditing(app, id, 3)
+    expect(await versionsOf(app, id)).toHaveLength(1)
+    // 36 minutes after it: what that save replaced.
+    await keepEditing(app, id, 1)
+
+    const [newest] = await versionsOf(app, id)
+    expect((await versionOf(app, id, newest!.id)).json()).toMatchObject({ title: 'Shopping', body: 'milk 3' })
+    expect(await versionsOf(app, id)).toHaveLength(2)
+  })
+
+  it('keep the first Version once 30 minutes have passed since the Note was created', async () => {
+    const { app } = await startWithClock()
+    const id = await createNote(app, 'Shopping', 'milk')
+
+    await keepEditing(app, id, 3)
+    expect(await versionsOf(app, id)).toEqual([])
+    await keepEditing(app, id, 1)
+
+    const [version] = await versionsOf(app, id)
+    expect((await versionOf(app, id, version!.id)).json()).toMatchObject({ body: 'milk 3' })
+  })
+
+  it('keep no Version identical to the one before it', async () => {
+    const { app } = await startWithClock()
+    const id = await createNote(app, 'Shopping', 'milk')
+    await advanceClock(app, 10 * MINUTE)
+    await saveNote(app, id, { title: 'Shopping', body: 'eggs' })
+    // Back to "milk", which is what the Version holds, for the next 36 minutes.
+    await saveNote(app, id, { title: 'Shopping', body: 'milk' })
+    for (let i = 0; i < 4; i++) {
+      await advanceClock(app, 9 * MINUTE)
+      await saveNote(app, id, { title: 'Shopping', body: 'milk' })
+    }
+
+    expect(await versionsOf(app, id)).toHaveLength(1)
   })
 })
 
