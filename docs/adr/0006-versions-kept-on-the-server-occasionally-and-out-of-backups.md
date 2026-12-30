@@ -14,4 +14,4 @@ ADR 0005 turned down keeping every revision on the server. That was as a way to 
 
 - **A Version for every save.** Autosave runs about every second while someone types, so this would store hundreds of near-identical copies for each editing session.
 - **Versions kept in each browser.** That would have no new storage on the server, but one Device couldn't get back what another Device's edit replaced, and that is the main reason for having Versions.
-- **Versions in Backups.** That would mean backup format version 2 and rules for merging Versions on Restore, for Versions that are mostly only useful in the short term.
+- **Versions in Backups.** That would mean a new backup format version and rules for merging Versions on Restore, for Versions that are mostly only useful in the short term.
