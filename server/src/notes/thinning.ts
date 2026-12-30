@@ -1,4 +1,4 @@
-// Thinning older Versions (ADR 0006, #73), so a Note's history keeps recent
+// Thinning older Versions (ADR 0006, #73), so a Note's Versions keep recent
 // detail without growing for ever: every Version from the last day, then the
 // newest of each day for a month, then the newest of each week. There's no
 // other cap. Days and weeks are UTC, like every time the server keeps, and a
