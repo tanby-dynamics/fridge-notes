@@ -74,7 +74,8 @@ jobs:
       - name: Start the image on an empty data volume
         run: |
           # --init, as the README's compose example has: it reaps Chromium's processes.
-          docker run -d --init --name fridge-notes-e2e -p "$E2E_PORT:3000" "$TEST_IMAGE"
+          # TEST_CLOCK lets the tests move the server's clock on (never set it for real use).
+          docker run -d --init --name fridge-notes-e2e -e TEST_CLOCK=1 -p "$E2E_PORT:3000" "$TEST_IMAGE"
           for _ in $(seq 60); do
             status=$(docker inspect -f '{{.State.Health.Status}}' fridge-notes-e2e)
             [ "$status" = healthy ] && exit 0

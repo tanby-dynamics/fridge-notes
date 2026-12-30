@@ -17,6 +17,8 @@ const server = spawn(process.execPath, [join(root, 'server', 'dist', 'main.js')]
     LOG_LEVEL: process.env.LOG_LEVEL ?? 'warn',
     // PDF exports print with Playwright's own Chromium, unless told otherwise.
     CHROMIUM_PATH: process.env.CHROMIUM_PATH ?? chromium.executablePath(),
+    // Tests move the server's clock on, to try rules that wait minutes or days.
+    TEST_CLOCK: '1',
   },
   stdio: 'inherit',
 })
