@@ -12,7 +12,7 @@ The Backup/Restore dialog has two sections. Backup's "Download backup" is a link
 
 "Pin to top" in the ⋯ menu comes just before Archive and becomes "Unpin" on a Pinned note. It's left out, not disabled, on an Archived note. Like Archive, it acts at once with no dialog: it saves any pending typing, then a message says "Pinned **Wi-Fi**." or "Unpinned **Wi-Fi**.", and the Note stays this Device's Current note. Other Devices see the change the next time their notes list refreshes.
 
-Pinned notes come first in the notes list and in search results they match, newest created first among themselves, then a divider, then every other Note in the usual creation-date order. With "Show archived notes" on, Archived notes sit among the rest in that order: they are never pinned. Each Pinned note's row has a pin icon left of its date, like the archive-box icon. With no Pinned notes, or none that match the search, there's no divider. Rows have no pin button of their own.
+Pinned notes come first in the notes list and in search results they match, newest created first among themselves, then a divider, then every other Note in the usual creation-date order. With "Show archived notes" on, Archived notes sit among the rest in that order: they are never pinned. Each Pinned note's row has a pin icon left of its date, like the archive-box icon. There's no divider with no Pinned notes, with none that match the search, or when no other Note follows them. Rows have no pin button of their own.
 
 ## Previous versions
 
