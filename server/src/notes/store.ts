@@ -159,6 +159,9 @@ export interface RestoredNote extends NoteText {
   pinned: boolean
 }
 
+/** Whether a Note is restored pinned: one both archived and pinned is unpinned, as Archive would leave it. */
+const restoredPinned = ({ archived, pinned }: Pick<RestoredNote, 'archived' | 'pinned'>): boolean => pinned && !archived
+
 
 interface NoteRow {
   id: number
@@ -355,10 +358,9 @@ export function createNotesStore(
   })
 
   // The Note and its search row are added together.
-  // An archived and pinned one is archived and unpinned, as Archive would leave it.
   const addRestored = db.transaction(({ title, body, createdAt, updatedAt, archived, pinned }: RestoredNote): number => {
     const stamp = now().toISOString()
-    const { id } = insertRestored.get(normaliseTitle(title), body, createdAt, updatedAt, archived ? stamp : null, pinned && !archived ? stamp : null)!
+    const { id } = insertRestored.get(normaliseTitle(title), body, createdAt, updatedAt, archived ? stamp : null, restoredPinned({ archived, pinned }) ? stamp : null)!
     searchIndex.reindex(id)
     return id
   })
@@ -377,8 +379,7 @@ export function createNotesStore(
       const before = selectNote.get(id)
       const stamp = now()
       const at = stamp.toISOString()
-      // Archived wins, as in addRestored.
-      const { changes } = replaceWithRestored.run(normaliseTitle(title), body, updatedAt, archived ? 1 : 0, at, pinned && !archived ? 1 : 0, at, id, updatedAt)
+      const { changes } = replaceWithRestored.run(normaliseTitle(title), body, updatedAt, archived ? 1 : 0, at, restoredPinned({ archived, pinned }) ? 1 : 0, at, id, updatedAt)
       if (changes === 0) return false
       // Always, so a Revert can bring back what the Restore overwrote (ADR 0006).
       versions.keep(id, before!, stamp)
