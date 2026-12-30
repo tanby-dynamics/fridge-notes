@@ -18,6 +18,7 @@ function fakeServer(text: NoteText) {
     updatedAt: '2026-12-01T09:00:00.000Z',
     revision: 3,
     archived: false,
+    pinned: false,
     attachments: [],
     links: [],
   }

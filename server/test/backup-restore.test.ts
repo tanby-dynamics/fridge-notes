@@ -21,6 +21,7 @@ import {
   listIds,
   MINUTE,
   multipart,
+  pinNote,
   saveNote,
   startApp,
   startWithClock,
@@ -387,7 +388,7 @@ describe('a Restore that is refused or fails', () => {
     ['a zip with no notes.json', () => zipOf({ 'other.txt': 'hello' }), /isn’t a backup/i],
     ['a notes.json that isn’t JSON', () => zipOf({ 'notes.json': '{ nope' }), /isn’t a backup/i],
     ['a notes.json of the wrong shape', () => zipOf({ 'notes.json': JSON.stringify({ version: 1, notes: [{ title: 3 }] }) }), /isn’t a backup/i],
-    ['a newer format version', () => zipOf({ 'notes.json': notesJson([note()], 2) }), /newer version of fridge-notes/i],
+    ['a newer format version', () => zipOf({ 'notes.json': notesJson([note()], 3) }), /newer version of fridge-notes/i],
     ['a missing Attachment entry', () => zipOf({ 'notes.json': notesJson([note([listAttachment])]) }), /isn’t a backup/i],
   ]
 
@@ -753,5 +754,109 @@ describe('a Replace if newer Restore and Versions (#72)', () => {
 
     const [added] = await listIds(app, 'eggs')
     expect(await versionsOf(app, added!)).toEqual([])
+  })
+})
+
+describe('Pinned notes in a Backup (#78)', () => {
+  /** Whether each Note, by Title, is pinned and archived, Archived notes included. */
+  const pins = async (app: App) =>
+    Object.fromEntries((await allNotes(app)).filter((n) => n.title !== null).map((n) => [n.title, { pinned: n.pinned, archived: n.archived }]))
+
+  it('come back pinned from a round trip, and the rest unpinned, Pinned notes first in the list', async () => {
+    const source = (await startApp()).app
+    const wifi = await createNote(source, 'Wi-Fi', 'hunter2')
+    await pinNote(source, wifi)
+    await tick()
+    await createNote(source, 'Shopping', 'milk')
+
+    const { app } = await startApp()
+    expect((await restore(app, await backupOf(source))).json()).toEqual({ added: 2, replaced: 0, skipped: 0 })
+
+    expect(await pins(app)).toEqual({ 'Wi-Fi': { pinned: true, archived: false }, Shopping: { pinned: false, archived: false } })
+    const [first] = await listIds(app)
+    expect((await app.inject({ method: 'GET', url: `/api/notes/${first}` })).json().title).toBe('Wi-Fi')
+  })
+
+  /** A backed-up Note, in format version 2. */
+  const backedUp = (title: string, { pinned = false, archived = false, at = '2026-12-01T09:00:00.000Z' } = {}) =>
+    ({ title, body: '', createdAt: at, updatedAt: at, archived, pinned, attachments: [] })
+
+  it('come back unpinned from a Backup in format version 1, which didn’t record pins', async () => {
+    const { app } = await startApp()
+    const { pinned: _, ...v1 } = backedUp('Wi-Fi')
+
+    expect((await restore(app, await zipOf({ 'notes.json': notesJson([v1], 1) }))).json()).toMatchObject({ added: 1 })
+
+    expect(await pins(app)).toEqual({ 'Wi-Fi': { pinned: false, archived: false } })
+  })
+
+  it('refuses a notes.json at format version 2 that doesn’t say whether a Note is pinned', async () => {
+    const { app } = await startApp()
+    const { pinned: _, ...unsaid } = backedUp('Wi-Fi')
+
+    const res = await restore(app, await zipOf({ 'notes.json': notesJson([unsaid], 2) }))
+
+    expect(res.statusCode).toBe(400)
+    expect(res.json().message).toMatch(/isn’t a backup/i)
+  })
+
+  it('restore a Note marked both pinned and archived archived and unpinned, in every mode', async () => {
+    for (const mode of ['keep-both', 'keep-existing', 'replace-everything']) {
+      const { app } = await startApp()
+      const res = await restore(app, await zipOf({ 'notes.json': notesJson([backedUp('Old Wi-Fi', { pinned: true, archived: true })], 2) }), mode)
+
+      expect(res.statusCode).toBe(200)
+      expect(await pins(app)).toEqual({ 'Old Wi-Fi': { pinned: false, archived: true } })
+    }
+  })
+
+  it('are added pinned as they were in Keep both and Keep existing', async () => {
+    for (const mode of ['keep-both', 'keep-existing']) {
+      const { app } = await startApp()
+      const zip = await zipOf({ 'notes.json': notesJson([backedUp('Wi-Fi', { pinned: true }), backedUp('Shopping')], 2) })
+
+      expect((await restore(app, zip, mode)).json()).toMatchObject({ added: 2 })
+
+      expect(await pins(app)).toEqual({ 'Wi-Fi': { pinned: true, archived: false }, Shopping: { pinned: false, archived: false } })
+    }
+  })
+
+  it('in Replace everything, are all restored pinned as they were, whatever was pinned here', async () => {
+    const { app } = await startApp()
+    await pinNote(app, await createNote(app, 'Mine', ''))
+    const zip = await zipOf({ 'notes.json': notesJson([backedUp('Wi-Fi', { pinned: true }), backedUp('Shopping')], 2) })
+
+    expect((await restore(app, zip, 'replace-everything')).json()).toMatchObject({ added: 2 })
+
+    expect(await pins(app)).toEqual({ 'Wi-Fi': { pinned: true, archived: false }, Shopping: { pinned: false, archived: false } })
+  })
+
+  it('in Replace if newer, take the pin from the backed-up copy, so it can pin or unpin the existing Note', async () => {
+    const { app } = await startApp()
+    const wifi = await createNote(app, 'Wi-Fi', 'old password')
+    const bins = await createNote(app, 'Bins', 'old days')
+    const keys = await createNote(app, 'Keys', 'old hook')
+    await pinNote(app, bins)
+    await pinNote(app, keys)
+    const later = '2099-01-01T00:00:00.000Z'
+    const zip = await zipOf({
+      'notes.json': notesJson(
+        [
+          backedUp('Wi-Fi', { pinned: true, at: later }),
+          backedUp('Bins', { at: later }),
+          backedUp('Keys', { pinned: true, archived: true, at: later }),
+        ],
+        2,
+      ),
+    })
+
+    expect((await restore(app, zip, 'replace-if-newer')).json()).toEqual({ added: 0, replaced: 3, skipped: 0 })
+
+    expect(await pins(app)).toEqual({
+      'Wi-Fi': { pinned: true, archived: false },
+      Bins: { pinned: false, archived: false },
+      Keys: { pinned: false, archived: true },
+    })
+    expect(new Set(await listIds(app))).toEqual(new Set([wifi, bins]))
   })
 })

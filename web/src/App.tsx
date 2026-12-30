@@ -27,7 +27,12 @@ interface EditorSession {
   isNew: boolean
   /** It's an Archived note, as this Device last heard: when loaded, after Unarchive here, or at a focus check. */
   archived: boolean
+  /** It's a Pinned note, as this Device last heard: when loaded, after Pin to top, Unpin or Unarchive here, or at a focus check. */
+  pinned: boolean
 }
+
+/** What the notice and the ⋯ menu show of a Note, which another Device can change without it being an edit. */
+type NoteStatus = Pick<Note, 'archived' | 'pinned'>
 
 /** Said when a Note is found deleted elsewhere with typing in it unsaved. */
 const DELETED_ELSEWHERE = 'This note was deleted elsewhere, so what you typed in it couldn’t be saved.'
@@ -38,6 +43,7 @@ const existingSession = (editorKey: number, note: Note): EditorSession => ({
   pending: existingNote(note),
   isNew: false,
   archived: note.archived,
+  pinned: note.pinned,
 })
 
 /**
@@ -91,19 +97,28 @@ export function App() {
     },
     [refreshList],
   )
-  // What this Device knows of whether the Note in the editor `editorKey` is archived.
+  // What this Device knows of whether the Note in the editor `editorKey` is archived or pinned.
   // Only the notice and the ⋯ menu change: the editor and what's typed stay.
-  const setArchived = useCallback((editorKey: number, archived: boolean) => {
-    setSession((s) => (s?.editorKey === editorKey && s.archived !== archived ? { ...s, archived } : s))
+  const setStatus = useCallback((editorKey: number, { archived, pinned }: NoteStatus) => {
+    setSession((s) =>
+      s?.editorKey === editorKey && (s.archived !== archived || s.pinned !== pinned) ? { ...s, archived, pinned } : s,
+    )
   }, [])
-  // Counts this Device's own changes to whether a Note is archived, so a focus
-  // check that began before one can't undo it with what it read.
-  const archiveChanges = useRef(0)
-  const archivedCheck = (editorKey: number) => () => {
-    const begun = archiveChanges.current
-    return (archived: boolean) => {
-      if (archiveChanges.current === begun) setArchived(editorKey, archived)
+  // Counts this Device's own changes to whether a Note is archived or pinned,
+  // so a check that began before one can't undo it with what it read.
+  const statusChanges = useRef(0)
+  const statusCheck = (editorKey: number) => () => {
+    const begun = statusChanges.current
+    return (status: NoteStatus) => {
+      if (statusChanges.current === begun) setStatus(editorKey, status)
     }
+  }
+  // The Note in the editor `editorKey` is now pinned, or not: the ⋯ menu
+  // follows, and the notes list is reloaded so it moves. The editor stays.
+  const pinnedChanged = (editorKey: number) => (pinned: boolean) => {
+    statusChanges.current++
+    setSession((s) => (s?.editorKey === editorKey ? { ...s, pinned } : s))
+    refreshList()
   }
   const closeDrawer = useCallback(() => setDrawerOpen(false), [])
 
@@ -126,7 +141,7 @@ export function App() {
     // After any New note still being made.
     const created = creating.current.then(() => createNote())
     creating.current = created.catch(() => undefined)
-    setSession({ editorKey, pending: creatingNote(created), isNew: true, archived: false })
+    setSession({ editorKey, pending: creatingNote(created), isNew: true, archived: false, pinned: false })
     created.then(
       (made) => {
         // Unless another Note is showing by now, it's this Device's Current note.
@@ -169,11 +184,11 @@ export function App() {
     if (!note) return
     const { editorKey } = session
     // Before and after: a check that reads the Note while this is on its way may hear either.
-    archiveChanges.current++
+    statusChanges.current++
     unarchiveNote(note.id).then(
-      () => {
-        archiveChanges.current++
-        setArchived(editorKey, false)
+      (unarchived) => {
+        statusChanges.current++
+        setStatus(editorKey, unarchived)
         showMessage(
           <>
             Unarchived <b>{label}</b>.
@@ -207,8 +222,17 @@ export function App() {
                 onClose={close}
                 onRestored={(mode) => {
                   // Replace everything deleted the Current note: show the Latest edited note, as after a Delete.
-                  if (RESTORE_MODE_RULES[mode].deletesEverything) loadDeviceNote().then(showNote, (err: unknown) => setError(String(err)))
-                  else refreshList()
+                  if (RESTORE_MODE_RULES[mode].deletesEverything) {
+                    loadDeviceNote().then(showNote, (err: unknown) => setError(String(err)))
+                    return
+                  }
+                  refreshList()
+                  if (!note) return
+                  // Replace if newer may have archived, unarchived, pinned or unpinned the Current note.
+                  statusChanges.current++
+                  getNote(note.id).then(statusCheck(session.editorKey)(), (err: unknown) =>
+                    console.error('checking the current note after a restore failed', err),
+                  )
                 }}
               />
             ))
@@ -230,6 +254,8 @@ export function App() {
           showError: setActionError,
           archived: session.archived,
           unarchive: () => unarchive(label),
+          pinned: session.pinned,
+          pinnedChanged: pinnedChanged(session.editorKey),
         })
       : []
 
@@ -248,7 +274,7 @@ export function App() {
           onUpdatedElsewhere={() => showMessage('Updated with changes from another device.')}
           onDeletedElsewhere={() => deletedElsewhere(session.editorKey)}
           archived={session.archived}
-          onArchivedCheck={archivedCheck(session.editorKey)}
+          onStatusCheck={statusCheck(session.editorKey)}
           onUnarchive={unarchive}
           topBar={(label, actions, belowRef, insertRef) => (
             <TopBar

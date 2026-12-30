@@ -25,6 +25,8 @@ export interface Note extends NoteText {
   revision: number
   /** Put away: never the Latest edited note, and left out of the notes list and search unless they ask for Archived notes. */
   archived: boolean
+  /** Kept at the top of the notes list, and of search results it matches, for every Device. */
+  pinned: boolean
 }
 
 /** How a save was sent (SaveRequest). */
@@ -44,8 +46,9 @@ export interface NotesStore {
   /** Creates an empty, untitled Note. */
   create(): Note
   /**
-   * Every Note but the Archived ones, newest created first. Editing a Note
-   * never moves it. With `includeArchived`, the Archived notes too.
+   * Every Note but the Archived ones: the Pinned notes first, then the rest,
+   * each newest created first. Editing a Note never moves it. With
+   * `includeArchived`, the Archived notes too.
    */
   list(options?: ListOptions): NoteSummary[]
   /** undefined when there's no such Note. */
@@ -70,7 +73,7 @@ export interface NotesStore {
   version(id: number, versionId: number): Version | undefined
   /**
    * The Notes matching what someone typed (every word must start a word in the
-   * Title, body or an Attachment's filename), newest created first. Archived
+   * Title, body or an Attachment's filename), in the notes list's order. Archived
    * notes are left out, unless `includeArchived`.
    */
   search(q: string, options?: ListOptions): SearchResult[]
@@ -82,9 +85,10 @@ export interface NotesStore {
    */
   delete(id: number): Note | undefined
   /**
-   * Archives a Note, keeping its text and Attachments. Not an edit: its
-   * revision and save time stay. Returns what the archiving Device shows next:
-   * the Latest edited note, or a new empty Note when every Note is archived.
+   * Archives a Note, keeping its text and Attachments, and unpins it. Not an
+   * edit: its revision and save time stay. Returns what the archiving Device
+   * shows next: the Latest edited note, or a new empty Note when every Note is
+   * archived.
    * undefined (and no change) when there's no such Note.
    */
   archive(id: number): Note | undefined
@@ -94,12 +98,22 @@ export interface NotesStore {
    * the unarchiving Device to stay on. undefined when there's no such Note.
    */
   unarchive(id: number): Note | undefined
+  /**
+   * Pins a Note, to the top of the notes list. Not an edit: its revision and
+   * save time stay. Returns the Note, for the pinning Device to stay on. An
+   * Archived note can't be pinned: it comes back unchanged, as `archived`.
+   * undefined when there's no such Note.
+   */
+  pin(id: number): { pinned: Note } | { archived: Note } | undefined
+  /** Unpins a Note, back to its creation-date place. Not an edit, like pin. undefined when there's no such Note. */
+  unpin(id: number): Note | undefined
   /** Every Note, Archived notes included, oldest first: what a Restore compares backed-up Notes with. */
   all(): Note[]
   /**
    * Adds a Note from a Backup, keeping its creation and save times: a Restore
    * isn't an edit. Synchronous, for a Restore's final transaction; returns the
-   * new Note's id. An archived one is archived as of now.
+   * new Note's id. An archived one is archived as of now, and a pinned one
+   * pinned as of now, unless it's archived too: then it's only archived.
    */
   addRestored(note: RestoredNote): number
   /**
@@ -112,9 +126,10 @@ export interface NotesStore {
   deleteAllBut(keep: readonly number[]): number
   /**
    * Replaces a Note in place with one from a Backup (Replace if newer): same
-   * id and creation time, the backed-up Title, text, save time and archived
-   * state, and its revision goes up so a save from a Device that has it open
-   * is refused and merged with the restored text. Only while the Note is
+   * id and creation time, the backed-up Title, text, save time, archived state
+   * and pin (archived winning, as in addRestored), and its revision goes up so
+   * a save from a Device that has it open is refused and merged with the
+   * restored text. Only while the Note is
    * there and was last saved before the backed-up one; otherwise false, and no
    * change. The Title and text it replaces are kept as a Version, so a
    * Revert can bring them back. Its Attachments are the Attachment store's to replace.
@@ -140,7 +155,12 @@ export interface RestoredNote extends NoteText {
   createdAt: string
   updatedAt: string
   archived: boolean
+  /** Ignored when archived: an Archived note is never pinned. */
+  pinned: boolean
 }
+
+/** Whether a Note is restored pinned: one both archived and pinned is unpinned, as Archive would leave it. */
+const restoredPinned = ({ archived, pinned }: Pick<RestoredNote, 'archived' | 'pinned'>): boolean => pinned && !archived
 
 
 interface NoteRow {
@@ -152,6 +172,8 @@ interface NoteRow {
   revision: number
   /** When it was archived; null while it isn't. */
   archived_at: string | null
+  /** When it was pinned; null while it isn't. */
+  pinned_at: string | null
 }
 
 const toNote = (row: NoteRow): Note => ({
@@ -162,6 +184,7 @@ const toNote = (row: NoteRow): Note => ({
   updatedAt: row.updated_at,
   revision: row.revision,
   archived: row.archived_at !== null,
+  pinned: row.pinned_at !== null,
 })
 
 /**
@@ -187,13 +210,15 @@ export function createNotesStore(
   const insertNote = db.prepare<[string, string], NoteRow>(
     `INSERT INTO notes (title, body, created_at, updated_at) VALUES (NULL, '', ?, ?) RETURNING *`,
   )
-  const insertRestored = db.prepare<[string | null, string, string, string, string | null], { id: number }>(
-    `INSERT INTO notes (title, body, created_at, updated_at, archived_at, restored) VALUES (?, ?, ?, ?, ?, 1) RETURNING id`,
+  const insertRestored = db.prepare<[string | null, string, string, string, string | null, string | null], { id: number }>(
+    `INSERT INTO notes (title, body, created_at, updated_at, archived_at, pinned_at, restored) VALUES (?, ?, ?, ?, ?, ?, 1) RETURNING id`,
   )
-  // An archived Note that stays archived keeps when it was archived.
-  const replaceWithRestored = db.prepare<[string | null, string, string, number, string, number, string]>(
+  // An archived Note that stays archived keeps when it was archived, and a
+  // pinned one that stays pinned when it was pinned.
+  const replaceWithRestored = db.prepare<[string | null, string, string, number, string, number, string, number, string]>(
     `UPDATE notes SET title = ?, body = ?, updated_at = ?, revision = revision + 1, restored = 1,
-       archived_at = CASE WHEN ? THEN coalesce(archived_at, ?) ELSE NULL END
+       archived_at = CASE WHEN ? THEN coalesce(archived_at, ?) ELSE NULL END,
+       pinned_at = CASE WHEN ? THEN coalesce(pinned_at, ?) ELSE NULL END
      WHERE id = ? AND updated_at < ?`,
   )
   // Only while the Note is still at the revision the save started from.
@@ -220,9 +245,15 @@ export function createNotesStore(
   )
   // Leaves updated_at and revision alone: archiving isn't an edit.
   const archiveNoteRow = db.prepare<[string, number]>(
-    'UPDATE notes SET archived_at = ? WHERE id = ? AND archived_at IS NULL',
+    'UPDATE notes SET archived_at = ?, pinned_at = NULL WHERE id = ? AND archived_at IS NULL',
   )
   const unarchiveNoteRow = db.prepare<[number], NoteRow>('UPDATE notes SET archived_at = NULL WHERE id = ? RETURNING *')
+  // Leaves updated_at and revision alone too: pinning isn't an edit either. A
+  // Note pinned already keeps when it was pinned. An Archived note isn't pinned.
+  const pinNoteRow = db.prepare<[string, number], NoteRow>(
+    'UPDATE notes SET pinned_at = coalesce(pinned_at, ?) WHERE id = ? AND archived_at IS NULL RETURNING *',
+  )
+  const unpinNoteRow = db.prepare<[number], NoteRow>('UPDATE notes SET pinned_at = NULL WHERE id = ? RETURNING *')
   // Its Attachments, their chunks (and Image variants) go by ON DELETE CASCADE.
   const deleteNoteRow = db.prepare<[number]>('DELETE FROM notes WHERE id = ?')
   // A Restore's staged Attachments belong to no Note yet, so they stay.
@@ -241,14 +272,15 @@ export function createNotesStore(
         head: string
         created_at: string
         archived_at: string | null
+        pinned_at: string | null
         attachment_ids: string | null
       }
     >(
-      `SELECT id, title, substr(body, 1, 2000) AS head, created_at, archived_at,
+      `SELECT id, title, substr(body, 1, 2000) AS head, created_at, archived_at, pinned_at,
          ${OWN_ATTACHMENT_IDS} AS attachment_ids
        FROM notes
        ${where}
-       ORDER BY created_at DESC, id DESC`,
+       ORDER BY pinned_at IS NULL, created_at DESC, id DESC`,
     )
   const selectList = selectListWhere('WHERE archived_at IS NULL')
   const selectListWithArchived = selectListWhere('')
@@ -260,6 +292,7 @@ export function createNotesStore(
       preview: previewOf(row.head, ownAttachmentIds(row.attachment_ids)),
       createdAt: row.created_at,
       archived: row.archived_at !== null,
+      pinned: row.pinned_at !== null,
     }))
 
   const create = db.transaction((): Note => {
@@ -325,8 +358,9 @@ export function createNotesStore(
   })
 
   // The Note and its search row are added together.
-  const addRestored = db.transaction(({ title, body, createdAt, updatedAt, archived }: RestoredNote): number => {
-    const { id } = insertRestored.get(normaliseTitle(title), body, createdAt, updatedAt, archived ? now().toISOString() : null)!
+  const addRestored = db.transaction(({ title, body, createdAt, updatedAt, archived, pinned }: RestoredNote): number => {
+    const stamp = now().toISOString()
+    const { id } = insertRestored.get(normaliseTitle(title), body, createdAt, updatedAt, archived ? stamp : null, restoredPinned({ archived, pinned }) ? stamp : null)!
     searchIndex.reindex(id)
     return id
   })
@@ -341,10 +375,11 @@ export function createNotesStore(
   // The Note, its search row and the Version of what it replaces change
   // together, and with the rest of the Restore.
   const replaceRestored = db.transaction(
-    (id: number, { title, body, updatedAt, archived }: Omit<RestoredNote, 'createdAt'>): boolean => {
+    (id: number, { title, body, updatedAt, archived, pinned }: Omit<RestoredNote, 'createdAt'>): boolean => {
       const before = selectNote.get(id)
       const stamp = now()
-      const { changes } = replaceWithRestored.run(normaliseTitle(title), body, updatedAt, archived ? 1 : 0, stamp.toISOString(), id, updatedAt)
+      const at = stamp.toISOString()
+      const { changes } = replaceWithRestored.run(normaliseTitle(title), body, updatedAt, archived ? 1 : 0, at, restoredPinned({ archived, pinned }) ? 1 : 0, at, id, updatedAt)
       if (changes === 0) return false
       // Always, so a Revert can bring back what the Restore overwrote (ADR 0006).
       versions.keep(id, before!, stamp)
@@ -386,8 +421,18 @@ export function createNotesStore(
       const row = unarchiveNoteRow.get(id)
       return row && toNote(row)
     },
+    pin(id) {
+      const row = pinNoteRow.get(now().toISOString(), id)
+      if (row) return { pinned: toNote(row) }
+      const archived = selectNote.get(id)
+      return archived && { archived: toNote(archived) }
+    },
+    unpin(id) {
+      const row = unpinNoteRow.get(id)
+      return row && toNote(row)
+    },
     search(q, options) {
-      // Both are newest created first. The list is a household's worth of rows.
+      // In the list's order, Pinned notes first. The list is a household's worth of rows.
       const hits = new Map(searchIndex.search(q).map((hit) => [hit.id, hit.snippet]))
       return list(options).flatMap((n) => {
         const snippet = hits.get(n.id)

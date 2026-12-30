@@ -101,6 +101,30 @@ export const UnarchiveIcon: Icon = (props) => (
   </Svg>
 )
 
+/** A red push pin, tilted, on a mint disc. */
+const pushPin = (
+  <>
+    <circle cx="12" cy="12" r="9.5" fill={MINT} />
+    <g transform="rotate(40 12 12)">
+      <path d="M12 14.5V20" stroke={INK} strokeWidth="1.8" />
+      <rect x="7" y="12" width="10" height="2.5" rx="1.25" fill={MAGNET} />
+      <path fill={MAGNET} d="M9.5 6H14.5L15.5 12H8.5Z" />
+      <rect x="8.5" y="4" width="7" height="2.5" rx="1.25" fill={MAGNET} />
+    </g>
+  </>
+)
+
+/** The push pin: kept at the top of the notes list. */
+export const PinIcon: Icon = (props) => <Svg {...props}>{pushPin}</Svg>
+
+/** The push pin, struck through: back among the other Notes. */
+export const UnpinIcon: Icon = (props) => (
+  <Svg {...props}>
+    {pushPin}
+    <path d="M6 6L18 18" stroke={INK} strokeWidth="2" />
+  </Svg>
+)
+
 /** A bin, in the magnet's red. */
 export const DeleteIcon: Icon = (props) => (
   <Svg {...props}>

@@ -37,7 +37,7 @@ To make a **Version**'s **Title** and text the **Note**'s current ones. It count
 _Avoid_: Restore (that is loading a **Backup**), roll back, undo
 
 **Archive**:
-To put a **Note** away without losing it: it becomes an **Archived note**. Archiving does not change the Note's text and does not count as an edit. Unlike deleting, it can be undone with **Unarchive**.
+To put a **Note** away without losing it: it becomes an **Archived note**. Archiving does not change the Note's text and does not count as an edit. It **Unpins** a **Pinned note**. Unlike deleting, it can be undone with **Unarchive**.
 _Avoid_: Hide, trash, soft-delete
 
 **Archived note**:
@@ -45,8 +45,20 @@ A **Note** that has been **Archived**. It is left out of the notes list and sear
 _Avoid_: Hidden note, trashed note, deleted note
 
 **Unarchive**:
-To make an **Archived note** an ordinary **Note** again. Like archiving, it does not count as an edit.
+To make an **Archived note** an ordinary **Note** again. Like archiving, it does not count as an edit. The Note comes back unpinned, even if it was a **Pinned note** before it was archived.
 _Avoid_: Restore (that is loading a **Backup**), unhide
+
+**Pin**:
+To keep a **Note** at the top of the notes list, and of search results it matches, for every **Device**. Pinning does not change the Note's text and does not count as an edit. Any number of Notes can be pinned. An **Archived note** cannot be pinned.
+_Avoid_: Favourite, star, sticky, bookmark
+
+**Pinned note**:
+A **Note** that has been **Pinned**. Pinned notes come before all other Notes in the list, newest created first among themselves.
+_Avoid_: Sticky note, favourite, starred note
+
+**Unpin**:
+To make a **Pinned note** an ordinary **Note** again, back in its creation-date place. Like pinning, it does not count as an edit.
+_Avoid_: Unstick
 
 **Attachment**:
 A file stored with a **Note** and referenced from its text. Either an **Image** or a **File**. A file becomes an Attachment only once its upload completes; a half-finished upload is not one. It lasts until its **Note** is deleted, even after its reference is removed from the text.
@@ -65,7 +77,7 @@ A URL that appears in a **Note**'s text and is made clickable. It is not stored 
 _Avoid_: URL, hyperlink, bookmark
 
 **Backup**:
-A downloaded file holding a copy of every **Note**, **Archived notes** included, with their **Attachments** but not their **Versions**. It is a snapshot taken at one moment, not kept in step with later edits.
+A downloaded file holding a copy of every **Note**, **Archived notes** included, with their **Attachments** and whether each is a **Pinned note**, but not their **Versions**. It is a snapshot taken at one moment, not kept in step with later edits.
 _Avoid_: Export, dump, archive
 
 **Restore**:

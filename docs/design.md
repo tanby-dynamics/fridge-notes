@@ -8,6 +8,12 @@ The Backup/Restore dialog has two sections. Backup's "Download backup" is a link
 
 "Show archived notes" puts Archived notes back into the notes list and search results, in the usual creation-date order, each row with the ⋯ menu's archive-box icon left of its date. It isn't remembered: it's off on every page load.
 
+## Pinned notes
+
+"Pin to top" in the ⋯ menu comes just before Archive and becomes "Unpin" on a Pinned note. It's left out, not disabled, on an Archived note. Like Archive, it acts at once with no dialog: it saves any pending typing, then a message says "Pinned **Wi-Fi**." or "Unpinned **Wi-Fi**.", and the Note stays this Device's Current note. Other Devices see the change the next time their notes list refreshes.
+
+Pinned notes come first in the notes list and in search results they match, newest created first among themselves, then a divider, then every other Note in the usual creation-date order. With "Show archived notes" on, Archived notes sit among the rest in that order: they are never pinned. Each Pinned note's row has a pin icon left of its date, like the archive-box icon. There's no divider with no Pinned notes, with none that match the search, or when no other Note follows them. Rows have no pin button of their own.
+
 ## Previous versions
 
 "Previous versions" in the ⋯ menu comes after "Attachments and links", on every Note, Archived notes included, and is never hidden or disabled. It saves any pending typing, then opens a sheet built like the Attachments and links sheet, headed "Previous versions of “Shopping”", that closes on Done, Escape or a backdrop tap. It lists the Note's Versions newest first, each labelled with when it was kept. In the last 7 days that's the day and the time: "Today 14:05", "Yesterday 09:12", then the weekday, "Mon 14:05". Before that it's the day, "3 Dec", with the year when it isn't this year (`keptTimeLabel` in `web/src/note-label.ts`). With none kept yet it says "No previous versions yet. They’re kept now and then while you edit."

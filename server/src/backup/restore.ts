@@ -23,7 +23,7 @@ import { attachmentToken, splitAtTokens, type RestoreMode, type RestoreSummary }
 import type { Staging, AttachmentStore } from '../attachments/store.js'
 import { reclaimSpace, type Db } from '../db/database.js'
 import type { NotesStore } from '../notes/store.js'
-import type { BackupNoteV1 } from './format.js'
+import type { BackupNote } from './format.js'
 import { planRestore } from './plan.js'
 import { openBackup, type BackupFile } from './reader.js'
 
@@ -81,12 +81,12 @@ export async function restoreBackup({ db, notes, attachments }: RestoreDeps, zip
 
 /** A backed-up Note whose Attachments are staged, its body's tokens already pointing at their staged ids. */
 interface StagedNote {
-  note: BackupNoteV1
+  note: BackupNote
   stagedIds: number[]
 }
 
 /** Stages a backed-up Note's Attachments, one at a time, and rewrites its body's tokens to their new ids. */
-async function stageAttachments(backup: BackupFile, staging: Staging, note: BackupNoteV1): Promise<StagedNote> {
+async function stageAttachments(backup: BackupFile, staging: Staging, note: BackupNote): Promise<StagedNote> {
   const newIds = new Map<number, number>()
   for (const a of note.attachments) {
     newIds.set(a.id, await staging.stage({ kind: a.kind, filename: a.filename, mimeType: a.mimeType }, backup.attachment(a.id)))

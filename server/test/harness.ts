@@ -129,6 +129,12 @@ export async function createNote(app: App, title: string, body = '') {
 /** Archives a Note through the API; the response is the Note to show next. */
 export const archiveNote = (app: App, id: number) => app.inject({ method: 'POST', url: `/api/notes/${id}/archive` })
 
+/** Pins a Note through the API; the response is the Note, pinned. */
+export const pinNote = (app: App, id: number) => app.inject({ method: 'POST', url: `/api/notes/${id}/pin` })
+
+/** Unpins a Note through the API; the response is the Note, unpinned. */
+export const unpinNote = (app: App, id: number) => app.inject({ method: 'POST', url: `/api/notes/${id}/unpin` })
+
 /** The ids in the notes list, or in the results of searching for `q`, in order. */
 export const listIds = async (app: App, q?: string): Promise<number[]> =>
   (await app.inject({ method: 'GET', url: q ? `/api/notes?q=${encodeURIComponent(q)}` : '/api/notes' }))

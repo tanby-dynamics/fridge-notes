@@ -1,7 +1,7 @@
 // The ⋯ menu's items for the Current note. This is the one place to add them:
 // append an item to the list below, and widen NoteMenuContext if it needs more.
 import type { ReactNode } from 'react'
-import { archiveNote, deleteNote, type Note } from '../api/notes'
+import { archiveNote, deleteNote, pinNote, unpinNote, type Note } from '../api/notes'
 import { noteLabel } from '@fridge-notes/shared'
 import type { NoteActions, RevertOutcome } from '../editor/note-session'
 import {
@@ -9,8 +9,10 @@ import {
   AttachmentsIcon,
   DeleteIcon,
   ExportPdfIcon,
+  PinIcon,
   PreviousVersionsIcon,
   UnarchiveIcon,
+  UnpinIcon,
   type Icon,
 } from '../icons'
 import { keptTimeLabel } from '../note-label'
@@ -57,18 +59,24 @@ export interface NoteMenuContext {
   archived: boolean
   /** Unarchives it and stays on it (the same as the notice's Unarchive). */
   unarchive: () => void
+  /** It's a Pinned note, as this Device last heard. */
+  pinned: boolean
+  /** Tells the app it's now pinned, or not: the ⋯ menu and the notes list follow. */
+  pinnedChanged: (pinned: boolean) => void
 }
 
 /**
  * The Note's items, in the order shown after New note: Attachments and links,
- * Previous versions, Export PDF, Archive (Unarchive on an Archived note),
- * Delete note (danger).
+ * Previous versions, Export PDF, Pin to top (Unpin on a Pinned note, and left
+ * out on an Archived note, which can't be pinned), Archive (Unarchive on an
+ * Archived note), Delete note (danger).
  */
 export function noteMenuItems(context: NoteMenuContext): NoteMenuItem[] {
   return [
     attachmentsItem(context),
     previousVersionsItem(context),
     exportPdfItem(context),
+    ...(context.archived ? [] : [pinItem(context)]),
     context.archived ? unarchiveItem(context) : archiveItem(context),
     deleteNoteItem(context),
   ]
@@ -119,6 +127,32 @@ const REVERTED: Record<RevertOutcome, ((kept: string) => ReactNode) | null> = {
 
 function exportPdfItem({ note, actions }: NoteMenuContext): NoteMenuItem {
   return { key: 'export-pdf', label: 'Export PDF', icon: ExportPdfIcon, onSelect: () => exportPdf(note.id, actions.flush) }
+}
+
+// Pin to top, or Unpin on a Pinned note: at once, with no dialog, and the
+// Device stays on the Note.
+function pinItem({ note, label, actions, showMessage, showError, pinned, pinnedChanged }: NoteMenuContext): NoteMenuItem {
+  const pin = !pinned
+  return {
+    key: 'pin',
+    label: pin ? 'Pin to top' : 'Unpin',
+    icon: pin ? PinIcon : UnpinIcon,
+    onSelect: async () => {
+      try {
+        // A save still waiting lands on the Note first.
+        await actions.flush()
+        await (pin ? pinNote : unpinNote)(note.id)
+      } catch (err) {
+        return showError(`Couldn’t ${pin ? 'pin' : 'unpin'} this note: ${String(err)}`)
+      }
+      pinnedChanged(pin)
+      showMessage(
+        <>
+          {pin ? 'Pinned' : 'Unpinned'} <b>{label}</b>.
+        </>,
+      )
+    },
+  }
 }
 
 // At once, with no dialog: nothing is lost.
