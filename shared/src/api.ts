@@ -35,6 +35,8 @@ export interface NoteSummary {
   createdAt: string
   /** Whether it's an Archived note. The list and search leave those out unless asked with archived=include. */
   archived: boolean
+  /** Whether it's a Pinned note. The list and search put those first. */
+  pinned: boolean
 }
 
 /** Which Notes the notes list and search take in. */

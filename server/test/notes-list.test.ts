@@ -28,7 +28,7 @@ describe('the notes list', () => {
 
     const list = await listNotes(app)
 
-    expect(list).toEqual([{ id: first.id, title: null, preview: '', createdAt: first.createdAt, archived: false }])
+    expect(list).toEqual([{ id: first.id, title: null, preview: '', createdAt: first.createdAt, archived: false, pinned: false }])
   })
 
   it('is newest created first', async () => {

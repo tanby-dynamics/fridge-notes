@@ -12,6 +12,7 @@ import { migration0009 } from './0009-save-ids.js'
 import { migration0010 } from './0010-note-ids-never-reused.js'
 import { migration0011 } from './0011-versions.js'
 import { migration0012 } from './0012-version-due-times.js'
+import { migration0013 } from './0013-pinned-notes.js'
 
 export const migrations: readonly Migration[] = [
   migration0001,
@@ -26,6 +27,7 @@ export const migrations: readonly Migration[] = [
   migration0010,
   migration0011,
   migration0012,
+  migration0013,
 ]
 
 export const LATEST_SCHEMA = migrations.length
