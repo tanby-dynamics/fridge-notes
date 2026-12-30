@@ -111,19 +111,18 @@ export function readNotesJson(text: string): Backup {
 /** One reader per format version, each turning that version into the current shape. Never edit a released one. */
 const readers: Record<number, (json: unknown) => Backup> = {
   1: (json) => {
-    if (!isShapedV1(json)) throw notABackup('notes.json isn’t in the shape of format version 1')
+    if (!hasV1Fields(json)) throw notABackup('notes.json isn’t in the shape of format version 1')
     // Version 1 didn't record pins: its Notes come back unpinned.
     return { version: 2, createdAt: json.createdAt, notes: json.notes.map((n) => ({ ...n, pinned: false })) }
   },
   2: (json) => {
-    const shaped = isShapedV1(json) && json.notes.every((n) => typeof (n as unknown as Record<string, unknown>).pinned === 'boolean')
-    if (!shaped) throw notABackup('notes.json isn’t in the shape of format version 2')
-    return json as unknown as BackupV2
+    if (!hasV2Fields(json)) throw notABackup('notes.json isn’t in the shape of format version 2')
+    return { ...json, version: 2 }
   },
 }
 
-/** notes.json in the shape of format version 1, whatever version it says it is. */
-const isShapedV1 = (json: unknown): json is BackupV1 =>
+/** notes.json has every field version 1 has, each of the right type. Its version number isn't checked: version 2 has them too. */
+const hasV1Fields = (json: unknown): json is Omit<BackupV1, 'version'> =>
   isObject(json) &&
   typeof json.createdAt === 'string' &&
   Array.isArray(json.notes) &&
@@ -148,6 +147,10 @@ const isShapedV1 = (json: unknown): json is BackupV1 =>
           (a.height === null || Number.isInteger(a.height)),
       ),
   )
+
+/** notes.json has every field version 2 has: version 1's, and each Note's pin. */
+const hasV2Fields = (json: unknown): json is Omit<BackupV2, 'version'> =>
+  hasV1Fields(json) && json.notes.every((n) => 'pinned' in n && typeof n.pinned === 'boolean')
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
