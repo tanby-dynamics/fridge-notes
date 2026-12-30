@@ -1,7 +1,7 @@
 // The focus check: whenever the tab regains focus or comes back into view,
 // fetches the server's copy of the Note on screen, so changes made on another
 // Device can be merged in (note-saver.ts catchUp) and other news about it, such
-// as being archived elsewhere, lands at the same moment. There's no polling and
+// as being archived or pinned elsewhere, lands at the same moment. There's no polling and
 // no real-time sync (ADR 0005).
 import { useEffect, useRef } from 'react'
 import { getNote, type Note } from '../api/notes'

@@ -45,6 +45,12 @@ export async function resetLatestNote(request: APIRequestContext): Promise<ApiNo
   return res.json()
 }
 
+/** Unpins every Pinned note through the API. */
+export async function unpinAll(request: APIRequestContext): Promise<void> {
+  const list: Array<{ id: number; pinned: boolean }> = await (await request.get('/api/notes')).json()
+  for (const { id, pinned } of list) if (pinned) expect((await request.post(`/api/notes/${id}/unpin`)).ok()).toBe(true)
+}
+
 /** Makes a Note with a Title through the API. It becomes the Latest edited note. */
 export async function noteTitled(request: APIRequestContext, title: string, body = `${title} body`): Promise<ApiNote> {
   const made: ApiNote = await (await request.post('/api/notes')).json()

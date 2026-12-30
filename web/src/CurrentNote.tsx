@@ -7,6 +7,7 @@
 import { creationDateLabel, noteLabel, type Attachment, type NoteText } from '@fridge-notes/shared'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { connection } from './api/connection'
+import type { Note } from './api/notes'
 import { ArchivedNotice } from './editor/ArchivedNotice'
 import { useClashQuestion } from './editor/ClashDialog'
 import { useFocusCheck } from './editor/focus-check'
@@ -27,8 +28,8 @@ interface CurrentNoteProps {
   onDeletedElsewhere: () => void
   /** It's an Archived note: the notice above the Title shows. */
   archived: boolean
-  /** Called as each focus check begins; what it returns gets the server's word on whether it's archived. */
-  onArchivedCheck: () => (archived: boolean) => void
+  /** Called as each focus check begins; what it returns gets the server's word on whether it's archived or pinned. */
+  onStatusCheck: () => (status: Pick<Note, 'archived' | 'pinned'>) => void
   /** The notice's Unarchive, with the label shown now. */
   onUnarchive: (label: string) => void
   /**
@@ -54,7 +55,7 @@ export function CurrentNote({
   onUpdatedElsewhere,
   onDeletedElsewhere,
   archived,
-  onArchivedCheck,
+  onStatusCheck,
   onUnarchive,
   topBar,
 }: CurrentNoteProps) {
@@ -120,13 +121,13 @@ export function CurrentNote({
     }
   }, [id, initial, settle])
 
-  // Archiving elsewhere isn't a save: it's found at the same focus check.
+  // Archiving or pinning elsewhere isn't a save: it's found at the same focus check.
   useFocusCheck(id, () => {
-    const report = onArchivedCheck()
+    const report = onStatusCheck()
     const s = session.current
     void s?.mergeStored()
     return (serverCopy) => {
-      report(serverCopy.archived)
+      report(serverCopy)
       s?.takeIn(serverCopy).catch((err: unknown) => console.error('merging changes from elsewhere failed', err))
     }
   })

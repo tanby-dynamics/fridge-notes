@@ -13,10 +13,15 @@ import { randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import yauzl from 'yauzl'
 import { png } from './png'
-import { editor, noteTitled, openAppMenu, openList, regainFocus, resetLatestNote, saveNote, test, unique } from './support'
+import { editor, noteTitled, openAppMenu, openList, regainFocus, resetLatestNote, saveNote, shell, test, unique, unpinAll } from './support'
 
 test.beforeEach(async ({ request }) => {
   await resetLatestNote(request)
+})
+
+// Specs share one server: a Note left pinned would come first in their lists.
+test.afterEach(async ({ request }) => {
+  await unpinAll(request)
 })
 
 /** Opens the Backup/Restore dialog from the app menu. */
@@ -313,4 +318,29 @@ test('Replace if newer replaces a matching Note in place, and a Device that has 
   await expect(page.getByRole('status').filter({ hasText: 'Updated with changes from another device' })).toBeVisible()
   await expect(editor(page).root.getByRole('img', { name: 'newer.png' })).toBeVisible()
   await expect(editor(page).root.getByRole('img', { name: 'older.png' })).toHaveCount(0)
+})
+
+test('Replace if newer on this Device changes the ⋯ menu of the Current note it pins or unpins', async ({ page, request }) => {
+  const title = unique('Pinned by a restore')
+  const mine = await noteTitled(request, title)
+  // A Duplicate saved after it, and pinned, which only the Backup keeps.
+  await page.waitForTimeout(5)
+  const newer = await noteTitled(request, title)
+  expect((await request.post(`/api/notes/${newer.id}/pin`)).ok()).toBe(true)
+  const backup = Buffer.from(await (await request.get('/api/backup')).body())
+  expect((await request.delete(`/api/notes/${newer.id}`)).ok()).toBe(true)
+
+  await page.goto('/')
+  await expect(editor(page).title).toHaveText(title)
+  const dialog = await openBackupRestore(page)
+  await dialog.getByLabel('Backup file').setInputFiles({ name: 'backup.zip', mimeType: 'application/zip', buffer: backup })
+  await dialog.getByRole('radio', { name: 'Replace if newer' }).check()
+  await dialog.getByRole('button', { name: 'Restore', exact: true }).click()
+  await expect(dialog.getByRole('status')).toContainText(/Restored: \d+ added, 1 replaced, \d+ skipped/)
+  expect(await (await request.get(`/api/notes/${mine.id}`)).json()).toMatchObject({ pinned: true })
+  await dialog.getByRole('button', { name: 'Close' }).click()
+
+  await shell(page).moreButton.click()
+  await expect(page.getByRole('menuitem', { name: 'Unpin', exact: true })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'Pin to top', exact: true })).toHaveCount(0)
 })

@@ -3,10 +3,15 @@
 // dialog, and the Device stays on the Note. Archiving a Pinned note unpins it
 // (#77), and an Archived note's ⋯ menu has no Pin to top.
 import { expect, type Page } from '@playwright/test'
-import { autosaveOf, editor, noteTitled, openAppMenu, openList, resetLatestNote, searchWord, shell, test, unique } from './support'
+import { autosaveOf, editor, noteTitled, openAppMenu, openList, regainFocus, resetLatestNote, searchWord, shell, test, unique, unpinAll } from './support'
 
 test.beforeEach(async ({ request }) => {
   await resetLatestNote(request)
+})
+
+// Specs share one server: a Note left pinned would come first in their lists.
+test.afterEach(async ({ request }) => {
+  await unpinAll(request)
 })
 
 function pinning(page: Page) {
@@ -122,4 +127,85 @@ test('archiving a Pinned note unpins it: unarchived, it is back among the ordina
   await app.moreButton.click()
   await expect(pins.pinItem).toHaveCount(1)
   await expect(pins.unpinItem).toHaveCount(0)
+})
+
+test('the ⋯ menu follows a pin changed on another Device at the next focus check', async ({ page, request }) => {
+  const title = unique('Pinned elsewhere')
+  const shown = await noteTitled(request, title)
+  /** Another Device changes the Note: what it does is a call to the API here. */
+  const elsewhere = async (change: 'pin' | 'unpin' | 'archive' | 'unarchive') =>
+    expect((await request.post(`/api/notes/${shown.id}/${change}`)).ok()).toBe(true)
+  await page.goto('/')
+  await expect(editor(page).title).toHaveText(title)
+  const app = shell(page)
+  const pins = pinning(page)
+  // Left open, the menu changes as the focus check's answer comes in.
+  await app.moreButton.click()
+  await expect(pins.pinItem).toBeVisible()
+
+  await elsewhere('pin')
+  await regainFocus(page)
+  await expect(pins.unpinItem).toBeVisible()
+  await expect(pins.pinItem).toHaveCount(0)
+
+  await elsewhere('unpin')
+  await regainFocus(page)
+  await expect(pins.pinItem).toBeVisible()
+  await expect(pins.unpinItem).toHaveCount(0)
+
+  // Archived and unarchived between two checks, a Pinned note is unpinned.
+  await elsewhere('pin')
+  await regainFocus(page)
+  await expect(pins.unpinItem).toBeVisible()
+  await elsewhere('archive')
+  await elsewhere('unarchive')
+  await regainFocus(page)
+  await expect(pins.pinItem).toBeVisible()
+
+  // An Archived note unarchived and pinned between two checks is pinned.
+  await elsewhere('archive')
+  await regainFocus(page)
+  await expect(page.getByRole('menuitem', { name: 'Unarchive', exact: true })).toBeVisible()
+  await expect(pins.pinItem).toHaveCount(0)
+  await elsewhere('unarchive')
+  await elsewhere('pin')
+  await regainFocus(page)
+  await expect(pins.unpinItem).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'Archive', exact: true })).toBeVisible()
+})
+
+test('a focus check that began before a Pin here doesn’t undo it in the ⋯ menu', async ({ page, request }) => {
+  const title = unique('Pinned here')
+  const shown = await noteTitled(request, title)
+  await page.goto('/')
+  await expect(editor(page).title).toHaveText(title)
+  const app = shell(page)
+  const pins = pinning(page)
+  // The focus check reads the Note while it's still unpinned, but its answer arrives late.
+  let release!: () => void
+  const held = new Promise<void>((resolve) => (release = resolve))
+  let read!: () => void
+  const wasRead = new Promise<void>((resolve) => (read = resolve))
+  await page.route(`**/api/notes/${shown.id}`, async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback()
+    const response = await route.fetch()
+    read()
+    await held
+    await route.fulfill({ response })
+  })
+  await regainFocus(page)
+  await wasRead
+
+  await app.moreButton.click()
+  await pins.pinItem.click()
+  await expect(pins.message).toHaveText(`Pinned ${title}.`)
+  const late = page.waitForResponse((r) => r.request().method() === 'GET' && r.url().endsWith(`/api/notes/${shown.id}`))
+  release()
+  await late
+
+  // Give the late answer its chance to land before checking it didn't.
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 100)))
+  await app.moreButton.click()
+  await expect(pins.unpinItem).toBeVisible()
+  await expect(pins.pinItem).toHaveCount(0)
 })
