@@ -107,7 +107,8 @@ export interface NotesStore {
    * state, and its revision goes up so a save from a Device that has it open
    * is refused and merged with the restored text. Only while the Note is
    * there and was last saved before the backed-up one; otherwise false, and no
-   * change. Its Attachments are the Attachment store's to replace.
+   * change. The Title and text it replaces are kept as a Version, so a
+   * Revert can bring them back. Its Attachments are the Attachment store's to replace.
    * Synchronous, for a Restore's final transaction.
    */
   replaceRestored(id: number, note: Omit<RestoredNote, 'createdAt'>): boolean
@@ -311,12 +312,16 @@ export function createNotesStore(
     return deleted.length
   })
 
-  // The Note and its search row change together.
+  // The Note, its search row and the Version of what it replaces change
+  // together, and with the rest of the Restore.
   const replaceRestored = db.transaction(
     (id: number, { title, body, updatedAt, archived }: Omit<RestoredNote, 'createdAt'>): boolean => {
-      const stamp = now().toISOString()
-      const { changes } = replaceWithRestored.run(normaliseTitle(title), body, updatedAt, archived ? 1 : 0, stamp, id, updatedAt)
+      const before = selectNote.get(id)
+      const stamp = now()
+      const { changes } = replaceWithRestored.run(normaliseTitle(title), body, updatedAt, archived ? 1 : 0, stamp.toISOString(), id, updatedAt)
       if (changes === 0) return false
+      // Always, so a Revert can bring back what the Restore overwrote (ADR 0006).
+      versions.keep(id, before!, stamp)
       searchIndex.reindex(id)
       return true
     },

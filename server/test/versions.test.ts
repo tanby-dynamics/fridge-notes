@@ -1,7 +1,8 @@
 // Versions (#69, ADR 0006): a save that arrives after the Note has gone
 // 10 minutes without one keeps the Title and text from before it, and
-// GET /api/notes/:id/versions lists them, newest first. The server's clock is
-// moved on by hand through the test clock (TEST_CLOCK).
+// GET /api/notes/:id/versions lists them, newest first. Saves that never pause
+// that long still keep one every 30 minutes (#72). The server's clock is moved
+// on by hand through the test clock (TEST_CLOCK).
 import { describe, expect, it } from 'vitest'
 import { advanceClock, archiveNote, createNote, listIds, saveNote, startApp } from './harness.js'
 
