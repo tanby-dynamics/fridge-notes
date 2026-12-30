@@ -29,7 +29,7 @@ The **Note** most recently created or saved, by anyone, that is not an **Archive
 _Avoid_: Most recent note, newest note
 
 **Version**:
-A past **Title** and text of a **Note**, kept now and then while it is being edited, and always just before a **Restore** overwrites it. It records when it was kept, but not who made the change or whether the Note was archived. Every **Device** sees the same Versions. Older ones are thinned out over time, and all of them go when the Note is deleted.
+A past **Title** and text of a **Note**, kept now and then while it is being edited, and always just before a **Restore** overwrites it. A Note with no Title and no text is never kept as a Version. It records when it was kept, but not who made the change or whether the Note was archived. Every **Device** sees the same Versions. Older ones are thinned out over time, and all of them go when the Note is deleted.
 _Avoid_: Snapshot, revision, history entry
 
 **Revert**:
