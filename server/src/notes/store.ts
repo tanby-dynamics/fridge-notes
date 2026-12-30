@@ -85,9 +85,10 @@ export interface NotesStore {
    */
   delete(id: number): Note | undefined
   /**
-   * Archives a Note, keeping its text and Attachments. Not an edit: its
-   * revision and save time stay. Returns what the archiving Device shows next:
-   * the Latest edited note, or a new empty Note when every Note is archived.
+   * Archives a Note, keeping its text and Attachments, and unpins it. Not an
+   * edit: its revision and save time stay. Returns what the archiving Device
+   * shows next: the Latest edited note, or a new empty Note when every Note is
+   * archived.
    * undefined (and no change) when there's no such Note.
    */
   archive(id: number): Note | undefined
@@ -99,10 +100,11 @@ export interface NotesStore {
   unarchive(id: number): Note | undefined
   /**
    * Pins a Note, to the top of the notes list. Not an edit: its revision and
-   * save time stay. Returns the Note, for the pinning Device to stay on.
+   * save time stay. Returns the Note, for the pinning Device to stay on. An
+   * Archived note can't be pinned: it comes back unchanged, as `archived`.
    * undefined when there's no such Note.
    */
-  pin(id: number): Note | undefined
+  pin(id: number): { pinned: Note } | { archived: Note } | undefined
   /** Unpins a Note, back to its creation-date place. Not an edit, like pin. undefined when there's no such Note. */
   unpin(id: number): Note | undefined
   /** Every Note, Archived notes included, oldest first: what a Restore compares backed-up Notes with. */
@@ -234,13 +236,13 @@ export function createNotesStore(
   )
   // Leaves updated_at and revision alone: archiving isn't an edit.
   const archiveNoteRow = db.prepare<[string, number]>(
-    'UPDATE notes SET archived_at = ? WHERE id = ? AND archived_at IS NULL',
+    'UPDATE notes SET archived_at = ?, pinned_at = NULL WHERE id = ? AND archived_at IS NULL',
   )
   const unarchiveNoteRow = db.prepare<[number], NoteRow>('UPDATE notes SET archived_at = NULL WHERE id = ? RETURNING *')
   // Leaves updated_at and revision alone too: pinning isn't an edit either. A
-  // Note pinned already keeps when it was pinned.
+  // Note pinned already keeps when it was pinned. An Archived note isn't pinned.
   const pinNoteRow = db.prepare<[string, number], NoteRow>(
-    'UPDATE notes SET pinned_at = coalesce(pinned_at, ?) WHERE id = ? RETURNING *',
+    'UPDATE notes SET pinned_at = coalesce(pinned_at, ?) WHERE id = ? AND archived_at IS NULL RETURNING *',
   )
   const unpinNoteRow = db.prepare<[number], NoteRow>('UPDATE notes SET pinned_at = NULL WHERE id = ? RETURNING *')
   // Its Attachments, their chunks (and Image variants) go by ON DELETE CASCADE.
@@ -410,7 +412,9 @@ export function createNotesStore(
     },
     pin(id) {
       const row = pinNoteRow.get(now().toISOString(), id)
-      return row && toNote(row)
+      if (row) return { pinned: toNote(row) }
+      const archived = selectNote.get(id)
+      return archived && { archived: toNote(archived) }
     },
     unpin(id) {
       const row = unpinNoteRow.get(id)
