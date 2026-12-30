@@ -232,3 +232,50 @@ describe('a Note session', () => {
     expect(storage.values).toEqual([])
   })
 })
+
+describe('a Revert', () => {
+  it('sends the unsaved typing first, then saves the Version’s Title and text as a Revert, from the revision that moved to', async () => {
+    const server = fakeServer(note('Shopping', 'milk'))
+    const { session, shown } = open(server)
+    await settled()
+    session.edited(note('Shopping', 'milk', 'eggs'))
+
+    await session.revert(note('Groceries', 'bread'))
+
+    expect(server.sent.map(({ text, baseRevision, options }) => ({ text, baseRevision, revert: options?.revert }))).toEqual([
+      { text: note('Shopping', 'milk', 'eggs'), baseRevision: 3, revert: undefined },
+      { text: note('Groceries', 'bread'), baseRevision: 4, revert: true },
+    ])
+    expect(server.text).toEqual(note('Groceries', 'bread'))
+    // The editor shows it.
+    expect(shown.at(-1)).toEqual(note('Groceries', 'bread'))
+    expect(session.text).toEqual(note('Groceries', 'bread'))
+  })
+
+  it('refused as out of date, is merged with the other save by line, and saved again as a Revert', async () => {
+    const server = fakeServer(note('Shopping', 'milk', 'eggs', 'bread'))
+    const { session } = open(server)
+    await settled()
+    server.savedElsewhere(note('Shopping', 'milk', 'eggs', 'bread', 'tea'))
+
+    await session.revert(note('Shopping', 'oat milk', 'eggs', 'bread'))
+
+    expect(server.text).toEqual(note('Shopping', 'oat milk', 'eggs', 'bread', 'tea'))
+    expect(server.sent.at(-1)?.options?.revert).toBe(true)
+    expect(session.text).toEqual(note('Shopping', 'oat milk', 'eggs', 'bread', 'tea'))
+  })
+
+  it('doesn’t happen when the unsaved typing can’t be sent: the editor keeps it', async () => {
+    const server = fakeServer(note('Shopping', 'milk'))
+    const { session, shown } = open(server)
+    await settled()
+    session.edited(note('Shopping', 'milk', 'eggs'))
+    server.down = true
+
+    await expect(session.revert(note('Groceries', 'bread'))).rejects.toThrow()
+
+    expect(shown).toEqual([])
+    expect(session.text).toEqual(note('Shopping', 'milk', 'eggs'))
+    expect(server.sent.every(({ options }) => !options?.revert)).toBe(true)
+  })
+})
