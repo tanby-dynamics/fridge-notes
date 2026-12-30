@@ -21,6 +21,8 @@ export interface Note extends NoteText {
   revision: number
   /** Put away: never the Latest edited note, and left out of the notes list and search unless they ask for Archived notes. */
   archived: boolean
+  /** Kept at the top of the notes list, and of search results it matches, for every Device. */
+  pinned: boolean
   /** Its complete Attachments; an upload in progress isn't one yet. */
   attachments: Attachment[]
   /** The URLs of the body's Links, in text order with duplicates removed. */
@@ -125,13 +127,13 @@ export const noteServer = (id: number): NoteServer => ({
 const listQuery = (params: Record<string, string>, { includeArchived = false }: ListOptions) =>
   new URLSearchParams(includeArchived ? { ...params, archived: INCLUDE_ARCHIVED } : params).toString()
 
-/** Every Note but the Archived ones (unless `includeArchived`), newest created first. */
+/** Every Note but the Archived ones (unless `includeArchived`): Pinned notes first, then the rest, each newest created first. */
 export const listNotes = (options: ListOptions = {}): Promise<NoteSummary[]> => {
   const query = listQuery({}, options)
   return connection.fetch(query ? `/api/notes?${query}` : '/api/notes').then((r) => json<NoteSummary[]>(r))
 }
 
-/** The Notes matching `q` (every word must start a word), newest created first. Archived notes only with `includeArchived`. */
+/** The Notes matching `q` (every word must start a word), in the notes list's order. Archived notes only with `includeArchived`. */
 export const searchNotes = (q: string, options: ListOptions = {}): Promise<SearchResult[]> =>
   connection.fetch(`/api/notes?${listQuery({ q }, options)}`).then((r) => json<SearchResult[]>(r))
 
@@ -155,3 +157,11 @@ export const archiveNote = (id: number): Promise<Note> =>
 /** Makes an Archived note an ordinary Note again, for everyone. Not an edit. Returns the Note. */
 export const unarchiveNote = (id: number): Promise<Note> =>
   connection.fetch(`/api/notes/${id}/unarchive`, { method: 'POST' }).then((r) => json<Note>(r))
+
+/** Pins a Note to the top of the notes list, for everyone. Not an edit. Returns the Note. */
+export const pinNote = (id: number): Promise<Note> =>
+  connection.fetch(`/api/notes/${id}/pin`, { method: 'POST' }).then((r) => json<Note>(r))
+
+/** Unpins a Note, back to its creation-date place, for everyone. Not an edit. Returns the Note. */
+export const unpinNote = (id: number): Promise<Note> =>
+  connection.fetch(`/api/notes/${id}/unpin`, { method: 'POST' }).then((r) => json<Note>(r))
