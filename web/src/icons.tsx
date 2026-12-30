@@ -60,6 +60,15 @@ export const AttachmentsIcon: Icon = (props) => (
   </Svg>
 )
 
+/** A clock face with its hands at ten to two: Versions kept over time. */
+export const PreviousVersionsIcon: Icon = (props) => (
+  <Svg {...props}>
+    <circle cx="12" cy="12" r="9.5" fill={MINT} />
+    <path d="M12 6.5V12L8.5 10" stroke={INK} strokeWidth="2" />
+    <circle cx="12" cy="12" r="1.2" fill={MAGNET} />
+  </Svg>
+)
+
 /** A page with an arrow down: saved out of the app. */
 export const ExportPdfIcon: Icon = (props) => (
   <Svg {...props}>

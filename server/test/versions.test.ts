@@ -1,0 +1,221 @@
+// Versions (#69, ADR 0006): a save that arrives after the Note has gone
+// 10 minutes without one keeps the Title and text from before it, and
+// GET /api/notes/:id/versions lists them, newest first. The server's clock is
+// moved on by hand through the test clock (TEST_CLOCK).
+import { describe, expect, it } from 'vitest'
+import { advanceClock, archiveNote, createNote, listIds, saveNote, startApp } from './harness.js'
+
+type App = Awaited<ReturnType<typeof startApp>>['app']
+
+const MINUTE = 60_000
+
+const startWithClock = () => startApp({ env: { TEST_CLOCK: '1' } })
+
+const versionsOf = async (app: App, id: number) => {
+  const res = await app.inject({ method: 'GET', url: `/api/notes/${id}/versions` })
+  expect(res.statusCode).toBe(200)
+  return res.json() as Array<{ id: number; keptAt: string }>
+}
+
+const versionOf = (app: App, id: number, versionId: number) =>
+  app.inject({ method: 'GET', url: `/api/notes/${id}/versions/${versionId}` })
+
+describe('a save after the Note has gone 10 minutes without one', () => {
+  it('keeps the Title and text from before it as a Version, with when it was kept', async () => {
+    const { app } = await startWithClock()
+    const id = await createNote(app, 'Shopping', 'milk\neggs')
+    const { now } = await advanceClock(app, 10 * MINUTE)
+
+    await saveNote(app, id, { title: 'Shopping', body: 'milk\neggs\nbread' })
+
+    const versions = await versionsOf(app, id)
+    expect(versions).toEqual([{ id: expect.any(Number), keptAt: expect.any(String) }])
+    const { id: versionId, keptAt } = versions[0]!
+    // Kept as the save arrived, on the moved-on clock.
+    expect(Date.parse(keptAt) - Date.parse(now)).toBeGreaterThanOrEqual(0)
+    expect(Date.parse(keptAt) - Date.parse(now)).toBeLessThan(MINUTE)
+    const kept = await versionOf(app, id, versionId)
+    expect(kept.statusCode).toBe(200)
+    expect(kept.json()).toEqual({ id: versionId, keptAt, title: 'Shopping', body: 'milk\neggs' })
+  })
+
+  it('keeps an untitled Note with no Title', async () => {
+    const { app } = await startWithClock()
+    const id = await createNote(app, '', 'milk')
+    await advanceClock(app, 11 * MINUTE)
+
+    await saveNote(app, id, { title: 'Shopping', body: 'milk' })
+
+    const [version] = await versionsOf(app, id)
+    expect((await versionOf(app, id, version!.id)).json()).toMatchObject({ title: null, body: 'milk' })
+  })
+
+  it('lists the Versions newest first', async () => {
+    const { app } = await startWithClock()
+    const id = await createNote(app, 'Shopping', 'milk')
+    await advanceClock(app, 10 * MINUTE)
+    await saveNote(app, id, { title: 'Shopping', body: 'eggs' })
+    await advanceClock(app, 10 * MINUTE)
+    await saveNote(app, id, { title: 'Shopping', body: 'bread' })
+
+    const bodies = await Promise.all(
+      (await versionsOf(app, id)).map(async (v) => (await versionOf(app, id, v.id)).json().body),
+    )
+    expect(bodies).toEqual(['eggs', 'milk'])
+  })
+})
+
+describe('a save to a Note that was empty', () => {
+  it('keeps no Version: there was nothing to get back', async () => {
+    const { app } = await startWithClock()
+    const { id } = (await app.inject({ method: 'POST', url: '/api/notes' })).json()
+    await advanceClock(app, 10 * MINUTE)
+
+    await saveNote(app, id, { title: 'Shopping', body: 'milk' })
+
+    expect(await versionsOf(app, id)).toEqual([])
+  })
+})
+
+describe('a save sooner than 10 minutes after the last one', () => {
+  it('keeps no Version', async () => {
+    const { app } = await startWithClock()
+    const id = await createNote(app, 'Shopping', 'milk')
+    await advanceClock(app, 9 * MINUTE)
+
+    await saveNote(app, id, { title: 'Shopping', body: 'milk\neggs' })
+
+    expect(await versionsOf(app, id)).toEqual([])
+  })
+})
+
+describe('a Version identical to the Version kept just before it', () => {
+  it('is not kept', async () => {
+    const { app } = await startWithClock()
+    const id = await createNote(app, 'Shopping', 'milk')
+    await advanceClock(app, 10 * MINUTE)
+    await saveNote(app, id, { title: 'Shopping', body: 'milk\neggs' })
+    // Straight back to what was kept, then left alone again.
+    await saveNote(app, id, { title: 'Shopping', body: 'milk' })
+    await advanceClock(app, 10 * MINUTE)
+
+    await saveNote(app, id, { title: 'Shopping', body: 'bread' })
+
+    expect(await versionsOf(app, id)).toHaveLength(1)
+  })
+})
+
+describe('a save that changes nothing', () => {
+  it('keeps no Version when it is stale', async () => {
+    const { app } = await startWithClock()
+    const id = await createNote(app, 'Shopping', 'milk')
+    const { revision } = (await app.inject({ method: 'GET', url: `/api/notes/${id}` })).json()
+    await saveNote(app, id, { title: 'Shopping', body: 'milk\neggs' })
+    await advanceClock(app, 10 * MINUTE)
+
+    const stale = await app.inject({
+      method: 'PUT',
+      url: `/api/notes/${id}`,
+      payload: { title: 'Shopping', body: 'bread', baseRevision: revision },
+    })
+
+    expect(stale.statusCode).toBe(409)
+    expect(await versionsOf(app, id)).toEqual([])
+  })
+
+  it('keeps no Version when it is sent again with the saveId of one that went through', async () => {
+    const { app } = await startWithClock()
+    const id = await createNote(app, 'Shopping', 'milk')
+    const { revision } = (await app.inject({ method: 'GET', url: `/api/notes/${id}` })).json()
+    const payload = { title: 'Shopping', body: 'milk\neggs', baseRevision: revision, saveId: 'save-1' }
+    await app.inject({ method: 'PUT', url: `/api/notes/${id}`, payload })
+    await advanceClock(app, 10 * MINUTE)
+
+    const again = await app.inject({ method: 'PUT', url: `/api/notes/${id}`, payload })
+
+    expect(again.statusCode).toBe(200)
+    expect(await versionsOf(app, id)).toEqual([])
+  })
+})
+
+describe("a Note's Versions", () => {
+  /** A Note with one Version, holding "milk". */
+  async function noteWithVersion(app: App) {
+    const id = await createNote(app, 'Shopping', 'milk')
+    await advanceClock(app, 10 * MINUTE)
+    await saveNote(app, id, { title: 'Shopping', body: 'eggs' })
+    const versions = await versionsOf(app, id)
+    expect(versions).toHaveLength(1)
+    return { id, versions }
+  }
+
+  it('go when the Note is deleted', async () => {
+    const { app } = await startWithClock()
+    const { id, versions } = await noteWithVersion(app)
+
+    expect((await app.inject({ method: 'DELETE', url: `/api/notes/${id}` })).statusCode).toBe(200)
+
+    expect((await app.inject({ method: 'GET', url: `/api/notes/${id}/versions` })).statusCode).toBe(404)
+    expect((await versionOf(app, id, versions[0]!.id)).statusCode).toBe(404)
+  })
+
+  it('are left alone by Archive and Unarchive', async () => {
+    const { app } = await startWithClock()
+    const { id, versions } = await noteWithVersion(app)
+
+    await archiveNote(app, id)
+    expect(await versionsOf(app, id)).toEqual(versions)
+    await app.inject({ method: 'POST', url: `/api/notes/${id}/unarchive` })
+    expect(await versionsOf(app, id)).toEqual(versions)
+  })
+
+  it('are not searched', async () => {
+    const { app } = await startWithClock()
+    const { id } = await noteWithVersion(app)
+
+    expect(await listIds(app, 'eggs')).toEqual([id])
+    expect(await listIds(app, 'milk')).toEqual([])
+  })
+
+  it('are left out of Backups: the Note a Restore adds from one has none', async () => {
+    const { app } = await startWithClock()
+    await noteWithVersion(app)
+    const zip = (await app.inject({ method: 'GET', url: '/api/backup' })).rawPayload
+    const other = await startApp()
+
+    const restored = await other.app.inject({
+      method: 'POST',
+      url: '/api/restore?mode=keep-both',
+      headers: { 'content-type': 'application/zip' },
+      payload: zip,
+    })
+
+    expect(restored.json()).toMatchObject({ added: 1 })
+    const [added] = await listIds(other.app, 'eggs')
+    expect(await versionsOf(other.app, added!)).toEqual([])
+  })
+
+  it("of another Note aren't found under this one", async () => {
+    const { app } = await startWithClock()
+    const { versions } = await noteWithVersion(app)
+    const other = await createNote(app, 'Other')
+
+    expect((await versionOf(app, other, versions[0]!.id)).statusCode).toBe(404)
+  })
+
+  it("aren't there for a Note that isn't", async () => {
+    const { app } = await startWithClock()
+
+    expect((await app.inject({ method: 'GET', url: '/api/notes/999/versions' })).statusCode).toBe(404)
+  })
+})
+
+describe('the test clock', () => {
+  it('is not served unless TEST_CLOCK is set', async () => {
+    const { app } = await startApp()
+
+    const res = await app.inject({ method: 'POST', url: '/api/test/clock', payload: { advanceMs: MINUTE } })
+
+    expect(res.statusCode).toBe(404)
+  })
+})

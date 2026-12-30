@@ -26,6 +26,7 @@ describe('config defaults', () => {
       maxUploadMb: 1024,
       logLevel: 'info',
       chromiumPath: '/usr/bin/chromium-headless-shell',
+      testClock: false,
     })
   })
 
@@ -37,6 +38,7 @@ describe('config defaults', () => {
         MAX_UPLOAD_MB: '50',
         LOG_LEVEL: 'debug',
         CHROMIUM_PATH: '/opt/chromium/headless_shell',
+        TEST_CLOCK: '1',
       }),
     ).toEqual({
       port: 8080,
@@ -45,6 +47,7 @@ describe('config defaults', () => {
       maxUploadMb: 50,
       logLevel: 'debug',
       chromiumPath: '/opt/chromium/headless_shell',
+      testClock: true,
     })
   })
 })
@@ -60,6 +63,7 @@ describe('invalid config', () => {
     ['MAX_UPLOAD_MB', '-5'],
     ['MAX_UPLOAD_MB', '1.5'],
     ['LOG_LEVEL', 'loud'],
+    ['TEST_CLOCK', 'yes'],
   ])('%s=%s is rejected with a message naming it', (name, value) => {
     expect(() => loadConfig({ [name]: value })).toThrow(new RegExp(`^${name} must be .*"${value}"`))
   })

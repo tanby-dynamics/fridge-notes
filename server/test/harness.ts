@@ -9,6 +9,7 @@ import { buildApp } from '../src/app.js'
 import { loadConfig } from '../src/config.js'
 import type { Db } from '../src/db/database.js'
 import type { Migration } from '../src/db/migrator.js'
+import { TEST_CLOCK_PATH } from '../src/http/test-clock.js'
 import type { Clock } from '../src/pdf/exporter.js'
 
 type App = Awaited<ReturnType<typeof buildApp>>
@@ -65,6 +66,16 @@ export async function startApp(
 
 /** Waits a moment: times are stored to the millisecond, so this keeps one edit clearly after another. */
 export const tick = () => new Promise((resolve) => setTimeout(resolve, 5))
+
+/**
+ * Moves the server's clock on by `ms`, through the test clock (an app started
+ * with TEST_CLOCK). Returns the server's time after the move.
+ */
+export async function advanceClock(app: App, ms: number): Promise<{ now: string }> {
+  const res = await app.inject({ method: 'POST', url: TEST_CLOCK_PATH, payload: { advanceMs: ms } })
+  expect(res.statusCode).toBe(200)
+  return res.json()
+}
 
 /** The Latest edited note (a new empty one on a fresh data directory), with its Attachments and Links. */
 export async function getLatestNote(app: App) {

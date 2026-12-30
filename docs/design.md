@@ -8,6 +8,10 @@ The Backup/Restore dialog has two sections. Backup's "Download backup" is a link
 
 "Show archived notes" puts Archived notes back into the notes list and search results, in the usual creation-date order, each row with the ⋯ menu's archive-box icon left of its date. It isn't remembered: it's off on every page load.
 
+## Previous versions
+
+"Previous versions" in the ⋯ menu comes after "Attachments and links", on every Note, Archived notes included, and is never hidden or disabled. It saves any pending typing, then opens a sheet built like the Attachments and links sheet, headed "Previous versions of “Shopping”", that closes on Done, Escape or a backdrop tap. It lists the Note's Versions newest first, each labelled with when it was kept: "Today 14:05" for today, otherwise the day, "3 Dec", with the year when it isn't this year (`keptTimeLabel` in `web/src/note-label.ts`). With none kept yet it says "No previous versions yet. They’re kept now and then while you edit."
+
 ## Dark mode
 
 Until the Dark mode toggle is first used, the app follows the device's setting. Each browser keeps its own choice in `localStorage`; it isn't stored on the server. `web/src/theme.ts` puts a `dark` class on `<html>`, and Tailwind's `dark:` variant follows that class, not the device setting directly. So every colour class in the app needs a `dark:` counterpart beside it: white surfaces become `stone-900`, the page `stone-950`, and text and borders move to the other end of the stone scale. PDF exports never get the class, so they always print light.

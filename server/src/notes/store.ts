@@ -1,10 +1,20 @@
 // Notes store: the one module that reads and writes Notes. It keeps no Current
 // note: each Device remembers its own, falling back to the Latest edited note.
-import { normaliseTitle, type ListOptions, type SaveOutcome, type NoteSummary, type NoteText, type SearchResult } from '@fridge-notes/shared'
+import {
+  normaliseTitle,
+  type ListOptions,
+  type SaveOutcome,
+  type NoteSummary,
+  type NoteText,
+  type SearchResult,
+  type Version,
+  type VersionSummary,
+} from '@fridge-notes/shared'
 import { reclaimSpace, type Db } from '../db/database.js'
 import { OWN_ATTACHMENT_IDS, ownAttachmentIds } from '../note-text/own-attachments.js'
 import { previewOf } from '../note-text/preview.js'
 import { createSearchIndex, type SearchIndex } from '../search/index.js'
+import { createVersions, IDLE_GAP_MS } from './versions.js'
 
 export interface Note extends NoteText {
   id: number
@@ -38,9 +48,15 @@ export interface NotesStore {
    * it is now comes back as `stale`, for the Device to merge with (ADR 0005).
    * A save named by a `saveId` the Note has been through already changes
    * nothing either, and comes back `saved` with the Note as it is now.
+   * A save that arrives after the Note has gone IDLE_GAP_MS without one keeps
+   * the Title and text it replaces as a Version (ADR 0006).
    * undefined when there's no such Note.
    */
   save(id: number, content: NoteText, baseRevision: number, saveId?: string): SaveOutcome<Note> | undefined
+  /** A Note's Versions, newest first. undefined when there's no such Note. */
+  versions(id: number): VersionSummary[] | undefined
+  /** One of a Note's Versions, with its Title and text. undefined when there's no such Note or Version. */
+  version(id: number, versionId: number): Version | undefined
   /**
    * The Notes matching what someone typed (every word must start a word in the
    * Title, body or an Attachment's filename), newest created first. Archived
@@ -168,6 +184,7 @@ export function createNotesStore(
     'SELECT save_id FROM save_ids WHERE save_id = ? AND note_id = ?',
   )
   const insertSaveId = db.prepare<[string, number]>('INSERT OR IGNORE INTO save_ids (save_id, note_id) VALUES (?, ?)')
+  const versions = createVersions(db)
 
   // The Latest edited note: saved or created most recently (updated_at starts
   // as created_at), and never an Archived note. A Note whose save time came
@@ -230,7 +247,7 @@ export function createNotesStore(
     return toNote(created)
   })
 
-  // The Note and its search row change together, or not at all.
+  // The Note, its search row and any Version kept change together, or not at all.
   const save = db.transaction(
     (id: number, { title, body }: NoteText, baseRevision: number, saveId?: string): SaveOutcome<Note> | undefined => {
       // Sent again: it went through the first time.
@@ -238,11 +255,13 @@ export function createNotesStore(
         const current = selectNote.get(id)
         return current && { saved: toNote(current) }
       }
-      const row = updateNote.get(normaliseTitle(title), body, now().toISOString(), id, baseRevision)
-      if (!row) {
-        const current = selectNote.get(id)
-        return current && { stale: toNote(current) }
-      }
+      const before = selectNote.get(id)
+      if (!before) return undefined
+      // A stale save changes nothing, so it keeps no Version either.
+      if (before.revision !== baseRevision) return { stale: toNote(before) }
+      const stamp = now()
+      if (stamp.getTime() - Date.parse(before.updated_at) >= IDLE_GAP_MS) versions.keep(id, before, stamp)
+      const row = updateNote.get(normaliseTitle(title), body, stamp.toISOString(), id, baseRevision)!
       if (saveId !== undefined) insertSaveId.run(saveId, id)
       searchIndex.reindex(id)
       return { saved: toNote(row) }
@@ -308,6 +327,8 @@ export function createNotesStore(
       return row && toNote(row)
     },
     save: (id, content, baseRevision, saveId) => save(id, content, baseRevision, saveId),
+    versions: (id) => (selectNote.get(id) ? versions.list(id) : undefined),
+    version: (id, versionId) => versions.get(id, versionId),
     delete(id) {
       const after = remove(id)
       // Freed pages go back to the filesystem, after the transaction has committed.

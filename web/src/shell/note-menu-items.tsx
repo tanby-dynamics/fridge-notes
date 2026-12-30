@@ -3,10 +3,19 @@
 import type { ReactNode } from 'react'
 import { archiveNote, deleteNote, type Note } from '../api/notes'
 import { noteLabel } from '@fridge-notes/shared'
-import { ArchiveIcon, AttachmentsIcon, DeleteIcon, ExportPdfIcon, UnarchiveIcon, type Icon } from '../icons'
+import {
+  ArchiveIcon,
+  AttachmentsIcon,
+  DeleteIcon,
+  ExportPdfIcon,
+  PreviousVersionsIcon,
+  UnarchiveIcon,
+  type Icon,
+} from '../icons'
 import { exportPdf } from '../pdf/export'
 import { AttachmentsSheet } from './AttachmentsSheet'
 import { DeleteNoteDialog } from './DeleteNoteDialog'
+import { PreviousVersionsSheet } from './PreviousVersionsSheet'
 
 export interface NoteMenuItem {
   /** Unique within the menu. */
@@ -46,11 +55,13 @@ export interface NoteMenuContext {
 
 /**
  * The Note's items, in the order shown after New note: Attachments and links,
- * Export PDF, Archive (Unarchive on an Archived note), Delete note (danger).
+ * Previous versions, Export PDF, Archive (Unarchive on an Archived note),
+ * Delete note (danger).
  */
 export function noteMenuItems(context: NoteMenuContext): NoteMenuItem[] {
   return [
     attachmentsItem(context),
+    previousVersionsItem(context),
     exportPdfItem(context),
     context.archived ? unarchiveItem(context) : archiveItem(context),
     deleteNoteItem(context),
@@ -64,6 +75,18 @@ function attachmentsItem({ note, label, flush, openDialog }: NoteMenuContext): N
     icon: AttachmentsIcon,
     onSelect: () =>
       openDialog((close) => <AttachmentsSheet noteId={note.id} label={label} flush={flush} onClose={close} />),
+  }
+}
+
+// On every Note, Archived notes included, and never disabled: with none kept
+// yet, the sheet says so.
+function previousVersionsItem({ note, label, flush, openDialog }: NoteMenuContext): NoteMenuItem {
+  return {
+    key: 'previous-versions',
+    label: 'Previous versions',
+    icon: PreviousVersionsIcon,
+    onSelect: () =>
+      openDialog((close) => <PreviousVersionsSheet noteId={note.id} label={label} flush={flush} onClose={close} />),
   }
 }
 

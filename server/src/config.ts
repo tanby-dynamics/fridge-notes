@@ -16,6 +16,11 @@ export interface Config {
    * CHROMIUM_PATH, a development and test setting only, points it elsewhere.
    */
   chromiumPath: string
+  /**
+   * Serves the test clock, which moves the server's clock on by hand.
+   * TEST_CLOCK, a development and test setting only, turns it on.
+   */
+  testClock: boolean
 }
 
 /** Where the image's chromium-headless-shell package installs it. */
@@ -36,6 +41,8 @@ export function loadConfig(env: Env = process.env): Config {
     logLevel: oneOf(env, 'LOG_LEVEL', 'info', LOG_LEVELS),
     // Not for operators: lets tests and development point exports at another Chromium.
     chromiumPath: nonEmpty(env, 'CHROMIUM_PATH', DEFAULT_CHROMIUM_PATH),
+    // Not for operators: lets tests try rules that wait minutes or days.
+    testClock: flag(env, 'TEST_CLOCK'),
   }
 }
 
@@ -57,6 +64,14 @@ function wholeNumber(
     throw new ConfigError(`${name} must be a whole number ${range}, got "${env[name]}"`)
   }
   return Number(value)
+}
+
+/** On for 1 or true, off for 0, false or nothing. */
+function flag(env: Env, name: string): boolean {
+  const value = raw(env, name)?.toLowerCase()
+  if (value === undefined || value === '0' || value === 'false') return false
+  if (value === '1' || value === 'true') return true
+  throw new ConfigError(`${name} must be 1 or 0, got "${env[name]}"`)
 }
 
 function nonEmpty(env: Env, name: string, fallback: string): string {

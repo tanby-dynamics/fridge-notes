@@ -1,0 +1,55 @@
+// Versions (ADR 0006): a Note's past Title and text, kept now and then while
+// it's edited. The notes store decides when one is kept, inside the save that
+// replaces it; this module keeps it, and reads them back for Previous versions.
+import { sameText, type NoteText, type Version, type VersionSummary } from '@fridge-notes/shared'
+import type { Db } from '../db/database.js'
+
+/** A save that arrives after the Note has gone this long without one keeps what it replaces. */
+export const IDLE_GAP_MS = 10 * 60_000
+
+export interface Versions {
+  /**
+   * Keeps a Note's Title and text as a Version, kept `at`. Not when it's
+   * identical to the Version kept just before it, or empty: there'd be nothing
+   * to get back. Synchronous, for the transaction of the save that replaces it.
+   */
+  keep(noteId: number, text: NoteText, at: Date): void
+  /** A Note's Versions, newest first. */
+  list(noteId: number): VersionSummary[]
+  /** One of a Note's Versions, with its Title and text; undefined when it has no such Version. */
+  get(noteId: number, versionId: number): Version | undefined
+}
+
+interface VersionRow {
+  id: number
+  title: string | null
+  body: string
+  kept_at: string
+}
+
+const NEWEST_FIRST = 'ORDER BY kept_at DESC, id DESC'
+
+export function createVersions(db: Db): Versions {
+  const insertVersion = db.prepare<[number, string | null, string, string]>(
+    'INSERT INTO versions (note_id, title, body, kept_at) VALUES (?, ?, ?, ?)',
+  )
+  const selectNewest = db.prepare<[number], VersionRow>(`SELECT * FROM versions WHERE note_id = ? ${NEWEST_FIRST} LIMIT 1`)
+  const selectAll = db.prepare<[number], { id: number; kept_at: string }>(
+    `SELECT id, kept_at FROM versions WHERE note_id = ? ${NEWEST_FIRST}`,
+  )
+  const selectOne = db.prepare<[number, number], VersionRow>('SELECT * FROM versions WHERE note_id = ? AND id = ?')
+
+  return {
+    keep(noteId, text, at) {
+      if (text.title === null && text.body === '') return
+      const newest = selectNewest.get(noteId)
+      if (newest && sameText(newest, text)) return
+      insertVersion.run(noteId, text.title, text.body, at.toISOString())
+    },
+    list: (noteId) => selectAll.all(noteId).map((row) => ({ id: row.id, keptAt: row.kept_at })),
+    get(noteId, versionId) {
+      const row = selectOne.get(noteId, versionId)
+      return row && { id: row.id, keptAt: row.kept_at, title: row.title, body: row.body }
+    },
+  }
+}

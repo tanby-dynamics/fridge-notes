@@ -113,6 +113,19 @@ export interface SaveRequest extends NoteText {
 }
 
 /**
+ * One of a Note's Versions (ADR 0006), as Previous versions lists it:
+ * GET /api/notes/:id/versions answers with them newest first.
+ */
+export interface VersionSummary {
+  id: number
+  /** When it was kept. ISO 8601, UTC. */
+  keptAt: string
+}
+
+/** A Version with its Title and text: GET /api/notes/:id/versions/:versionId. */
+export interface Version extends VersionSummary, NoteText {}
+
+/**
  * What a save comes back with (ADR 0005): the Note as saved, or, when the
  * Note had moved on since the save's base revision, the Note as it is now,
  * for the Device to merge with. The server's Note and the client's differ in
