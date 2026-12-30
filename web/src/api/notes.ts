@@ -8,6 +8,7 @@ import {
   type SaveOutcome as SharedSaveOutcome,
   type SaveRequest,
   type SearchResult,
+  type Version,
   type VersionSummary,
 } from '@fridge-notes/shared'
 import { connection } from './connection'
@@ -53,6 +54,11 @@ export const getNote = (id: number): Promise<Note> => connection.fetch(`/api/not
 /** A Note's Versions, newest first (ADR 0006). */
 export const getVersions = (id: number): Promise<VersionSummary[]> =>
   connection.fetch(`/api/notes/${id}/versions`).then((r) => json<VersionSummary[]>(r))
+
+/** One of a Note's Versions, with its Title and text. */
+export const getVersion = (id: number, versionId: number): Promise<Version> =>
+  connection.fetch(`/api/notes/${id}/versions/${versionId}`).then((r) => json<Version>(r))
+
 /** Browsers refuse a keepalive request whose body is over 64 KiB, so a bigger one is sent without it. */
 const KEEPALIVE_MAX_BYTES = 60 * 1024
 

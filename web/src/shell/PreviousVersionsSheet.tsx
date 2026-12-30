@@ -1,13 +1,16 @@
 // The Previous versions sheet, opened from the ⋯ menu: the Note's Versions
 // (ADR 0006), newest first, each labelled with when it was kept. Every Device
-// sees the same ones. It slides up on a phone and is centred from `sm` up.
-// Tapping the backdrop, Done or Escape closes it.
-import type { VersionSummary } from '@fridge-notes/shared'
+// sees the same ones. Tapping one opens it in the sheet, compared with the
+// Note's current text (#70), and Back returns to the list. It slides up on a
+// phone and is centred from `sm` up. Tapping the backdrop, Done or Escape
+// closes it.
+import type { Version, VersionSummary } from '@fridge-notes/shared'
 import { useEffect, useState } from 'react'
-import { getVersions } from '../api/notes'
+import { getNote, getVersion, getVersions, type Note } from '../api/notes'
 import { keptTimeLabel } from '../note-label'
 import { useEscape } from '../use-escape'
 import { Sheet } from './Sheet'
+import { VersionComparison } from './VersionComparison'
 
 export interface PreviousVersionsSheetProps {
   noteId: number
@@ -21,6 +24,7 @@ export interface PreviousVersionsSheetProps {
 export function PreviousVersionsSheet({ noteId, label, flush, onClose }: PreviousVersionsSheetProps) {
   const [versions, setVersions] = useState<VersionSummary[] | null>(null)
   const [failed, setFailed] = useState(false)
+  const [opened, setOpened] = useState<VersionSummary | null>(null)
 
   useEffect(() => {
     let live = true
@@ -43,12 +47,21 @@ export function PreviousVersionsSheet({ noteId, label, flush, onClose }: Previou
   return (
     <Sheet label={`Previous versions of “${label}”`} onBackdropTap={onClose}>
       <div className="mb-3 flex items-center gap-2">
-        <h2 className="heading min-w-0 flex-1 truncate">Previous versions of “{label}”</h2>
+        {opened && (
+          <button type="button" className="rounded-lg px-2 py-1 text-stone-500 dark:text-stone-400" onClick={() => setOpened(null)}>
+            Back
+          </button>
+        )}
+        <h2 className="heading min-w-0 flex-1 truncate">
+          {opened ? keptTimeLabel(opened.keptAt) : <>Previous versions of “{label}”</>}
+        </h2>
         <button type="button" className="rounded-lg px-2 py-1 text-stone-500 dark:text-stone-400" onClick={onClose}>
           Done
         </button>
       </div>
-      {failed ? (
+      {opened ? (
+        <OpenedVersion key={opened.id} noteId={noteId} versionId={opened.id} />
+      ) : failed ? (
         <p role="alert" className="py-2 text-sm text-red-700 dark:text-red-400">
           Couldn’t load the previous versions. Check the connection and try again.
         </p>
@@ -61,12 +74,46 @@ export function PreviousVersionsSheet({ noteId, label, flush, onClose }: Previou
       ) : (
         <ul className="divide-y divide-stone-100 dark:divide-stone-800">
           {versions.map((version) => (
-            <li key={version.id} className="py-2.5">
-              <time dateTime={version.keptAt}>{keptTimeLabel(version.keptAt)}</time>
+            <li key={version.id}>
+              <button type="button" className="block w-full py-2.5 text-left" onClick={() => setOpened(version)}>
+                <time dateTime={version.keptAt}>{keptTimeLabel(version.keptAt)}</time>
+              </button>
             </li>
           ))}
         </ul>
       )}
     </Sheet>
   )
+}
+
+/**
+ * A Version read-only, compared with the Note as the server has it now. The
+ * sheet saved any pending typing when it opened, so that's this Device's text.
+ */
+function OpenedVersion({ noteId, versionId }: { noteId: number; versionId: number }) {
+  const [shown, setShown] = useState<{ version: Version; current: Note } | null>(null)
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    let live = true
+    Promise.all([getVersion(noteId, versionId), getNote(noteId)]).then(
+      ([version, current]) => live && setShown({ version, current }),
+      (err: unknown) => {
+        console.error('loading a previous version failed', err)
+        if (live) setFailed(true)
+      },
+    )
+    return () => {
+      live = false
+    }
+  }, [noteId, versionId])
+
+  if (failed)
+    return (
+      <p role="alert" className="py-2 text-sm text-red-700 dark:text-red-400">
+        Couldn’t load this version. Check the connection and try again.
+      </p>
+    )
+  if (!shown) return <p className="py-2 text-sm text-stone-400 dark:text-stone-500">Loading…</p>
+  return <VersionComparison version={shown.version} current={shown.current} attachments={shown.current.attachments} />
 }
