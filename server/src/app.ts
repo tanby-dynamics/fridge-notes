@@ -2,6 +2,7 @@
 // HTTP API. Tests drive the returned instance with `inject`; main.ts listens.
 import Fastify, { LogController } from 'fastify'
 import { readFileSync, statfsSync } from 'node:fs'
+import { createMovableClock } from './clock.js'
 import type { Config } from './config.js'
 import type { Db } from './db/database.js'
 import type { Migration } from './db/migrator.js'
@@ -15,6 +16,7 @@ import { healthRoutes } from './http/health.js'
 import { notesRoutes } from './http/notes.js'
 import { pdfRoutes } from './http/pdf.js'
 import { restoreRoutes } from './http/restore.js'
+import { testClockRoutes } from './http/test-clock.js'
 import { DEFAULT_WEB_ROOT, webRoutes } from './http/web.js'
 import { createNotesStore } from './notes/store.js'
 import { createPdfExporter, type Clock } from './pdf/exporter.js'
@@ -76,7 +78,9 @@ export async function buildApp(
 
   // Saves and completed uploads both rewrite a Note's search row.
   const searchIndex = createSearchIndex(db)
-  const notes = createNotesStore(db, { searchIndex })
+  // The test clock (TEST_CLOCK) runs with the real one, until a test moves it on.
+  const clock = config.testClock ? createMovableClock() : undefined
+  const notes = createNotesStore(db, { searchIndex, now: clock?.now })
   const attachments = createAttachmentStore(db, { log: app.log, searchIndex })
   // Abandoned uploads are cleared at startup and every 15 minutes after.
   const stopSweeping = attachments.startSweeping()
@@ -88,6 +92,7 @@ export async function buildApp(
   await app.register(attachmentRoutes(attachments, { maxUploadMb: config.maxUploadMb }))
   await app.register(backupRoutes({ dataDir: config.dataDir }))
   await app.register(restoreRoutes({ dataDir: config.dataDir, db, notes, attachments }))
+  if (clock) await app.register(testClockRoutes(clock))
   await app.register(webRoutes(webRoot))
 
   const disk = statfsSync(config.dataDir)
