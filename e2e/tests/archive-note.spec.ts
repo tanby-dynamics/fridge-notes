@@ -2,7 +2,7 @@
 // The Device moves to the Latest edited note, and the Archived note leaves the
 // notes list and search on every Device.
 import { expect, type Page } from '@playwright/test'
-import { editor, latestNote, noteTitled, openList, resetLatestNote, saveNote, shell, test, type ApiNote, unique } from './support'
+import { editor, latestNote, noteTitled, openList, resetLatestNote, saveNote, searchWord, shell, test, type ApiNote, unique } from './support'
 
 test.beforeEach(async ({ request }) => {
   await resetLatestNote(request)
@@ -22,7 +22,7 @@ test('Archive sits directly above Delete note, archives at once, and lands on th
   request,
   anotherDevice,
 }) => {
-  const tag = `zq${Math.random().toString(36).slice(2, 8)}`
+  const tag = searchWord()
   const remaining = unique(`Remaining ${tag}`)
   const archived = unique(`Archived ${tag}`)
   await noteTitled(request, remaining, 'still here')

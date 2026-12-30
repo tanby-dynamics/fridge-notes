@@ -45,6 +45,12 @@ export async function resetLatestNote(request: APIRequestContext): Promise<ApiNo
   return res.json()
 }
 
+/** Unpins every Pinned note through the API. */
+export async function unpinAll(request: APIRequestContext): Promise<void> {
+  const list: Array<{ id: number; pinned: boolean }> = await (await request.get('/api/notes')).json()
+  for (const { id, pinned } of list) if (pinned) expect((await request.post(`/api/notes/${id}/unpin`)).ok()).toBe(true)
+}
+
 /** Makes a Note with a Title through the API. It becomes the Latest edited note. */
 export async function noteTitled(request: APIRequestContext, title: string, body = `${title} body`): Promise<ApiNote> {
   const made: ApiNote = await (await request.post('/api/notes')).json()
@@ -108,6 +114,9 @@ export function shell(page: Page) {
 
 /** A string unique to this run, so a test can find its own Notes in the shared list. */
 export const unique = (prefix: string) => `${prefix} ${Math.random().toString(36).slice(2, 8)}`
+
+/** A made-up word only this test's Notes contain, to search for. */
+export const searchWord = () => `zq${Math.random().toString(36).slice(2, 8)}`
 
 /** Resolves once an autosave containing `text` has been answered by the server. */
 export function autosaveOf(page: Page, text: string) {
