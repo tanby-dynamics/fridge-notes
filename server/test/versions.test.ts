@@ -365,4 +365,16 @@ describe('the test clock', () => {
 
     expect(res.statusCode).toBe(404)
   })
+
+  it('is warned about at startup when TEST_CLOCK is set', async () => {
+    const { logs } = await startApp({ env: { TEST_CLOCK: '1', LOG_LEVEL: 'warn' } })
+
+    expect(logs).toContainEqual(expect.objectContaining({ level: 40, msg: expect.stringMatching(/^TEST_CLOCK is on/) }))
+  })
+
+  it('is not warned about without TEST_CLOCK', async () => {
+    const { logs } = await startApp({ env: { LOG_LEVEL: 'warn' } })
+
+    expect(logs.filter((l) => /TEST_CLOCK/.test(l.msg))).toEqual([])
+  })
 })

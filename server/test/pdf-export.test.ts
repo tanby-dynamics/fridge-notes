@@ -2,7 +2,7 @@
 // run where Chromium is installed (the image, and CI) and are skipped with a
 // message elsewhere; see pdf-support.ts.
 import { describe, expect, it, vi } from 'vitest'
-import { chromiumPath, manualClock, NO_CHROMIUM, readPdf } from './pdf-support.js'
+import { chromiumPath, manualTimers, NO_CHROMIUM, readPdf } from './pdf-support.js'
 import { multipart, saveNote, startApp, type LogLine } from './harness.js'
 
 type App = Awaited<ReturnType<typeof startApp>>['app']
@@ -153,8 +153,8 @@ describe.skipIf(!chromiumPath)('the PDF browser', () => {
   const browserPids = (logs: LogLine[]) => logs.filter((l) => l.msg === 'pdf browser started').map((l) => Number(l.pid))
 
   it('starts on the first export and closes after a minute without one', async () => {
-    const clock = manualClock()
-    const { app, logs } = await startApp({ env: { CHROMIUM_PATH: chromiumPath!, LOG_LEVEL: 'info' }, pdfClock: clock })
+    const timers = manualTimers()
+    const { app, logs } = await startApp({ env: { CHROMIUM_PATH: chromiumPath!, LOG_LEVEL: 'info' }, pdfTimers: timers })
     const note = await newNote(app, { title: 'Idle', body: '' })
     expect(browserPids(logs)).toEqual([])
 
@@ -163,13 +163,13 @@ describe.skipIf(!chromiumPath)('the PDF browser', () => {
     expect(alive(pid!)).toBe(true)
 
     // Another export within the minute uses the same browser and starts the minute again.
-    clock.advance(59_000)
+    timers.advance(59_000)
     expect((await exportPdf(app, note.id)).statusCode).toBe(200)
-    clock.advance(59_000)
+    timers.advance(59_000)
     expect(browserPids(logs)).toEqual([pid])
     expect(alive(pid!)).toBe(true)
 
-    clock.advance(1_000)
+    timers.advance(1_000)
     await vi.waitFor(() => expect(logs.map((l) => l.msg)).toContain('pdf browser closed'), { timeout: 10_000 })
     await vi.waitFor(() => expect(alive(pid!)).toBe(false), { timeout: 10_000 })
 
