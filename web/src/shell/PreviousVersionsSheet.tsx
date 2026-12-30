@@ -4,9 +4,10 @@
 // Note's current text (#70), with Revert to this version (#71), and Back
 // returns to the list. It slides up on a phone and is centred from `sm` up.
 // Tapping the backdrop, Done or Escape closes it, and so does a Revert.
-import type { NoteText, Version, VersionSummary } from '@fridge-notes/shared'
+import type { Version, VersionSummary } from '@fridge-notes/shared'
 import { useEffect, useState } from 'react'
 import { getNote, getVersion, getVersions, type Note } from '../api/notes'
+import type { NoteActions, RevertOutcome } from '../editor/note-session'
 import { keptTimeLabel } from '../note-label'
 import { useEscape } from '../use-escape'
 import { Sheet } from './Sheet'
@@ -16,23 +17,29 @@ export interface PreviousVersionsSheetProps {
   noteId: number
   /** The Note's label as shown now. */
   label: string
-  /** Saves pending typing first, so a Version that save keeps is listed too. */
-  flush: () => Promise<void>
-  /** Reverts the Note to a Version's Title and text, through the editor's saves (note-session.ts). */
-  revert: (version: NoteText) => Promise<void>
-  /** After a Revert went through: the sheet closes, and the editor shows the Version's text. */
-  onReverted: (keptAt: string) => void
+  /**
+   * The note session's actions: `flush` saves pending typing first, so a
+   * Version that save keeps is listed too, and `revert` makes a Version the
+   * Note's Title and text through the editor's saves.
+   */
+  actions: NoteActions
+  /**
+   * After a Revert is in the editor, saved or to be saved with the next try,
+   * or found the Note deleted elsewhere: the sheet closes.
+   */
+  onReverted: (keptAt: string, outcome: RevertOutcome) => void
   onClose: () => void
 }
 
-export function PreviousVersionsSheet({ noteId, label, flush, revert, onReverted, onClose }: PreviousVersionsSheetProps) {
+export function PreviousVersionsSheet({ noteId, label, actions, onReverted, onClose }: PreviousVersionsSheetProps) {
   const [versions, setVersions] = useState<VersionSummary[] | null>(null)
   const [failed, setFailed] = useState(false)
   const [opened, setOpened] = useState<VersionSummary | null>(null)
 
   useEffect(() => {
     let live = true
-    flush()
+    actions
+      .flush()
       .then(() => getVersions(noteId))
       .then(
         (fresh) => live && setVersions(fresh),
@@ -44,7 +51,7 @@ export function PreviousVersionsSheet({ noteId, label, flush, revert, onReverted
     return () => {
       live = false
     }
-  }, [noteId, flush])
+  }, [noteId, actions])
 
   useEscape(onClose)
 
@@ -68,8 +75,8 @@ export function PreviousVersionsSheet({ noteId, label, flush, revert, onReverted
           key={opened.id}
           noteId={noteId}
           versionId={opened.id}
-          revert={revert}
-          onReverted={() => onReverted(opened.keptAt)}
+          actions={actions}
+          onReverted={(outcome) => onReverted(opened.keptAt, outcome)}
         />
       ) : failed ? (
         <p role="alert" className="py-2 text-sm text-red-700 dark:text-red-400">
@@ -103,13 +110,13 @@ export function PreviousVersionsSheet({ noteId, label, flush, revert, onReverted
 function OpenedVersion({
   noteId,
   versionId,
-  revert,
+  actions,
   onReverted,
 }: {
   noteId: number
   versionId: number
-  revert: (version: NoteText) => Promise<void>
-  onReverted: () => void
+  actions: NoteActions
+  onReverted: (outcome: RevertOutcome) => void
 }) {
   const [shown, setShown] = useState<{ version: Version; current: Note } | null>(null)
   const [failed, setFailed] = useState(false)
@@ -119,15 +126,17 @@ function OpenedVersion({
   const onRevert = async (version: Version) => {
     setReverting(true)
     setRevertFailed(false)
+    let outcome: RevertOutcome
     try {
-      await revert({ title: version.title, body: version.body })
+      outcome = await actions.revert({ title: version.title, body: version.body })
     } catch (err) {
+      // Nothing changed: the typing waiting couldn't be sent first.
       console.error('reverting to a previous version failed', err)
       setRevertFailed(true)
       setReverting(false)
       return
     }
-    onReverted()
+    onReverted(outcome)
   }
 
   useEffect(() => {
