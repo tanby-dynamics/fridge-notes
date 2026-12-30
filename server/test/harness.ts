@@ -64,6 +64,27 @@ export async function startApp(
   return { app, dataDir, close, logs }
 }
 
+/** A minute, in ms: what the server's clock is moved on by in the Versions tests. */
+export const MINUTE = 60_000
+
+/** An app whose clock can be moved on by hand (TEST_CLOCK, advanceClock). */
+export const startWithClock = () => startApp({ env: { TEST_CLOCK: '1' } })
+
+/** A Note's Versions as Previous versions lists them, newest first (ADR 0006). */
+export async function versionsOf(app: App, id: number): Promise<Array<{ id: number; keptAt: string }>> {
+  const res = await app.inject({ method: 'GET', url: `/api/notes/${id}/versions` })
+  expect(res.statusCode).toBe(200)
+  return res.json()
+}
+
+/** One of a Note's Versions, as the response comes back. */
+export const versionOf = (app: App, id: number, versionId: number) =>
+  app.inject({ method: 'GET', url: `/api/notes/${id}/versions/${versionId}` })
+
+/** The text of each of a Note's Versions, newest first. */
+export const bodiesOfVersions = async (app: App, id: number): Promise<string[]> =>
+  Promise.all((await versionsOf(app, id)).map(async (v) => (await versionOf(app, id, v.id)).json().body))
+
 /** Waits a moment: times are stored to the millisecond, so this keeps one edit clearly after another. */
 export const tick = () => new Promise((resolve) => setTimeout(resolve, 5))
 

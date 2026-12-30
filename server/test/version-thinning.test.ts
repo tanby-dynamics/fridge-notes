@@ -4,28 +4,21 @@
 // fixed times in thinning.test.ts. The server's clock is moved on by hand
 // through the test clock (TEST_CLOCK).
 import { describe, expect, it } from 'vitest'
-import { advanceClock, archiveNote, createNote, saveNote, startApp } from './harness.js'
+import {
+  advanceClock,
+  archiveNote,
+  bodiesOfVersions,
+  createNote,
+  MINUTE,
+  saveNote,
+  startApp,
+  startWithClock,
+} from './harness.js'
 
 type App = Awaited<ReturnType<typeof startApp>>['app']
 
-const MINUTE = 60_000
 const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR
-
-const startWithClock = () => startApp({ env: { TEST_CLOCK: '1' } })
-
-const versionsOf = async (app: App, id: number) => {
-  const res = await app.inject({ method: 'GET', url: `/api/notes/${id}/versions` })
-  expect(res.statusCode).toBe(200)
-  return res.json() as Array<{ id: number; keptAt: string }>
-}
-
-const bodiesOf = async (app: App, id: number) =>
-  Promise.all(
-    (await versionsOf(app, id)).map(
-      async (v) => (await app.inject({ method: 'GET', url: `/api/notes/${id}/versions/${v.id}` })).json().body,
-    ),
-  )
 
 /** Moves the server's clock on to 1 a.m. UTC on the next day, so what follows all happens on one day. */
 async function startOfNextDay(app: App) {
@@ -42,7 +35,7 @@ async function noteWithThreeVersions(app: App) {
     await advanceClock(app, 10 * MINUTE)
     await saveNote(app, id, { title: 'Shopping', body })
   }
-  expect(await bodiesOf(app, id)).toEqual(['bread', 'eggs', 'milk'])
+  expect(await bodiesOfVersions(app, id)).toEqual(['bread', 'eggs', 'milk'])
   return id
 }
 
@@ -55,7 +48,7 @@ describe('keeping a Version', () => {
 
     await saveNote(app, id, { title: 'Shopping', body: 'cheese' })
 
-    expect(await bodiesOf(app, id)).toEqual(['butter', 'bread'])
+    expect(await bodiesOfVersions(app, id)).toEqual(['butter', 'bread'])
   })
 
   it('keeps every Version from the last 24 hours', async () => {
@@ -66,7 +59,7 @@ describe('keeping a Version', () => {
 
     await saveNote(app, id, { title: 'Shopping', body: 'cheese' })
 
-    expect(await bodiesOf(app, id)).toEqual(['butter', 'bread', 'eggs', 'milk'])
+    expect(await bodiesOfVersions(app, id)).toEqual(['butter', 'bread', 'eggs', 'milk'])
   })
 
   it("thins an Archived note's Versions too, and leaves every Note's Title and text alone", async () => {
@@ -79,9 +72,9 @@ describe('keeping a Version', () => {
 
     await saveNote(app, other, { title: 'Jobs', body: 'wash the car' })
 
-    expect(await bodiesOf(app, archived)).toEqual(['bread'])
+    expect(await bodiesOfVersions(app, archived)).toEqual(['bread'])
     const note = (await app.inject({ method: 'GET', url: `/api/notes/${archived}` })).json()
     expect(note).toMatchObject({ title: 'Shopping', body: 'butter', archived: true })
-    expect(await bodiesOf(app, other)).toEqual(['mow the lawn'])
+    expect(await bodiesOfVersions(app, other)).toEqual(['mow the lawn'])
   })
 })
