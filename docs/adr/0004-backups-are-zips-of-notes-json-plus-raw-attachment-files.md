@@ -1,6 +1,6 @@
 # Backups are zips of notes.json plus raw Attachment files
 
-A Backup is downloaded and Restored from the app, so it has to be one file a person can keep, and it has to carry Attachments of up to 1 GB each. So a Backup is a zip holding a `notes.json` (a format version, then every Note with its Title, text, times, archived state and Attachment metadata) and each Attachment's bytes as its own stored zip entry, `attachments/<n>`, which `notes.json` refers to by `n`. The server writes it as a stream from one read snapshot and reads it as a stream on Restore, so neither end holds a whole Attachment, let alone a whole Backup, in memory.
+A Backup is downloaded and Restored from the app, so it has to be one file a person can keep, and it has to carry Attachments of up to 1 GB each. So a Backup is a zip holding a `notes.json` (a format version, then every Note with its Title, text, times, archived state, whether it's pinned (from format version 2) and Attachment metadata) and each Attachment's bytes as its own stored zip entry, `attachments/<n>`, which `notes.json` refers to by `n`. The server writes it as a stream from one read snapshot and reads it as a stream on Restore, so neither end holds a whole Attachment, let alone a whole Backup, in memory.
 
 ## Considered Options
 
