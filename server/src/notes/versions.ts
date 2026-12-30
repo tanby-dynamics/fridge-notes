@@ -6,6 +6,8 @@ import type { Db } from '../db/database.js'
 
 /** A save that arrives after the Note has gone this long without one keeps what it replaces. */
 export const IDLE_GAP_MS = 10 * 60_000
+/** Someone editing without ever pausing for IDLE_GAP_MS still gets a Version at least this often. */
+export const LONG_SESSION_MS = 30 * 60_000
 
 export interface Versions {
   /**
@@ -14,6 +16,8 @@ export interface Versions {
    * to get back. Synchronous, for the transaction of the save that replaces it.
    */
   keep(noteId: number, text: NoteText, at: Date): void
+  /** When the Note's newest Version was kept (ISO 8601, UTC); undefined when it has none. */
+  newestKeptAt(noteId: number): string | undefined
   /** A Note's Versions, newest first. */
   list(noteId: number): VersionSummary[]
   /** One of a Note's Versions, with its Title and text; undefined when it has no such Version. */
@@ -46,6 +50,7 @@ export function createVersions(db: Db): Versions {
       if (newest && sameText(newest, text)) return
       insertVersion.run(noteId, text.title, text.body, at.toISOString())
     },
+    newestKeptAt: (noteId) => selectNewest.get(noteId)?.kept_at,
     list: (noteId) => selectAll.all(noteId).map((row) => ({ id: row.id, keptAt: row.kept_at })),
     get(noteId, versionId) {
       const row = selectOne.get(noteId, versionId)
