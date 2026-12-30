@@ -5,22 +5,22 @@
 // what it replaces (#71). The server's clock is moved on by hand through the
 // test clock (TEST_CLOCK).
 import { describe, expect, it } from 'vitest'
-import { advanceClock, archiveNote, createNote, getLatestNote, listIds, saveNote, startApp } from './harness.js'
+import {
+  advanceClock,
+  archiveNote,
+  bodiesOfVersions,
+  createNote,
+  getLatestNote,
+  listIds,
+  MINUTE,
+  saveNote,
+  startApp,
+  startWithClock,
+  versionOf,
+  versionsOf,
+} from './harness.js'
 
 type App = Awaited<ReturnType<typeof startApp>>['app']
-
-const MINUTE = 60_000
-
-const startWithClock = () => startApp({ env: { TEST_CLOCK: '1' } })
-
-const versionsOf = async (app: App, id: number) => {
-  const res = await app.inject({ method: 'GET', url: `/api/notes/${id}/versions` })
-  expect(res.statusCode).toBe(200)
-  return res.json() as Array<{ id: number; keptAt: string }>
-}
-
-const versionOf = (app: App, id: number, versionId: number) =>
-  app.inject({ method: 'GET', url: `/api/notes/${id}/versions/${versionId}` })
 
 describe('a save after the Note has gone 10 minutes without one', () => {
   it('keeps the Title and text from before it as a Version, with when it was kept', async () => {
@@ -60,10 +60,7 @@ describe('a save after the Note has gone 10 minutes without one', () => {
     await advanceClock(app, 10 * MINUTE)
     await saveNote(app, id, { title: 'Shopping', body: 'bread' })
 
-    const bodies = await Promise.all(
-      (await versionsOf(app, id)).map(async (v) => (await versionOf(app, id, v.id)).json().body),
-    )
-    expect(bodies).toEqual(['eggs', 'milk'])
+    expect(await bodiesOfVersions(app, id)).toEqual(['eggs', 'milk'])
   })
 })
 
@@ -131,6 +128,40 @@ describe('a save to a Note that was empty', () => {
     await saveNote(app, id, { title: 'Shopping', body: 'milk' })
 
     expect(await versionsOf(app, id)).toEqual([])
+  })
+})
+
+describe('a Version that was due but not kept', () => {
+  it('starts the 30 minutes again: a Note emptied, then typed into after an idle gap, keeps no half-typed Version', async () => {
+    const { app } = await startWithClock()
+    const id = await createNote(app, 'Shopping', 'milk')
+    await advanceClock(app, 10 * MINUTE)
+    await saveNote(app, id, { title: '', body: '' })
+    expect(await bodiesOfVersions(app, id)).toEqual(['milk'])
+    // Left empty well past 30 minutes, then typed into: the empty Note isn't kept.
+    await advanceClock(app, 40 * MINUTE)
+    await saveNote(app, id, { title: '', body: 'b' })
+
+    await advanceClock(app, MINUTE)
+    await saveNote(app, id, { title: '', body: 'br' })
+
+    expect(await bodiesOfVersions(app, id)).toEqual(['milk'])
+  })
+
+  it('starts the 30 minutes again when it was identical to the one before it', async () => {
+    const { app } = await startWithClock()
+    const id = await createNote(app, 'Shopping', 'milk')
+    await advanceClock(app, 10 * MINUTE)
+    await saveNote(app, id, { title: 'Shopping', body: 'eggs' })
+    // Straight back to what was kept, then left alone well past 30 minutes.
+    await saveNote(app, id, { title: 'Shopping', body: 'milk' })
+    await advanceClock(app, 40 * MINUTE)
+    await saveNote(app, id, { title: 'Shopping', body: 'milk b' })
+
+    await advanceClock(app, MINUTE)
+    await saveNote(app, id, { title: 'Shopping', body: 'milk br' })
+
+    expect(await bodiesOfVersions(app, id)).toEqual(['milk'])
   })
 })
 
@@ -333,5 +364,17 @@ describe('the test clock', () => {
     const res = await app.inject({ method: 'POST', url: '/api/test/clock', payload: { advanceMs: MINUTE } })
 
     expect(res.statusCode).toBe(404)
+  })
+
+  it('is warned about at startup when TEST_CLOCK is set', async () => {
+    const { logs } = await startApp({ env: { TEST_CLOCK: '1', LOG_LEVEL: 'warn' } })
+
+    expect(logs).toContainEqual(expect.objectContaining({ level: 40, msg: expect.stringMatching(/^TEST_CLOCK is on/) }))
+  })
+
+  it('is not warned about without TEST_CLOCK', async () => {
+    const { logs } = await startApp({ env: { LOG_LEVEL: 'warn' } })
+
+    expect(logs.filter((l) => /TEST_CLOCK/.test(l.msg))).toEqual([])
   })
 })

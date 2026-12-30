@@ -13,7 +13,22 @@ import { Readable } from 'node:stream'
 import sharp from 'sharp'
 import { describe, expect, it } from 'vitest'
 import yazl from 'yazl'
-import { advanceClock, archiveNote, createNote, getLatestNote, listIds, multipart, saveNote, startApp, tempDataDir, tick } from './harness.js'
+import {
+  advanceClock,
+  archiveNote,
+  createNote,
+  getLatestNote,
+  listIds,
+  MINUTE,
+  multipart,
+  saveNote,
+  startApp,
+  startWithClock,
+  tempDataDir,
+  tick,
+  versionOf,
+  versionsOf,
+} from './harness.js'
 
 type App = Awaited<ReturnType<typeof startApp>>['app']
 
@@ -669,10 +684,6 @@ describe('a Replace if newer Restore and Versions (#72)', () => {
   const newerZip = (body: string) =>
     zipOf({ 'notes.json': notesJson([{ title: 'Shopping', body, createdAt: LATER, updatedAt: LATER, archived: false, attachments: [] }]) })
 
-  const versionsOf = async (app: App, id: number) =>
-    (await app.inject({ method: 'GET', url: `/api/notes/${id}/versions` })).json() as Array<{ id: number }>
-  const versionOf = async (app: App, id: number, versionId: number) =>
-    (await app.inject({ method: 'GET', url: `/api/notes/${id}/versions/${versionId}` })).json()
 
   /** Shopping, whose body shows a File of its own. */
   async function shoppingWithFile(app: App) {
@@ -690,7 +701,7 @@ describe('a Replace if newer Restore and Versions (#72)', () => {
 
     const versions = await versionsOf(app, mine)
     expect(versions).toHaveLength(1)
-    expect(await versionOf(app, mine, versions[0]!.id)).toMatchObject({ title: 'Shopping', body: `milk\n[[attachment:${file.id}]]` })
+    expect((await versionOf(app, mine, versions[0]!.id)).json()).toMatchObject({ title: 'Shopping', body: `milk\n[[attachment:${file.id}]]` })
   })
 
   it('keeps a Version whose reference to an Attachment the Restore deleted is plain text', async () => {
@@ -702,15 +713,15 @@ describe('a Replace if newer Restore and Versions (#72)', () => {
     // The token stays in the Version, but the Attachment is gone, so it isn't
     // one of the Note's own: like any token for an id that isn't, it's text.
     const [version] = await versionsOf(app, mine)
-    expect((await versionOf(app, mine, version!.id)).body).toContain(`[[attachment:${file.id}]]`)
+    expect((await versionOf(app, mine, version!.id)).json().body).toContain(`[[attachment:${file.id}]]`)
     expect((await app.inject({ method: 'GET', url: `/api/notes/${mine}` })).json().attachments).toEqual([])
     expect((await app.inject({ method: 'GET', url: `/api/attachments/${file.id}` })).statusCode).toBe(404)
   })
 
   it('keeps no Version identical to the one before it', async () => {
-    const { app } = await startApp({ env: { TEST_CLOCK: '1' } })
+    const { app } = await startWithClock()
     const mine = await createNote(app, 'Shopping', 'milk')
-    await advanceClock(app, 10 * 60_000)
+    await advanceClock(app, 10 * MINUTE)
     await save(app, mine, 'Shopping', 'eggs')
     // Back to "milk", which is what the Version holds.
     await save(app, mine, 'Shopping', 'milk')

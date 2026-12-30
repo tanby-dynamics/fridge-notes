@@ -6,15 +6,13 @@
 // Attachment no longer exists stays plain text, as everywhere else. Its Revert
 // to this version (#71) is disabled when the Version is the same as now.
 import type { Attachment, NoteText } from '@fridge-notes/shared'
-import type { JSONContent } from '@tiptap/core'
 import { Fragment, type ReactNode } from 'react'
-import { KINDS, kindOfNode } from '../attachment-kinds'
+import { KINDS } from '../attachment-kinds'
 import { FilePillLabel, filePillClass } from '../editor/FilePill'
 import { NoteImage } from '../editor/NoteImage'
+import { blockDrawer } from '../note-text/blocks'
 import { compareNotes, type LineIn } from '../note-text/compare'
 import { lineToBlocks } from '../note-text/convert'
-import { headingClass, headingLevel, outlineLevel } from '../note-text/headings'
-import { listMarker } from '../note-text/lists'
 
 export interface VersionComparisonProps {
   version: NoteText
@@ -28,82 +26,55 @@ export interface VersionComparisonProps {
   reverting?: boolean
 }
 
-/** How a line is marked: in the Version only, it comes back; in the current text only, it goes. */
-const MARKED: Record<Exclude<LineIn, 'both'>, (key: number, children: ReactNode) => ReactNode> = {
-  second: (key, children) => (
+/** How a line a Revert changes is marked: one it brings back is highlighted, one it removes is struck through. */
+const MARKED: Record<'broughtBack' | 'removed', (key: number, children: ReactNode) => ReactNode> = {
+  broughtBack: (key, children) => (
     <ins key={key} className="block rounded bg-amber-100 no-underline dark:bg-amber-900/50">
       {children}
     </ins>
   ),
-  first: (key, children) => (
+  removed: (key, children) => (
     <del key={key} className="block text-stone-400 line-through opacity-60 dark:text-stone-500">
       {children}
     </del>
   ),
 }
 
+/**
+ * What a Revert does to a line, compared from the current text (the first)
+ * to the Version (the second): one only in the Version comes back, and one
+ * only in the current text goes.
+ */
+const REVERT_WOULD: Record<Exclude<LineIn, 'both'>, keyof typeof MARKED> = { second: 'broughtBack', first: 'removed' }
+
 export function VersionComparison({ version, current, attachments, onRevert, reverting = false }: VersionComparisonProps) {
   const byId = new Map(attachments.map((a) => [a.id, a]))
   // Compared from the current text to the Version: what goes, then what replaces it.
   const lines = compareNotes(current, version)
 
-  const attachment = (b: JSONContent, key: number): ReactNode => {
-    const id = Number(b.attrs?.attachmentId)
-    const found = byId.get(id)
-    return kindOfNode(b.type) === 'image' ? (
-      <NoteImage
-        key={key}
-        attachmentId={id}
-        name={found?.filename ?? KINDS.image.name}
-        width={found?.width ?? undefined}
-        height={found?.height ?? undefined}
-        loading="lazy"
-        className="my-3 rounded-lg object-contain"
-        style={{ maxHeight: '60svh' }}
-      />
-    ) : (
-      <span key={key} className={filePillClass()}>
-        <FilePillLabel name={found?.filename ?? KINDS.file.name} size={found?.size} />
-      </span>
-    )
-  }
-
-  const inline = (n: JSONContent, key: number): ReactNode => {
-    if (kindOfNode(n.type)) return attachment(n, key)
-    const href = n.marks?.find((m) => m.type === 'link')?.attrs?.href
-    return href ? (
-      <a key={key} href={String(href)} target="_blank" rel="noopener noreferrer">
-        {n.text}
-      </a>
-    ) : (
-      n.text
-    )
-  }
-
-  const block = (b: JSONContent, key: number): ReactNode => {
-    if (kindOfNode(b.type)) return attachment(b, key)
-    // A list item shows its bullet, number or checkbox, and a heading keeps its hashes, as in the editor.
-    const list = typeof b.attrs?.listMarker === 'string' ? listMarker(b.attrs.listMarker) : null
-    const level = list ? null : headingLevel(b.content?.[0]?.text ?? '')
-    if (level) {
-      const Heading = `h${outlineLevel(level)}` as const
-      return (
-        <Heading key={key} className={headingClass(level)}>
-          {b.content?.map(inline)}
-        </Heading>
+  const block = blockDrawer({
+    attachment: (kind, id, key) => {
+      const found = byId.get(id)
+      return kind === 'image' ? (
+        <NoteImage
+          key={key}
+          attachmentId={id}
+          name={found?.filename ?? KINDS.image.name}
+          width={found?.width ?? undefined}
+          height={found?.height ?? undefined}
+          loading="lazy"
+          className="my-3 rounded-lg object-contain"
+          style={{ maxHeight: '60svh' }}
+        />
+      ) : (
+        <span key={key} className={filePillClass()}>
+          <FilePillLabel name={found?.filename ?? KINDS.file.name} size={found?.size} />
+        </span>
       )
-    }
-    return (
-      <p key={key} className={list ? 'note-list-item' : undefined} data-marker={list?.shown}>
-        {list?.kind === 'checkbox' && (
-          <span className="note-checkbox">
-            <input type="checkbox" checked={list.checked} readOnly disabled />
-          </span>
-        )}
-        {b.content?.length ? b.content.map(inline) : <br />}
-      </p>
-    )
-  }
+    },
+    linksInNewTab: true,
+    disabledCheckboxes: true,
+  })
 
   // One check for both: a Version that's the same as now has nothing for a Revert to change.
   const same = lines.every((l) => l.in === 'both')
@@ -132,7 +103,7 @@ export function VersionComparison({ version, current, attachments, onRevert, rev
           const drawn =
             l.part === 'title' ? <h1 className="note-title">{l.line}</h1> : lineToBlocks(l.line, attachments).map(block)
           // Unchanged lines aren't wrapped, so neighbouring list items still sit together.
-          return l.in === 'both' ? <Fragment key={key}>{drawn}</Fragment> : MARKED[l.in](key, drawn)
+          return l.in === 'both' ? <Fragment key={key}>{drawn}</Fragment> : MARKED[REVERT_WOULD[l.in]](key, drawn)
         })}
       </article>
     </>

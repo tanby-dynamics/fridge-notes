@@ -71,7 +71,7 @@ function flag(env: Env, name: string): boolean {
   const value = raw(env, name)?.toLowerCase()
   if (value === undefined || value === '0' || value === 'false') return false
   if (value === '1' || value === 'true') return true
-  throw new ConfigError(`${name} must be 1 or 0, got "${env[name]}"`)
+  throw new ConfigError(`${name} must be 1, 0, true or false, got "${env[name]}"`)
 }
 
 function nonEmpty(env: Env, name: string, fallback: string): string {

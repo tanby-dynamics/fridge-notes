@@ -16,10 +16,10 @@ import { healthRoutes } from './http/health.js'
 import { notesRoutes } from './http/notes.js'
 import { pdfRoutes } from './http/pdf.js'
 import { restoreRoutes } from './http/restore.js'
-import { testClockRoutes } from './http/test-clock.js'
+import { TEST_CLOCK_PATH, testClockRoutes } from './http/test-clock.js'
 import { DEFAULT_WEB_ROOT, webRoutes } from './http/web.js'
 import { createNotesStore } from './notes/store.js'
-import { createPdfExporter, type Clock } from './pdf/exporter.js'
+import { createPdfExporter, type Timers } from './pdf/exporter.js'
 import { loadPrinter } from './pdf/printer.js'
 import { createSearchIndex } from './search/index.js'
 
@@ -33,7 +33,7 @@ export interface BuildOptions {
   /** Where JSON log lines go. Stdout by default. */
   logStream?: { write(line: string): void }
   /** The PDF exporter's timers. Only tests replace them, to move its idle timeout on by hand. */
-  pdfClock?: Clock
+  pdfTimers?: Timers
 }
 
 /** server/package.json, from either server/src or server/dist. The image stamps its release version there. */
@@ -43,7 +43,7 @@ export const VERSION: string = JSON.parse(
 
 export async function buildApp(
   config: Config,
-  { webRoot = DEFAULT_WEB_ROOT, migrations = allMigrations, configureDatabase, logStream, pdfClock }: BuildOptions = {},
+  { webRoot = DEFAULT_WEB_ROOT, migrations = allMigrations, configureDatabase, logStream, pdfTimers }: BuildOptions = {},
 ) {
   const app = Fastify({
     logger: { level: config.logLevel, ...(logStream && { stream: logStream }) },
@@ -68,7 +68,7 @@ export async function buildApp(
   // Throws (and leaves the database as it was) when the upgrade can't be done
   // safely; main.ts turns that into a non-zero exit.
   const { db, schema } = openUpgradedDatabase(config.dataDir, migrations, app.log)
-  const exporter = createPdfExporter({ executablePath: config.chromiumPath, log: app.log, clock: pdfClock })
+  const exporter = createPdfExporter({ executablePath: config.chromiumPath, log: app.log, timers: pdfTimers })
   // After requests have drained (closeGracefully): Chromium first, then the database.
   app.addHook('onClose', async () => {
     await exporter.close()
@@ -85,6 +85,9 @@ export async function buildApp(
   // Abandoned uploads are cleared at startup and every 15 minutes after.
   const stopSweeping = attachments.startSweeping()
   app.addHook('onClose', async () => stopSweeping())
+  // Every Note's older Versions are thinned at startup and every hour after.
+  const stopThinning = notes.startThinning()
+  app.addHook('onClose', async () => stopThinning())
 
   await app.register(healthRoutes(db))
   await app.register(notesRoutes(notes, attachments))
@@ -92,7 +95,13 @@ export async function buildApp(
   await app.register(attachmentRoutes(attachments, { maxUploadMb: config.maxUploadMb }))
   await app.register(backupRoutes({ dataDir: config.dataDir }))
   await app.register(restoreRoutes({ dataDir: config.dataDir, db, notes, attachments }))
-  if (clock) await app.register(testClockRoutes(clock))
+  if (clock) {
+    // Never meant for a real server: anyone who can reach it could move its clock.
+    app.log.warn(
+      `TEST_CLOCK is on: anyone can move the server's clock through POST ${TEST_CLOCK_PATH}. It's for tests only; unset it in production.`,
+    )
+    await app.register(testClockRoutes(clock))
+  }
   await app.register(webRoutes(webRoot))
 
   const disk = statfsSync(config.dataDir)
