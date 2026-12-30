@@ -110,7 +110,8 @@ export interface NotesStore {
   /**
    * Adds a Note from a Backup, keeping its creation and save times: a Restore
    * isn't an edit. Synchronous, for a Restore's final transaction; returns the
-   * new Note's id. An archived one is archived as of now.
+   * new Note's id. An archived one is archived as of now, and a pinned one
+   * pinned as of now, unless it's archived too: then it's only archived.
    */
   addRestored(note: RestoredNote): number
   /**
@@ -151,6 +152,8 @@ export interface RestoredNote extends NoteText {
   createdAt: string
   updatedAt: string
   archived: boolean
+  /** Ignored when archived: an Archived note is never pinned. */
+  pinned: boolean
 }
 
 
@@ -201,8 +204,8 @@ export function createNotesStore(
   const insertNote = db.prepare<[string, string], NoteRow>(
     `INSERT INTO notes (title, body, created_at, updated_at) VALUES (NULL, '', ?, ?) RETURNING *`,
   )
-  const insertRestored = db.prepare<[string | null, string, string, string, string | null], { id: number }>(
-    `INSERT INTO notes (title, body, created_at, updated_at, archived_at, restored) VALUES (?, ?, ?, ?, ?, 1) RETURNING id`,
+  const insertRestored = db.prepare<[string | null, string, string, string, string | null, string | null], { id: number }>(
+    `INSERT INTO notes (title, body, created_at, updated_at, archived_at, pinned_at, restored) VALUES (?, ?, ?, ?, ?, ?, 1) RETURNING id`,
   )
   // An archived Note that stays archived keeps when it was archived.
   const replaceWithRestored = db.prepare<[string | null, string, string, number, string, number, string]>(
@@ -347,8 +350,10 @@ export function createNotesStore(
   })
 
   // The Note and its search row are added together.
-  const addRestored = db.transaction(({ title, body, createdAt, updatedAt, archived }: RestoredNote): number => {
-    const { id } = insertRestored.get(normaliseTitle(title), body, createdAt, updatedAt, archived ? now().toISOString() : null)!
+  // An archived and pinned one is archived and unpinned, as Archive would leave it.
+  const addRestored = db.transaction(({ title, body, createdAt, updatedAt, archived, pinned }: RestoredNote): number => {
+    const stamp = now().toISOString()
+    const { id } = insertRestored.get(normaliseTitle(title), body, createdAt, updatedAt, archived ? stamp : null, pinned && !archived ? stamp : null)!
     searchIndex.reindex(id)
     return id
   })

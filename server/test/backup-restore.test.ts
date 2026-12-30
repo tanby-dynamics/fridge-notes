@@ -21,6 +21,7 @@ import {
   listIds,
   MINUTE,
   multipart,
+  pinNote,
   saveNote,
   startApp,
   startWithClock,
@@ -753,5 +754,26 @@ describe('a Replace if newer Restore and Versions (#72)', () => {
 
     const [added] = await listIds(app, 'eggs')
     expect(await versionsOf(app, added!)).toEqual([])
+  })
+})
+
+describe('Pinned notes in a Backup (#78)', () => {
+  /** Whether each Note, by Title, is pinned and archived, Archived notes included. */
+  const pins = async (app: App) =>
+    Object.fromEntries((await allNotes(app)).filter((n) => n.title !== null).map((n) => [n.title, { pinned: n.pinned, archived: n.archived }]))
+
+  it('come back pinned from a round trip, and the rest unpinned, Pinned notes first in the list', async () => {
+    const source = (await startApp()).app
+    const wifi = await createNote(source, 'Wi-Fi', 'hunter2')
+    await pinNote(source, wifi)
+    await tick()
+    await createNote(source, 'Shopping', 'milk')
+
+    const { app } = await startApp()
+    expect((await restore(app, await backupOf(source))).json()).toEqual({ added: 2, replaced: 0, skipped: 0 })
+
+    expect(await pins(app)).toEqual({ 'Wi-Fi': { pinned: true, archived: false }, Shopping: { pinned: false, archived: false } })
+    const [first] = await listIds(app)
+    expect((await app.inject({ method: 'GET', url: `/api/notes/${first}` })).json().title).toBe('Wi-Fi')
   })
 })
