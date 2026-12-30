@@ -27,6 +27,14 @@ export interface Note extends NoteText {
   archived: boolean
 }
 
+/** How a save was sent (SaveRequest). */
+export interface SaveOptions {
+  /** Names the save, so one sent again isn't saved twice. */
+  saveId?: string
+  /** It's a Revert: what it replaces is kept as a Version, whatever the time. */
+  revert?: boolean
+}
+
 export interface NotesStore {
   /**
    * The Latest edited note: the one most recently created or saved, by anyone,
@@ -51,10 +59,10 @@ export interface NotesStore {
    * A save that arrives after the Note has gone IDLE_GAP_MS without one keeps
    * the Title and text it replaces as a Version (ADR 0006), and so does one
    * that arrives LONG_SESSION_MS after the Note's last Version, or after it
-   * was created when it has none.
+   * was created when it has none. A Revert always keeps one.
    * undefined when there's no such Note.
    */
-  save(id: number, content: NoteText, baseRevision: number, saveId?: string): SaveOutcome<Note> | undefined
+  save(id: number, content: NoteText, baseRevision: number, options?: SaveOptions): SaveOutcome<Note> | undefined
   /** A Note's Versions, newest first. undefined when there's no such Note. */
   versions(id: number): VersionSummary[] | undefined
   /** One of a Note's Versions, with its Title and text. undefined when there's no such Note or Version. */
@@ -258,7 +266,12 @@ export function createNotesStore(
 
   // The Note, its search row and any Version kept change together, or not at all.
   const save = db.transaction(
-    (id: number, { title, body }: NoteText, baseRevision: number, saveId?: string): SaveOutcome<Note> | undefined => {
+    (
+      id: number,
+      { title, body }: NoteText,
+      baseRevision: number,
+      { saveId, revert }: SaveOptions = {},
+    ): SaveOutcome<Note> | undefined => {
       // Sent again: it went through the first time.
       if (saveId !== undefined && selectSaveId.get(saveId, id)) {
         const current = selectNote.get(id)
@@ -269,7 +282,8 @@ export function createNotesStore(
       // A stale save changes nothing, so it keeps no Version either.
       if (before.revision !== baseRevision) return { stale: toNote(before) }
       const stamp = now()
-      if (dueForVersion(before, stamp)) versions.keep(id, before, stamp)
+      // A Revert keeps what it replaces whatever the time, so nothing is lost (ADR 0006).
+      if (revert || dueForVersion(before, stamp)) versions.keep(id, before, stamp)
       const row = updateNote.get(normaliseTitle(title), body, stamp.toISOString(), id, baseRevision)!
       if (saveId !== undefined) insertSaveId.run(saveId, id)
       searchIndex.reindex(id)
@@ -339,7 +353,7 @@ export function createNotesStore(
       const row = selectNote.get(id)
       return row && toNote(row)
     },
-    save: (id, content, baseRevision, saveId) => save(id, content, baseRevision, saveId),
+    save: (id, content, baseRevision, options) => save(id, content, baseRevision, options),
     versions: (id) => (selectNote.get(id) ? versions.list(id) : undefined),
     version: (id, versionId) => versions.get(id, versionId),
     delete(id) {

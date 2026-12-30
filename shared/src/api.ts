@@ -110,6 +110,11 @@ export interface RestoreSummary {
 export interface SaveRequest extends NoteText {
   baseRevision: number
   saveId?: string
+  /**
+   * It's a Revert (ADR 0006): a Version's Title and text, saved as any other
+   * save is, but what it replaces is always kept as a Version.
+   */
+  revert?: boolean
 }
 
 /**
