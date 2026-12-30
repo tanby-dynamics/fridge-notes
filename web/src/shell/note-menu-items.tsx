@@ -2,7 +2,7 @@
 // append an item to the list below, and widen NoteMenuContext if it needs more.
 import type { ReactNode } from 'react'
 import { archiveNote, deleteNote, type Note } from '../api/notes'
-import { noteLabel } from '@fridge-notes/shared'
+import { noteLabel, type NoteText } from '@fridge-notes/shared'
 import {
   ArchiveIcon,
   AttachmentsIcon,
@@ -12,6 +12,7 @@ import {
   UnarchiveIcon,
   type Icon,
 } from '../icons'
+import { keptTimeLabel } from '../note-label'
 import { exportPdf } from '../pdf/export'
 import { AttachmentsSheet } from './AttachmentsSheet'
 import { DeleteNoteDialog } from './DeleteNoteDialog'
@@ -39,6 +40,11 @@ export interface NoteMenuContext {
   label: string
   /** Saves any pending autosave now. Export PDF needs it too. */
   flush: () => Promise<void>
+  /**
+   * Reverts it to a Version's Title and text (ADR 0006): saves pending typing,
+   * then saves the Version as an ordinary save, and the editor shows it.
+   */
+  revert: (version: NoteText) => Promise<void>
   /** Shows another Note as the Current note (for example after a delete). */
   showNote: (note: Note) => void
   /** Shows a modal; it stays until the render's `close` is called. */
@@ -80,13 +86,25 @@ function attachmentsItem({ note, label, flush, openDialog }: NoteMenuContext): N
 
 // On every Note, Archived notes included, and never disabled: with none kept
 // yet, the sheet says so.
-function previousVersionsItem({ note, label, flush, openDialog }: NoteMenuContext): NoteMenuItem {
+function previousVersionsItem({ note, label, flush, revert, openDialog, showMessage }: NoteMenuContext): NoteMenuItem {
   return {
     key: 'previous-versions',
     label: 'Previous versions',
     icon: PreviousVersionsIcon,
     onSelect: () =>
-      openDialog((close) => <PreviousVersionsSheet noteId={note.id} label={label} flush={flush} onClose={close} />),
+      openDialog((close) => (
+        <PreviousVersionsSheet
+          noteId={note.id}
+          label={label}
+          flush={flush}
+          revert={revert}
+          onReverted={(keptAt) => {
+            close()
+            showMessage(<>Reverted to the version from {keptTimeLabel(keptAt)}.</>)
+          }}
+          onClose={close}
+        />
+      )),
   }
 }
 
