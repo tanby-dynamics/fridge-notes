@@ -11,7 +11,8 @@
 //      Attachment tokens rewritten to the staged ids (ADR 0003), and makes the
 //      staged rows their complete Attachments. In Replace everything (#58) it
 //      then deletes every other Note. Replace if newer (#57) also replaces
-//      existing Notes in place there, deleting their old Attachments, uploads
+//      existing Notes in place there, keeping each one's Title and text as a
+//      Version (ADR 0006) and deleting its old Attachments, uploads
 //      to them still arriving included, so each replaced Note's Attachments
 //      are exactly the backed-up ones. Once it commits, the space
 //      anything deleted held is freed.

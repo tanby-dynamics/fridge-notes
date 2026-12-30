@@ -14,7 +14,7 @@ import { reclaimSpace, type Db } from '../db/database.js'
 import { OWN_ATTACHMENT_IDS, ownAttachmentIds } from '../note-text/own-attachments.js'
 import { previewOf } from '../note-text/preview.js'
 import { createSearchIndex, type SearchIndex } from '../search/index.js'
-import { createVersions, IDLE_GAP_MS } from './versions.js'
+import { createVersions, IDLE_GAP_MS, LONG_SESSION_MS } from './versions.js'
 
 export interface Note extends NoteText {
   id: number
@@ -49,7 +49,9 @@ export interface NotesStore {
    * A save named by a `saveId` the Note has been through already changes
    * nothing either, and comes back `saved` with the Note as it is now.
    * A save that arrives after the Note has gone IDLE_GAP_MS without one keeps
-   * the Title and text it replaces as a Version (ADR 0006).
+   * the Title and text it replaces as a Version (ADR 0006), and so does one
+   * that arrives LONG_SESSION_MS after the Note's last Version, or after it
+   * was created when it has none.
    * undefined when there's no such Note.
    */
   save(id: number, content: NoteText, baseRevision: number, saveId?: string): SaveOutcome<Note> | undefined
@@ -105,7 +107,8 @@ export interface NotesStore {
    * state, and its revision goes up so a save from a Device that has it open
    * is refused and merged with the restored text. Only while the Note is
    * there and was last saved before the backed-up one; otherwise false, and no
-   * change. Its Attachments are the Attachment store's to replace.
+   * change. The Title and text it replaces are kept as a Version, so a
+   * Revert can bring them back. Its Attachments are the Attachment store's to replace.
    * Synchronous, for a Restore's final transaction.
    */
   replaceRestored(id: number, note: Omit<RestoredNote, 'createdAt'>): boolean
@@ -247,6 +250,12 @@ export function createNotesStore(
     return toNote(created)
   })
 
+  // A save keeps what it replaces after an idle gap, or during a long editing
+  // session. A Note with no Version yet counts its session from its creation.
+  const dueForVersion = (before: NoteRow, at: Date): boolean =>
+    at.getTime() - Date.parse(before.updated_at) >= IDLE_GAP_MS ||
+    at.getTime() - Date.parse(versions.newestKeptAt(before.id) ?? before.created_at) >= LONG_SESSION_MS
+
   // The Note, its search row and any Version kept change together, or not at all.
   const save = db.transaction(
     (id: number, { title, body }: NoteText, baseRevision: number, saveId?: string): SaveOutcome<Note> | undefined => {
@@ -260,7 +269,7 @@ export function createNotesStore(
       // A stale save changes nothing, so it keeps no Version either.
       if (before.revision !== baseRevision) return { stale: toNote(before) }
       const stamp = now()
-      if (stamp.getTime() - Date.parse(before.updated_at) >= IDLE_GAP_MS) versions.keep(id, before, stamp)
+      if (dueForVersion(before, stamp)) versions.keep(id, before, stamp)
       const row = updateNote.get(normaliseTitle(title), body, stamp.toISOString(), id, baseRevision)!
       if (saveId !== undefined) insertSaveId.run(saveId, id)
       searchIndex.reindex(id)
@@ -303,12 +312,16 @@ export function createNotesStore(
     return deleted.length
   })
 
-  // The Note and its search row change together.
+  // The Note, its search row and the Version of what it replaces change
+  // together, and with the rest of the Restore.
   const replaceRestored = db.transaction(
     (id: number, { title, body, updatedAt, archived }: Omit<RestoredNote, 'createdAt'>): boolean => {
-      const stamp = now().toISOString()
-      const { changes } = replaceWithRestored.run(normaliseTitle(title), body, updatedAt, archived ? 1 : 0, stamp, id, updatedAt)
+      const before = selectNote.get(id)
+      const stamp = now()
+      const { changes } = replaceWithRestored.run(normaliseTitle(title), body, updatedAt, archived ? 1 : 0, stamp.toISOString(), id, updatedAt)
       if (changes === 0) return false
+      // Always, so a Revert can bring back what the Restore overwrote (ADR 0006).
+      versions.keep(id, before!, stamp)
       searchIndex.reindex(id)
       return true
     },

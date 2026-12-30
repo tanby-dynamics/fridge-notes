@@ -1,19 +1,27 @@
 // Versions (ADR 0006): a Note's past Title and text, kept now and then while
 // it's edited. The notes store decides when one is kept, inside the save that
-// replaces it; this module keeps it, and reads them back for Previous versions.
+// replaces it; this module keeps it, thins out older ones (thinning.ts), and
+// reads them back for Previous versions.
 import { sameText, type NoteText, type Version, type VersionSummary } from '@fridge-notes/shared'
 import type { Db } from '../db/database.js'
+import { versionsToThin, type KeptVersion } from './thinning.js'
 
 /** A save that arrives after the Note has gone this long without one keeps what it replaces. */
 export const IDLE_GAP_MS = 10 * 60_000
+/** Someone editing without ever pausing for IDLE_GAP_MS still gets a Version at least this often. */
+export const LONG_SESSION_MS = 30 * 60_000
 
 export interface Versions {
   /**
    * Keeps a Note's Title and text as a Version, kept `at`. Not when it's
    * identical to the Version kept just before it, or empty: there'd be nothing
-   * to get back. Synchronous, for the transaction of the save that replaces it.
+   * to get back. Then thins out every Note's older Versions, Archived notes'
+   * included, as of `at`. Synchronous, for the transaction of the save that
+   * replaces it.
    */
   keep(noteId: number, text: NoteText, at: Date): void
+  /** When the Note's newest Version was kept (ISO 8601, UTC); undefined when it has none. */
+  newestKeptAt(noteId: number): string | undefined
   /** A Note's Versions, newest first. */
   list(noteId: number): VersionSummary[]
   /** One of a Note's Versions, with its Title and text; undefined when it has no such Version. */
@@ -38,6 +46,22 @@ export function createVersions(db: Db): Versions {
     `SELECT id, kept_at FROM versions WHERE note_id = ? ${NEWEST_FIRST}`,
   )
   const selectOne = db.prepare<[number, number], VersionRow>('SELECT * FROM versions WHERE note_id = ? AND id = ?')
+  const selectEvery = db.prepare<[], { id: number; note_id: number; kept_at: string }>(
+    'SELECT id, note_id, kept_at FROM versions',
+  )
+  const deleteVersion = db.prepare<[number]>('DELETE FROM versions WHERE id = ?')
+
+  // Every Note's at once, so a Note that's no longer edited, such as an
+  // Archived one, is thinned too.
+  function thin(now: Date) {
+    const byNote = new Map<number, KeptVersion[]>()
+    for (const row of selectEvery.all()) {
+      const kept = byNote.get(row.note_id) ?? []
+      kept.push({ id: row.id, keptAt: row.kept_at })
+      byNote.set(row.note_id, kept)
+    }
+    for (const kept of byNote.values()) for (const id of versionsToThin(kept, now)) deleteVersion.run(id)
+  }
 
   return {
     keep(noteId, text, at) {
@@ -45,7 +69,9 @@ export function createVersions(db: Db): Versions {
       const newest = selectNewest.get(noteId)
       if (newest && sameText(newest, text)) return
       insertVersion.run(noteId, text.title, text.body, at.toISOString())
+      thin(at)
     },
+    newestKeptAt: (noteId) => selectNewest.get(noteId)?.kept_at,
     list: (noteId) => selectAll.all(noteId).map((row) => ({ id: row.id, keptAt: row.kept_at })),
     get(noteId, versionId) {
       const row = selectOne.get(noteId, versionId)
