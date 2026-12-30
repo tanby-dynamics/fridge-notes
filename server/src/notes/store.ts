@@ -259,10 +259,11 @@ export function createNotesStore(
   })
 
   // A save keeps what it replaces after an idle gap, or during a long editing
-  // session. A Note with no Version yet counts its session from its creation.
+  // session, counted from when a Version was last due, kept or not. A Note
+  // none has been due for yet counts its session from its creation.
   const dueForVersion = (before: NoteRow, at: Date): boolean =>
     at.getTime() - Date.parse(before.updated_at) >= IDLE_GAP_MS ||
-    at.getTime() - Date.parse(versions.newestKeptAt(before.id) ?? before.created_at) >= LONG_SESSION_MS
+    at.getTime() - Date.parse(versions.lastDueAt(before.id) ?? before.created_at) >= LONG_SESSION_MS
 
   // The Note, its search row and any Version kept change together, or not at all.
   const save = db.transaction(

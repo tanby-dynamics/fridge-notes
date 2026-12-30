@@ -131,6 +131,40 @@ describe('a save to a Note that was empty', () => {
   })
 })
 
+describe('a Version that was due but not kept', () => {
+  it('starts the 30 minutes again: a Note emptied, then typed into after an idle gap, keeps no half-typed Version', async () => {
+    const { app } = await startWithClock()
+    const id = await createNote(app, 'Shopping', 'milk')
+    await advanceClock(app, 10 * MINUTE)
+    await saveNote(app, id, { title: '', body: '' })
+    expect(await bodiesOfVersions(app, id)).toEqual(['milk'])
+    // Left empty well past 30 minutes, then typed into: the empty Note isn't kept.
+    await advanceClock(app, 40 * MINUTE)
+    await saveNote(app, id, { title: '', body: 'b' })
+
+    await advanceClock(app, MINUTE)
+    await saveNote(app, id, { title: '', body: 'br' })
+
+    expect(await bodiesOfVersions(app, id)).toEqual(['milk'])
+  })
+
+  it('starts the 30 minutes again when it was identical to the one before it', async () => {
+    const { app } = await startWithClock()
+    const id = await createNote(app, 'Shopping', 'milk')
+    await advanceClock(app, 10 * MINUTE)
+    await saveNote(app, id, { title: 'Shopping', body: 'eggs' })
+    // Straight back to what was kept, then left alone well past 30 minutes.
+    await saveNote(app, id, { title: 'Shopping', body: 'milk' })
+    await advanceClock(app, 40 * MINUTE)
+    await saveNote(app, id, { title: 'Shopping', body: 'milk b' })
+
+    await advanceClock(app, MINUTE)
+    await saveNote(app, id, { title: 'Shopping', body: 'milk br' })
+
+    expect(await bodiesOfVersions(app, id)).toEqual(['milk'])
+  })
+})
+
 describe('a save sooner than 10 minutes after the last one', () => {
   it('keeps no Version', async () => {
     const { app } = await startWithClock()

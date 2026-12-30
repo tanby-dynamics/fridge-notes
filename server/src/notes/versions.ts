@@ -13,15 +13,16 @@ export const LONG_SESSION_MS = 30 * 60_000
 
 export interface Versions {
   /**
-   * Keeps a Note's Title and text as a Version, kept `at`. Not when it's
-   * identical to the Version kept just before it, or empty: there'd be nothing
-   * to get back. Then thins out every Note's older Versions, Archived notes'
+   * A Version of a Note is due `at`: keeps its Title and text as one. Not
+   * when it's identical to the Version kept just before it, or empty: there'd
+   * be nothing to get back. Kept or not, LONG_SESSION_MS to the next one count
+   * from `at`. Then thins out every Note's older Versions, Archived notes'
    * included, as of `at`. Synchronous, for the transaction of the save that
    * replaces it.
    */
   keep(noteId: number, text: NoteText, at: Date): void
-  /** When the Note's newest Version was kept (ISO 8601, UTC); undefined when it has none. */
-  newestKeptAt(noteId: number): string | undefined
+  /** When a Version of the Note was last due, kept or not (ISO 8601, UTC); undefined when none has been. */
+  lastDueAt(noteId: number): string | undefined
   /** A Note's Versions, newest first. */
   list(noteId: number): VersionSummary[]
   /** One of a Note's Versions, with its Title and text; undefined when it has no such Version. */
@@ -50,6 +51,8 @@ export function createVersions(db: Db): Versions {
     'SELECT id, note_id, kept_at FROM versions',
   )
   const deleteVersion = db.prepare<[number]>('DELETE FROM versions WHERE id = ?')
+  const selectDueAt = db.prepare<[number], { version_due_at: string | null }>('SELECT version_due_at FROM notes WHERE id = ?')
+  const updateDueAt = db.prepare<[string, number]>('UPDATE notes SET version_due_at = ? WHERE id = ?')
 
   // Every Note's at once, so a Note that's no longer edited, such as an
   // Archived one, is thinned too.
@@ -65,13 +68,14 @@ export function createVersions(db: Db): Versions {
 
   return {
     keep(noteId, text, at) {
+      updateDueAt.run(at.toISOString(), noteId)
       if (text.title === null && text.body === '') return
       const newest = selectNewest.get(noteId)
       if (newest && sameText(newest, text)) return
       insertVersion.run(noteId, text.title, text.body, at.toISOString())
       thin(at)
     },
-    newestKeptAt: (noteId) => selectNewest.get(noteId)?.kept_at,
+    lastDueAt: (noteId) => selectDueAt.get(noteId)?.version_due_at ?? undefined,
     list: (noteId) => selectAll.all(noteId).map((row) => ({ id: row.id, keptAt: row.kept_at })),
     get(noteId, versionId) {
       const row = selectOne.get(noteId, versionId)

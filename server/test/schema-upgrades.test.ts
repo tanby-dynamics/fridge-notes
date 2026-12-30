@@ -270,6 +270,22 @@ describe('upgrading a database whose Note ids could be reused', () => {
   })
 })
 
+describe('upgrading a database from before Version due times', () => {
+  it('counts the 30 minutes to the next Version from the newest one kept', async () => {
+    const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
+    // Made two hours ago, saved five minutes ago, and a Version kept 20 minutes ago.
+    const { dataDir, id } = databaseWithANoteAt(11, (db, noteId) => {
+      db.prepare('UPDATE notes SET created_at = ?, updated_at = ? WHERE id = ?').run(ago(120), ago(5), noteId)
+      db.prepare("INSERT INTO versions (note_id, title, body, kept_at) VALUES (?, 'Milk', 'and', ?)").run(noteId, ago(20))
+    })
+
+    const { app } = await startApp({ dataDir })
+    expect((await saveNote(app, id, { title: 'Milk', body: 'and eggs and bread' })).statusCode).toBe(200)
+
+    expect((await app.inject({ method: 'GET', url: `/api/notes/${id}/versions` })).json()).toHaveLength(1)
+  })
+})
+
 /**
  * A data directory at an older schema `version`, made by the real migrations,
  * holding one Note titled "Milk". Today's store can't run against an old
