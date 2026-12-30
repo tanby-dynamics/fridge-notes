@@ -81,6 +81,15 @@ describe('VersionComparison', () => {
     expect(shown(note('Shopping', 'milk'), note('Shopping', 'milk')).revertButton?.disabled).toBe(true)
   })
 
+  it('shows the token of an Attachment deleted since the Version was kept as plain text (#72)', () => {
+    // Attachment 7 was an Image, deleted (as by a Restore) after the Version was kept.
+    const { brought, text } = shown(note('Shopping', 'milk', '[[attachment:7]]'), note('Shopping', 'milk'), [])
+
+    expect(brought).toEqual(['[[attachment:7]]'])
+    expect(document.querySelector('img')).toBeNull()
+    expect(text).toBe('Shoppingmilk[[attachment:7]]')
+  })
+
   it('shows Images and Files of the Note’s current Attachments, and other tokens as plain text', () => {
     const attachment = { noteId: 1, size: 2048, createdAt: '2026-12-01T00:00:00.000Z', hasVariant: false }
     const attachments: Attachment[] = [
