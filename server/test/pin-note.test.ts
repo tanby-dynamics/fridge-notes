@@ -206,3 +206,47 @@ describe('pinning and unpinning a Note', () => {
     expect((await unpinNote(app, 999)).statusCode).toBe(404)
   })
 })
+
+describe('archiving a Pinned note', () => {
+  it('unpins it, and still is not an edit', async () => {
+    const { app } = await startApp()
+    const id = await createNote(app, 'Wi-Fi', 'password')
+    await pinNote(app, id)
+    const before = await getNote(app, id)
+
+    await archiveNote(app, id)
+
+    expect(await getNote(app, id)).toEqual({ ...before, archived: true, pinned: false })
+  })
+
+  it('brings it back unpinned, in its creation-date place, when it is unarchived', async () => {
+    const { app } = await startApp()
+    const wifi = await createNote(app, 'Wi-Fi')
+    await tick()
+    const newer = await createNote(app, 'Shopping')
+    await pinNote(app, wifi)
+    await archiveNote(app, wifi)
+
+    const res = await app.inject({ method: 'POST', url: `/api/notes/${wifi}/unarchive` })
+
+    expect(res.json()).toMatchObject({ id: wifi, archived: false, pinned: false })
+    expect(await rows(app, {})).toEqual([
+      { id: newer, pinned: false, archived: false },
+      { id: wifi, pinned: false, archived: false },
+    ])
+  })
+
+  it('refuses to pin an Archived note, and leaves it unchanged', async () => {
+    const { app } = await startApp()
+    const id = await createNote(app, 'Wi-Fi')
+    await tick()
+    await createNote(app, 'Shopping')
+    await archiveNote(app, id)
+    const before = await getNote(app, id)
+
+    const res = await pinNote(app, id)
+
+    expect(res.statusCode).toBe(409)
+    expect(await getNote(app, id)).toEqual(before)
+  })
+})

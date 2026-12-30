@@ -27,7 +27,7 @@ interface EditorSession {
   isNew: boolean
   /** It's an Archived note, as this Device last heard: when loaded, after Unarchive here, or at a focus check. */
   archived: boolean
-  /** It's a Pinned note, as this Device last heard: when loaded, or after Pin to top or Unpin here. */
+  /** It's a Pinned note, as this Device last heard: when loaded, after Pin to top or Unpin here, or when it's heard to be archived or unarchived (either unpins it). */
   pinned: boolean
 }
 
@@ -96,8 +96,11 @@ export function App() {
   )
   // What this Device knows of whether the Note in the editor `editorKey` is archived.
   // Only the notice and the ⋯ menu change: the editor and what's typed stay.
+  // Archiving unpins a Note, and Unarchive doesn't pin it again.
   const setArchived = useCallback((editorKey: number, archived: boolean) => {
-    setSession((s) => (s?.editorKey === editorKey && s.archived !== archived ? { ...s, archived } : s))
+    setSession((s) =>
+      s?.editorKey === editorKey && s.archived !== archived ? { ...s, archived, pinned: false } : s,
+    )
   }, [])
   // Counts this Device's own changes to whether a Note is archived, so a focus
   // check that began before one can't undo it with what it read.

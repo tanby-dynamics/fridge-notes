@@ -67,15 +67,16 @@ export interface NoteMenuContext {
 
 /**
  * The Note's items, in the order shown after New note: Attachments and links,
- * Previous versions, Export PDF, Pin to top (Unpin on a Pinned note), Archive
- * (Unarchive on an Archived note), Delete note (danger).
+ * Previous versions, Export PDF, Pin to top (Unpin on a Pinned note, and left
+ * out on an Archived note, which can't be pinned), Archive (Unarchive on an
+ * Archived note), Delete note (danger).
  */
 export function noteMenuItems(context: NoteMenuContext): NoteMenuItem[] {
   return [
     attachmentsItem(context),
     previousVersionsItem(context),
     exportPdfItem(context),
-    pinItem(context),
+    ...(context.archived ? [] : [pinItem(context)]),
     context.archived ? unarchiveItem(context) : archiveItem(context),
     deleteNoteItem(context),
   ]

@@ -121,10 +121,15 @@ export function notesRoutes(notes: NotesStore, attachments: AttachmentStore): Fa
     )
 
     // Pins a Note (not an edit) and returns it: the pinning Device stays on it.
+    // An Archived note can't be pinned: refused with a 409 and the Note as it is.
     app.post<{ Params: { id: number } }>(
       '/api/notes/:id/pin',
       { schema: { params: idParams } },
-      async (req, reply) => found(notes.pin(req.params.id)) ?? reply.code(404).send({ error: 'note not found' }),
+      async (req, reply) => {
+        const result = notes.pin(req.params.id)
+        if (!result) return reply.code(404).send({ error: 'note not found' })
+        return 'archived' in result ? reply.code(409).send(full(result.archived)) : full(result.pinned)
+      },
     )
 
     // Unpins a Note (not an edit) and returns it, as pinning does.
