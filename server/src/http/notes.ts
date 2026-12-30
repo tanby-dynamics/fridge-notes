@@ -7,7 +7,8 @@ import { idParams } from './common.js'
 
 // A save names the revision it started from. One that doesn't (a tab still
 // running the app from before ADR 0005) is refused with a 400. It can name
-// itself too, with a saveId, so it can be sent again without being saved twice.
+// itself too, with a saveId, so it can be sent again without being saved twice,
+// and say it's a Revert, which always keeps what it replaces as a Version.
 const saveBody = {
   type: 'object',
   required: ['title', 'body', 'baseRevision'],
@@ -17,6 +18,7 @@ const saveBody = {
     body: { type: 'string' },
     baseRevision: { type: 'integer' },
     saveId: { type: 'string', minLength: 1, maxLength: 100 },
+    revert: { type: 'boolean' },
   },
 } as const
 
@@ -74,8 +76,8 @@ export function notesRoutes(notes: NotesStore, attachments: AttachmentStore): Fa
       '/api/notes/:id',
       { schema: { params: idParams, body: saveBody } },
       async (req, reply) => {
-        const { baseRevision, saveId, ...content } = req.body
-        const result = notes.save(req.params.id, content, baseRevision, saveId)
+        const { baseRevision, saveId, revert, ...content } = req.body
+        const result = notes.save(req.params.id, content, baseRevision, { saveId, revert })
         if (!result) return reply.code(404).send({ error: 'note not found' })
         return 'stale' in result ? reply.code(409).send(full(result.stale)) : full(result.saved)
       },

@@ -3,7 +3,8 @@
 // what a Revert would bring back is highlighted, what it would remove stays
 // where it was, struck through and faded, and the rest is shown normally. Lines
 // are drawn as the editor draws them, Images and Files included; a token whose
-// Attachment no longer exists stays plain text, as everywhere else.
+// Attachment no longer exists stays plain text, as everywhere else. Its Revert
+// to this version (#71) is disabled when the Version is the same as now.
 import type { Attachment, NoteText } from '@fridge-notes/shared'
 import type { JSONContent } from '@tiptap/core'
 import { Fragment, type ReactNode } from 'react'
@@ -21,6 +22,10 @@ export interface VersionComparisonProps {
   current: NoteText
   /** The Note's current Attachments: only their tokens show as Images and Files. */
   attachments: readonly Attachment[]
+  /** Revert to this version: makes it the Note's Title and text. */
+  onRevert: () => void
+  /** True while a Revert is under way, so it can't be started twice. */
+  reverting?: boolean
 }
 
 /** How a line is marked: in the Version only, it comes back; in the current text only, it goes. */
@@ -37,7 +42,7 @@ const MARKED: Record<Exclude<LineIn, 'both'>, (key: number, children: ReactNode)
   ),
 }
 
-export function VersionComparison({ version, current, attachments }: VersionComparisonProps) {
+export function VersionComparison({ version, current, attachments, onRevert, reverting = false }: VersionComparisonProps) {
   const byId = new Map(attachments.map((a) => [a.id, a]))
   // Compared from the current text to the Version: what goes, then what replaces it.
   const lines = compareNotes(current, version)
@@ -100,9 +105,18 @@ export function VersionComparison({ version, current, attachments }: VersionComp
     )
   }
 
+  // One check for both: a Version that's the same as now has nothing for a Revert to change.
   const same = lines.every((l) => l.in === 'both')
   return (
     <>
+      <button
+        type="button"
+        className="mb-3 rounded-lg bg-sky-600 px-4 py-2 font-semibold text-white disabled:opacity-50 dark:bg-sky-500 dark:text-stone-950"
+        disabled={same || reverting}
+        onClick={onRevert}
+      >
+        Revert to this version
+      </button>
       <p className="mb-2 text-sm text-stone-500 dark:text-stone-400">
         {same ? (
           'Same as now'

@@ -32,13 +32,14 @@ interface CurrentNoteProps {
   /** The notice's Unarchive, with the label shown now. */
   onUnarchive: (label: string) => void
   /**
-   * Renders the top bar with the live label, a way to save now, the ref of
-   * the slot under the header for the Link pill, and the ref of the top bar's
-   * slot for the Insert menu.
+   * Renders the top bar with the live label, a way to save now, a way to
+   * Revert to a Version, the ref of the slot under the header for the Link
+   * pill, and the ref of the top bar's slot for the Insert menu.
    */
   topBar: (
     label: string,
     flush: () => Promise<void>,
+    revert: (version: NoteText) => Promise<void>,
     belowRef: (el: HTMLDivElement | null) => void,
     insertRef: (el: HTMLDivElement | null) => void,
   ) => ReactNode
@@ -152,6 +153,7 @@ export function CurrentNote({
       {topBar(
         label,
         async () => session.current?.flush(),
+        async (version) => session.current?.revert(version),
         setLinkPillSlot,
         setInsertMenuSlot,
       )}

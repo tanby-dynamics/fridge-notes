@@ -76,6 +76,8 @@ export interface SendOptions {
    * save sent as its tab closed went through (unsaved-text.ts).
    */
   saveId?: string
+  /** It's a Revert: the server keeps what it replaces as a Version (ADR 0006). */
+  revert?: boolean
 }
 
 /**
@@ -87,9 +89,15 @@ export async function saveNote(
   id: number,
   text: NoteText,
   baseRevision: number,
-  { keepalive = false, saveId }: SendOptions = {},
+  { keepalive = false, saveId, revert }: SendOptions = {},
 ): Promise<SaveOutcome> {
-  const request: SaveRequest = { title: text.title, body: text.body, baseRevision, ...(saveId && { saveId }) }
+  const request: SaveRequest = {
+    title: text.title,
+    body: text.body,
+    baseRevision,
+    ...(saveId && { saveId }),
+    ...(revert && { revert }),
+  }
   const body = JSON.stringify(request)
   const res = await connection.fetch(`/api/notes/${id}`, {
     method: 'PUT',

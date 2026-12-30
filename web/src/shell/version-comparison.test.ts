@@ -2,6 +2,7 @@
 // An opened Version (#70), compared with the Note's current Title and text in
 // one column: lines a Revert would bring back are highlighted (<ins>), lines it
 // would remove are struck through (<del>), and the rest are shown normally.
+// Its Revert to this version (#71) is disabled when it's the same as now.
 import type { Attachment, NoteText } from '@fridge-notes/shared'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -11,7 +12,9 @@ import { VersionComparison } from './VersionComparison'
 const note = (title: string | null, ...lines: string[]): NoteText => ({ title, body: lines.join('\n') })
 
 function shown(version: NoteText, current: NoteText, attachments: Attachment[] = []) {
-  document.body.innerHTML = renderToStaticMarkup(createElement(VersionComparison, { version, current, attachments }))
+  document.body.innerHTML = renderToStaticMarkup(
+    createElement(VersionComparison, { version, current, attachments, onRevert: () => {} }),
+  )
   const texts = (selector: string) => [...document.body.querySelectorAll(selector)].map((e) => e.textContent)
   return {
     brought: texts('ins'),
@@ -19,6 +22,7 @@ function shown(version: NoteText, current: NoteText, attachments: Attachment[] =
     /** The compared Title and text, in reading order. */
     text: document.querySelector('article')?.textContent,
     said: document.body.textContent,
+    revertButton: [...document.body.querySelectorAll('button')].find((b) => b.textContent === 'Revert to this version'),
   }
 }
 
@@ -69,6 +73,12 @@ describe('VersionComparison', () => {
 
   it('doesn’t say “Same as now” when only the Title differs', () => {
     expect(shown(note('Shopping', 'milk'), note('Groceries', 'milk')).said).not.toContain('Same as now')
+  })
+
+  it('offers Revert to this version, disabled on a Version that’s the same as now', () => {
+    expect(shown(note('Shopping', 'milk', 'eggs'), note('Shopping', 'milk')).revertButton?.disabled).toBe(false)
+    expect(shown(note('Shopping', 'milk'), note('Groceries', 'milk')).revertButton?.disabled).toBe(false)
+    expect(shown(note('Shopping', 'milk'), note('Shopping', 'milk')).revertButton?.disabled).toBe(true)
   })
 
   it('shows Images and Files of the Note’s current Attachments, and other tokens as plain text', () => {
