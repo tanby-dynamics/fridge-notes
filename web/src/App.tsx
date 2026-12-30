@@ -27,6 +27,8 @@ interface EditorSession {
   isNew: boolean
   /** It's an Archived note, as this Device last heard: when loaded, after Unarchive here, or at a focus check. */
   archived: boolean
+  /** It's a Pinned note, as this Device last heard: when loaded, or after Pin to top or Unpin here. */
+  pinned: boolean
 }
 
 /** Said when a Note is found deleted elsewhere with typing in it unsaved. */
@@ -38,6 +40,7 @@ const existingSession = (editorKey: number, note: Note): EditorSession => ({
   pending: existingNote(note),
   isNew: false,
   archived: note.archived,
+  pinned: note.pinned,
 })
 
 /**
@@ -105,6 +108,12 @@ export function App() {
       if (archiveChanges.current === begun) setArchived(editorKey, archived)
     }
   }
+  // The Note in the editor `editorKey` is now pinned, or not: the ⋯ menu
+  // follows, and the notes list is reloaded so it moves. The editor stays.
+  const pinnedChanged = (editorKey: number) => (pinned: boolean) => {
+    setSession((s) => (s?.editorKey === editorKey ? { ...s, pinned } : s))
+    refreshList()
+  }
   const closeDrawer = useCallback(() => setDrawerOpen(false), [])
 
   if (error) return <p className="p-4 text-red-700 dark:text-red-400">Couldn’t load the note: {error}</p>
@@ -126,7 +135,7 @@ export function App() {
     // After any New note still being made.
     const created = creating.current.then(() => createNote())
     creating.current = created.catch(() => undefined)
-    setSession({ editorKey, pending: creatingNote(created), isNew: true, archived: false })
+    setSession({ editorKey, pending: creatingNote(created), isNew: true, archived: false, pinned: false })
     created.then(
       (made) => {
         // Unless another Note is showing by now, it's this Device's Current note.
@@ -230,6 +239,8 @@ export function App() {
           showError: setActionError,
           archived: session.archived,
           unarchive: () => unarchive(label),
+          pinned: session.pinned,
+          pinnedChanged: pinnedChanged(session.editorKey),
         })
       : []
 
