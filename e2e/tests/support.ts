@@ -109,6 +109,9 @@ export function shell(page: Page) {
 /** A string unique to this run, so a test can find its own Notes in the shared list. */
 export const unique = (prefix: string) => `${prefix} ${Math.random().toString(36).slice(2, 8)}`
 
+/** A made-up word only this test's Notes contain, to search for. */
+export const searchWord = () => `zq${Math.random().toString(36).slice(2, 8)}`
+
 /** Resolves once an autosave containing `text` has been answered by the server. */
 export function autosaveOf(page: Page, text: string) {
   return page.waitForResponse(

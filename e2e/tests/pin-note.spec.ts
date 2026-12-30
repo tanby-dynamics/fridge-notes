@@ -3,7 +3,7 @@
 // dialog, and the Device stays on the Note. Archiving a Pinned note unpins it
 // (#77), and an Archived note's ⋯ menu has no Pin to top.
 import { expect, type Page } from '@playwright/test'
-import { autosaveOf, editor, noteTitled, openAppMenu, openList, resetLatestNote, shell, test, unique } from './support'
+import { autosaveOf, editor, noteTitled, openAppMenu, openList, resetLatestNote, searchWord, shell, test, unique } from './support'
 
 test.beforeEach(async ({ request }) => {
   await resetLatestNote(request)
@@ -13,8 +13,8 @@ function pinning(page: Page) {
   const list = page.getByRole('navigation', { name: 'Notes' })
   return {
     menu: page.getByRole('menu', { name: 'Note actions' }),
-    pin: page.getByRole('menuitem', { name: 'Pin to top', exact: true }),
-    unpin: page.getByRole('menuitem', { name: 'Unpin', exact: true }),
+    pinItem: page.getByRole('menuitem', { name: 'Pin to top', exact: true }),
+    unpinItem: page.getByRole('menuitem', { name: 'Unpin', exact: true }),
     message: page.getByRole('status').filter({ hasText: /^(Pinned|Unpinned) / }),
     /** The divider after the last Pinned note. */
     divider: list.getByRole('separator'),
@@ -22,14 +22,14 @@ function pinning(page: Page) {
 }
 
 test('Pin to top keeps a Note above newer ones until it is unpinned', async ({ page, request }) => {
-  const tag = `zq${Math.random().toString(36).slice(2, 8)}`
+  const tag = searchWord()
   const pinned = unique(`Wi-Fi ${tag}`)
   await noteTitled(request, pinned, 'password')
 
   await page.goto('/')
   const note = editor(page)
   const app = shell(page)
-  const pin = pinning(page)
+  const pins = pinning(page)
   await expect(note.title).toHaveText(pinned)
 
   // Just before Archive, with an icon. Typing still waiting is saved first.
@@ -37,13 +37,13 @@ test('Pin to top keeps a Note above newer ones until it is unpinned', async ({ p
   await page.keyboard.press('End')
   await page.keyboard.type(' typed')
   await app.moreButton.click()
-  const labels = await pin.menu.getByRole('menuitem').allTextContents()
+  const labels = await pins.menu.getByRole('menuitem').allTextContents()
   expect(labels.indexOf('Archive') - labels.indexOf('Pin to top')).toBe(1)
-  await expect(pin.pin.locator('svg')).toHaveCount(1)
-  await pin.pin.click()
+  await expect(pins.pinItem.locator('svg')).toHaveCount(1)
+  await pins.pinItem.click()
 
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(pin.message).toHaveText(`Pinned ${pinned}.`)
+  await expect(pins.message).toHaveText(`Pinned ${pinned}.`)
   await expect(note.title).toHaveText(pinned)
   const saved = await (await request.get('/api/notes/latest')).json()
   expect(saved).toMatchObject({ title: pinned, body: 'password typed', pinned: true })
@@ -61,25 +61,25 @@ test('Pin to top keeps a Note above newer ones until it is unpinned', async ({ p
   await expect(app.rows.first().getByRole('img', { name: 'Pinned' })).toHaveCount(1)
   await expect(app.row(newer)).toHaveCount(1)
   await expect(app.row(newer).getByRole('img', { name: 'Pinned' })).toHaveCount(0)
-  await expect(pin.divider).toHaveCount(1)
+  await expect(pins.divider).toHaveCount(1)
 
   // Back on it, the menu says Unpin.
   await app.row(pinned).click()
   await expect(note.title).toHaveText(pinned)
   await app.moreButton.click()
-  await expect(pin.pin).toHaveCount(0)
-  await pin.unpin.click()
+  await expect(pins.pinItem).toHaveCount(0)
+  await pins.unpinItem.click()
 
-  await expect(pin.message).toHaveText(`Unpinned ${pinned}.`)
+  await expect(pins.message).toHaveText(`Unpinned ${pinned}.`)
   await expect(note.title).toHaveText(pinned)
   await openList(page)
   await expect(app.rows.first()).toContainText(newer)
   await expect(app.row(pinned).getByRole('img', { name: 'Pinned' })).toHaveCount(0)
-  await expect(pin.divider).toHaveCount(0)
+  await expect(pins.divider).toHaveCount(0)
 })
 
 test('archiving a Pinned note unpins it: unarchived, it is back among the ordinary Notes', async ({ page, request }) => {
-  const tag = `zq${Math.random().toString(36).slice(2, 8)}`
+  const tag = searchWord()
   const pinned = unique(`Bin days ${tag}`)
   const newer = unique(`Shopping ${tag}`)
   const shown = await noteTitled(request, pinned, 'Tuesday')
@@ -89,7 +89,7 @@ test('archiving a Pinned note unpins it: unarchived, it is back among the ordina
   await page.goto('/')
   const note = editor(page)
   const app = await openList(page)
-  const pin = pinning(page)
+  const pins = pinning(page)
   await expect(app.row(pinned).getByRole('img', { name: 'Pinned' })).toHaveCount(1)
   await app.row(pinned).click()
   await expect(note.title).toHaveText(pinned)
@@ -106,9 +106,9 @@ test('archiving a Pinned note unpins it: unarchived, it is back among the ordina
   await app.row(pinned).click()
   await expect(note.title).toHaveText(pinned)
   await app.moreButton.click()
-  await expect(pin.menu).toBeVisible()
-  await expect(pin.pin).toHaveCount(0)
-  await expect(pin.unpin).toHaveCount(0)
+  await expect(pins.menu).toBeVisible()
+  await expect(pins.pinItem).toHaveCount(0)
+  await expect(pins.unpinItem).toHaveCount(0)
   await page.getByRole('menuitem', { name: 'Unarchive', exact: true }).click()
 
   // Unpinned, in its creation-date place below the newer Note.
@@ -120,6 +120,6 @@ test('archiving a Pinned note unpins it: unarchived, it is back among the ordina
   // And it can be pinned again.
   if (await app.menuButton.isVisible()) await page.keyboard.press('Escape')
   await app.moreButton.click()
-  await expect(pin.pin).toHaveCount(1)
-  await expect(pin.unpin).toHaveCount(0)
+  await expect(pins.pinItem).toHaveCount(1)
+  await expect(pins.unpinItem).toHaveCount(0)
 })

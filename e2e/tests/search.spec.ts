@@ -1,18 +1,15 @@
 import { expect, test } from '@playwright/test'
-import { editor, resetLatestNote, saveNote, shell } from './support'
+import { editor, resetLatestNote, saveNote, searchWord, shell } from './support'
 
 test.beforeEach(async ({ request }) => {
   await resetLatestNote(request)
 })
 
-/** A made-up word only this test's Notes contain. */
-const word = () => `zq${Math.random().toString(36).slice(2, 8)}`
-
 test('the search box filters the list in place, highlights matches, and opens a result as the Current note', async ({
   page,
   request,
 }) => {
-  const tag = word()
+  const tag = searchWord()
   const listTitle = `Shopping ${tag}`
   const shopping = await (await request.post('/api/notes')).json()
   await saveNote(request, shopping.id, { title: listTitle, body: `bread\nmilk and eggs ${tag}` })
@@ -57,7 +54,7 @@ test('a search with no matches says so, and clearing it brings the whole list ba
   const everything = await app.rows.count()
 
   const search = app.list.getByRole('searchbox', { name: 'Search notes' })
-  await search.fill(word())
+  await search.fill(searchWord())
 
   await expect(app.list.getByText('No notes match')).toBeVisible()
   await expect(app.rows).toHaveCount(0)
