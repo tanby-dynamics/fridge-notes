@@ -10,6 +10,12 @@
 // that base: sent as a new save, it would be refused, and the editor's text
 // merged with itself.
 //
+// A Revert (ADR 0006) says so with its save, so the server keeps the text it
+// replaces. Until a save saying so goes through, every save sent says so: one
+// sent again, one merged after being refused, and the next try after one
+// failed all carry the Version's text, and the text it replaced is still the
+// server's.
+//
 // catchUp is the one place that merges a server copy into the editor and
 // saves the result. A refused save goes through it, and so can anything else
 // that learns of a newer copy.
@@ -69,7 +75,11 @@ export interface NoteSaverOptions {
 export interface NoteSaver {
   /** The text and revision this tab last got from the server, after the latest save or merge. */
   readonly base: SaveBase
-  /** Saves `text`. A save refused as out of date is merged and saved again. Resolves with the Note as saved. */
+  /**
+   * Saves `text`. A save refused as out of date is merged and saved again.
+   * Resolves with the Note as saved. With `revert`, this save and every one
+   * after it say they're a Revert, until one of them goes through.
+   */
   save(text: NoteText, options?: SendOptions): Promise<Note>
   /**
    * Merges `serverCopy`, a newer copy of the Note, into what the editor
@@ -83,20 +93,28 @@ export interface NoteSaver {
 export function createNoteSaver({ base: loaded, send, current, show, settle = keepBoth }: NoteSaverOptions): NoteSaver {
   let base = loaded
   // The last save sent whose answer never came, from the base revision it named.
-  let unanswered: { text: NoteText; revision: number; saveId: string } | undefined
+  let unanswered: { text: NoteText; revision: number; saveId: string; revert: boolean } | undefined
+  // A Revert whose save hasn't gone through yet.
+  let reverting = false
+  // A save's options, saying it's a Revert or not.
+  const asRevert = ({ revert: _, ...options }: SendOptions, revert: boolean): SendOptions =>
+    revert ? { ...options, revert } : options
 
   const saver: NoteSaver = {
     get base() {
       return base
     },
     async save(text, options = {}) {
+      if (options.revert) reverting = true
       if (unanswered?.revision === base.revision) {
         // It may have gone through. Sent again, the server says which: saved
         // (now, or before), and the Note moved on from the base by exactly
-        // that save; or refused, and it never went through.
+        // that save; or refused, and it never went through. It goes as it
+        // went the first time, a Revert or not.
         const again = unanswered
-        const outcome = await send(again.text, again.revision, { ...options, saveId: again.saveId })
+        const outcome = await send(again.text, again.revision, { ...asRevert(options, again.revert), saveId: again.saveId })
         unanswered = undefined
+        if ('saved' in outcome && again.revert) reverting = false
         if ('stale' in outcome) return saver.catchUp(outcome.stale, options)
         const moved = outcome.saved.revision === again.revision + 1
         base = moved ? baseOf(outcome.saved) : { text: textOf(again.text), revision: again.revision + 1 }
@@ -104,10 +122,12 @@ export function createNoteSaver({ base: loaded, send, current, show, settle = ke
         if (sameText(text, base.text)) return outcome.saved
       }
       const saveId = newSaveId()
-      unanswered = { text, revision: base.revision, saveId }
-      const outcome = await send(text, base.revision, { ...options, saveId })
+      const revert = reverting
+      unanswered = { text, revision: base.revision, saveId, revert }
+      const outcome = await send(text, base.revision, { ...asRevert(options, revert), saveId })
       unanswered = undefined
       if ('stale' in outcome) return saver.catchUp(outcome.stale, options)
+      if (revert) reverting = false
       base = baseOf(outcome.saved)
       return outcome.saved
     },

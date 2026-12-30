@@ -232,3 +232,101 @@ describe('a Note session', () => {
     expect(storage.values).toEqual([])
   })
 })
+
+describe('a Revert', () => {
+  it('sends the unsaved typing first, then saves the Version’s Title and text as a Revert, from the revision that moved to', async () => {
+    const server = fakeServer(note('Shopping', 'milk'))
+    const { session, shown } = open(server)
+    await settled()
+    session.edited(note('Shopping', 'milk', 'eggs'))
+
+    await session.revert(note('Groceries', 'bread'))
+
+    expect(server.sent.map(({ text, baseRevision, options }) => ({ text, baseRevision, revert: options?.revert }))).toEqual([
+      { text: note('Shopping', 'milk', 'eggs'), baseRevision: 3, revert: undefined },
+      { text: note('Groceries', 'bread'), baseRevision: 4, revert: true },
+    ])
+    expect(server.text).toEqual(note('Groceries', 'bread'))
+    // The editor shows it.
+    expect(shown.at(-1)).toEqual(note('Groceries', 'bread'))
+    expect(session.text).toEqual(note('Groceries', 'bread'))
+  })
+
+  it('refused as out of date, is merged with the other save by line, and saved again as a Revert', async () => {
+    const server = fakeServer(note('Shopping', 'milk', 'eggs', 'bread'))
+    const { session } = open(server)
+    await settled()
+    server.savedElsewhere(note('Shopping', 'milk', 'eggs', 'bread', 'tea'))
+
+    await session.revert(note('Shopping', 'oat milk', 'eggs', 'bread'))
+
+    expect(server.text).toEqual(note('Shopping', 'oat milk', 'eggs', 'bread', 'tea'))
+    expect(server.sent.at(-1)?.options?.revert).toBe(true)
+    expect(session.text).toEqual(note('Shopping', 'oat milk', 'eggs', 'bread', 'tea'))
+  })
+
+  it('whose save fails stays in the editor, and is saved as a Revert with the next try, even one refused and merged', async () => {
+    const server = fakeServer(note('Shopping', 'milk'))
+    const { session } = open(server)
+    await settled()
+    server.down = true
+
+    await expect(session.revert(note('Groceries', 'bread'))).resolves.toBe('unsaved')
+    expect(session.text).toEqual(note('Groceries', 'bread'))
+    expect(session.pending).toBe(true)
+    // Meanwhile someone else saves, so the next try is refused and merged.
+    server.down = false
+    server.savedElsewhere(note('Shopping', 'milk', 'tea'))
+    session.edited(note('Groceries', 'bread', 'jam'))
+    await session.flush()
+
+    // The save that went through is the Revert's, so the text it replaced is kept.
+    expect(server.text.title).toBe('Groceries')
+    expect(server.note.revision).toBe(5)
+    expect(server.sent.at(-1)?.options?.revert).toBe(true)
+    // Once one has gone through, the saves after it are ordinary ones again.
+    session.edited(note('Groceries', 'bread', 'jam', 'tea'))
+    await session.flush()
+    expect(server.sent.at(-1)?.options?.revert).toBeUndefined()
+  })
+
+  it('whose answer was lost is sent again as a Revert, by its own saveId, before the typing since', async () => {
+    const server = fakeServer(note('Shopping', 'milk'))
+    const { session } = open(server)
+    await settled()
+    // The Revert's save never reaches the server.
+    const send = server.send
+    server.send = async (t, baseRevision, options) => {
+      if (options?.revert && server.sent.length === 0) {
+        server.sent.push({ text: t, baseRevision, options })
+        throw new TypeError('Failed to fetch')
+      }
+      return send(t, baseRevision, options)
+    }
+
+    await session.revert(note('Groceries', 'bread'))
+    session.edited(note('Groceries', 'bread', 'jam'))
+    await session.flush()
+
+    expect(server.sent.map(({ text, options }) => ({ text, revert: options?.revert }))).toEqual([
+      { text: note('Groceries', 'bread'), revert: true },
+      { text: note('Groceries', 'bread'), revert: true },
+      { text: note('Groceries', 'bread', 'jam'), revert: undefined },
+    ])
+    expect(server.sent[1]?.options?.saveId).toBe(server.sent[0]?.options?.saveId)
+  })
+
+  it('doesn’t happen when the unsaved typing can’t be sent: the editor keeps it', async () => {
+    const server = fakeServer(note('Shopping', 'milk'))
+    const { session, shown } = open(server)
+    await settled()
+    session.edited(note('Shopping', 'milk', 'eggs'))
+    server.down = true
+
+    await expect(session.revert(note('Groceries', 'bread'))).rejects.toThrow()
+
+    expect(shown).toEqual([])
+    expect(session.text).toEqual(note('Shopping', 'milk', 'eggs'))
+    expect(server.sent.every(({ options }) => !options?.revert)).toBe(true)
+  })
+})

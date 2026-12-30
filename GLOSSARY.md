@@ -28,6 +28,14 @@ _Avoid_: Conflict, collision
 The **Note** most recently created or saved, by anyone, that is not an **Archived note**. When there is no such Note, a new empty one is made to be it.
 _Avoid_: Most recent note, newest note
 
+**Version**:
+A past **Title** and text of a **Note**, kept now and then while it is being edited, and always just before a **Restore** overwrites it. A Note with no Title and no text is never kept as a Version. It records when it was kept, but not who made the change or whether the Note was archived. Every **Device** sees the same Versions. Older ones are thinned out over time, and all of them go when the Note is deleted.
+_Avoid_: Snapshot, revision, history entry
+
+**Revert**:
+To make a **Version**'s **Title** and text the **Note**'s current ones. It counts as an edit. The Title and text it replaces are kept as a Version, so nothing is lost.
+_Avoid_: Restore (that is loading a **Backup**), roll back, undo
+
 **Archive**:
 To put a **Note** away without losing it: it becomes an **Archived note**. Archiving does not change the Note's text and does not count as an edit. Unlike deleting, it can be undone with **Unarchive**.
 _Avoid_: Hide, trash, soft-delete
@@ -57,7 +65,7 @@ A URL that appears in a **Note**'s text and is made clickable. It is not stored 
 _Avoid_: URL, hyperlink, bookmark
 
 **Backup**:
-A downloaded file holding a copy of every **Note**, **Archived notes** included, with their **Attachments**. It is a snapshot taken at one moment, not kept in step with later edits.
+A downloaded file holding a copy of every **Note**, **Archived notes** included, with their **Attachments** but not their **Versions**. It is a snapshot taken at one moment, not kept in step with later edits.
 _Avoid_: Export, dump, archive
 
 **Restore**:

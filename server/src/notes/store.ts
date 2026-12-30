@@ -1,10 +1,20 @@
 // Notes store: the one module that reads and writes Notes. It keeps no Current
 // note: each Device remembers its own, falling back to the Latest edited note.
-import { normaliseTitle, type ListOptions, type SaveOutcome, type NoteSummary, type NoteText, type SearchResult } from '@fridge-notes/shared'
+import {
+  normaliseTitle,
+  type ListOptions,
+  type SaveOutcome,
+  type NoteSummary,
+  type NoteText,
+  type SearchResult,
+  type Version,
+  type VersionSummary,
+} from '@fridge-notes/shared'
 import { reclaimSpace, type Db } from '../db/database.js'
 import { OWN_ATTACHMENT_IDS, ownAttachmentIds } from '../note-text/own-attachments.js'
 import { previewOf } from '../note-text/preview.js'
 import { createSearchIndex, type SearchIndex } from '../search/index.js'
+import { createVersions, IDLE_GAP_MS, LONG_SESSION_MS } from './versions.js'
 
 export interface Note extends NoteText {
   id: number
@@ -15,6 +25,14 @@ export interface Note extends NoteText {
   revision: number
   /** Put away: never the Latest edited note, and left out of the notes list and search unless they ask for Archived notes. */
   archived: boolean
+}
+
+/** How a save was sent (SaveRequest). */
+export interface SaveOptions {
+  /** Names the save, so one sent again isn't saved twice. */
+  saveId?: string
+  /** It's a Revert: what it replaces is kept as a Version, whatever the time. */
+  revert?: boolean
 }
 
 export interface NotesStore {
@@ -38,9 +56,18 @@ export interface NotesStore {
    * it is now comes back as `stale`, for the Device to merge with (ADR 0005).
    * A save named by a `saveId` the Note has been through already changes
    * nothing either, and comes back `saved` with the Note as it is now.
+   * A save that arrives after the Note has gone IDLE_GAP_MS without one keeps
+   * the Title and text it replaces as a Version (ADR 0006), and so does one
+   * that arrives LONG_SESSION_MS after a Version was last due, kept or not,
+   * or after the Note was created when none has been. A Revert always keeps
+   * one.
    * undefined when there's no such Note.
    */
-  save(id: number, content: NoteText, baseRevision: number, saveId?: string): SaveOutcome<Note> | undefined
+  save(id: number, content: NoteText, baseRevision: number, options?: SaveOptions): SaveOutcome<Note> | undefined
+  /** A Note's Versions, newest first. undefined when there's no such Note. */
+  versions(id: number): VersionSummary[] | undefined
+  /** One of a Note's Versions, with its Title and text. undefined when there's no such Note or Version. */
+  version(id: number, versionId: number): Version | undefined
   /**
    * The Notes matching what someone typed (every word must start a word in the
    * Title, body or an Attachment's filename), newest created first. Archived
@@ -89,11 +116,22 @@ export interface NotesStore {
    * state, and its revision goes up so a save from a Device that has it open
    * is refused and merged with the restored text. Only while the Note is
    * there and was last saved before the backed-up one; otherwise false, and no
-   * change. Its Attachments are the Attachment store's to replace.
+   * change. The Title and text it replaces are kept as a Version, so a
+   * Revert can bring them back. Its Attachments are the Attachment store's to replace.
    * Synchronous, for a Restore's final transaction.
    */
   replaceRestored(id: number, note: Omit<RestoredNote, 'createdAt'>): boolean
+  /**
+   * Thins out every Note's older Versions, Archived notes' included, now and
+   * every THIN_EVERY_MS after, so a Note no one edits any more is thinned too
+   * (keeping a Version thins only its own Note's). Returns a function that
+   * stops it.
+   */
+  startThinning(): () => void
 }
+
+/** How often every Note's Versions are thinned. Thinning goes by the day, so hourly is plenty. */
+export const THIN_EVERY_MS = 60 * 60_000
 
 
 /** A Note as a Restore adds it. */
@@ -168,6 +206,7 @@ export function createNotesStore(
     'SELECT save_id FROM save_ids WHERE save_id = ? AND note_id = ?',
   )
   const insertSaveId = db.prepare<[string, number]>('INSERT OR IGNORE INTO save_ids (save_id, note_id) VALUES (?, ?)')
+  const versions = createVersions(db)
 
   // The Latest edited note: saved or created most recently (updated_at starts
   // as created_at), and never an Archived note. A Note whose save time came
@@ -230,19 +269,34 @@ export function createNotesStore(
     return toNote(created)
   })
 
-  // The Note and its search row change together, or not at all.
+  // A save keeps what it replaces after an idle gap, or during a long editing
+  // session, counted from when a Version was last due, kept or not. A Note
+  // none has been due for yet counts its session from its creation.
+  const dueForVersion = (before: NoteRow, at: Date): boolean =>
+    at.getTime() - Date.parse(before.updated_at) >= IDLE_GAP_MS ||
+    at.getTime() - Date.parse(versions.lastDueAt(before.id) ?? before.created_at) >= LONG_SESSION_MS
+
+  // The Note, its search row and any Version kept change together, or not at all.
   const save = db.transaction(
-    (id: number, { title, body }: NoteText, baseRevision: number, saveId?: string): SaveOutcome<Note> | undefined => {
+    (
+      id: number,
+      { title, body }: NoteText,
+      baseRevision: number,
+      { saveId, revert }: SaveOptions = {},
+    ): SaveOutcome<Note> | undefined => {
       // Sent again: it went through the first time.
       if (saveId !== undefined && selectSaveId.get(saveId, id)) {
         const current = selectNote.get(id)
         return current && { saved: toNote(current) }
       }
-      const row = updateNote.get(normaliseTitle(title), body, now().toISOString(), id, baseRevision)
-      if (!row) {
-        const current = selectNote.get(id)
-        return current && { stale: toNote(current) }
-      }
+      const before = selectNote.get(id)
+      if (!before) return undefined
+      // A stale save changes nothing, so it keeps no Version either.
+      if (before.revision !== baseRevision) return { stale: toNote(before) }
+      const stamp = now()
+      // A Revert keeps what it replaces whatever the time, so nothing is lost (ADR 0006).
+      if (revert || dueForVersion(before, stamp)) versions.keep(id, before, stamp)
+      const row = updateNote.get(normaliseTitle(title), body, stamp.toISOString(), id, baseRevision)!
       if (saveId !== undefined) insertSaveId.run(saveId, id)
       searchIndex.reindex(id)
       return { saved: toNote(row) }
@@ -284,12 +338,16 @@ export function createNotesStore(
     return deleted.length
   })
 
-  // The Note and its search row change together.
+  // The Note, its search row and the Version of what it replaces change
+  // together, and with the rest of the Restore.
   const replaceRestored = db.transaction(
     (id: number, { title, body, updatedAt, archived }: Omit<RestoredNote, 'createdAt'>): boolean => {
-      const stamp = now().toISOString()
-      const { changes } = replaceWithRestored.run(normaliseTitle(title), body, updatedAt, archived ? 1 : 0, stamp, id, updatedAt)
+      const before = selectNote.get(id)
+      const stamp = now()
+      const { changes } = replaceWithRestored.run(normaliseTitle(title), body, updatedAt, archived ? 1 : 0, stamp.toISOString(), id, updatedAt)
       if (changes === 0) return false
+      // Always, so a Revert can bring back what the Restore overwrote (ADR 0006).
+      versions.keep(id, before!, stamp)
       searchIndex.reindex(id)
       return true
     },
@@ -307,7 +365,16 @@ export function createNotesStore(
       const row = selectNote.get(id)
       return row && toNote(row)
     },
-    save: (id, content, baseRevision, saveId) => save(id, content, baseRevision, saveId),
+    save: (id, content, baseRevision, options) => save(id, content, baseRevision, options),
+    versions: (id) => (selectNote.get(id) ? versions.list(id) : undefined),
+    version: (id, versionId) => versions.get(id, versionId),
+    startThinning() {
+      const thin = db.transaction(() => versions.thinAll(now()))
+      thin()
+      const timer = setInterval(thin, THIN_EVERY_MS)
+      timer.unref()
+      return () => clearInterval(timer)
+    },
     delete(id) {
       const after = remove(id)
       // Freed pages go back to the filesystem, after the transaction has committed.

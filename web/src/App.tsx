@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createNote, getLatestNote, getNote, unarchiveNote, type Note } from './api/notes'
 import { CurrentNote } from './CurrentNote'
 import { creatingNote, existingNote, madeNote, type PendingNote } from './pending-note'
+import type { NoteActions } from './editor/note-session'
 import { discardTextsOfDeletedNotes } from './editor/unsaved-text'
 import { loadDeviceNote, rememberNote } from './remembered-note'
 import { AppMenu } from './shell/AppMenu'
@@ -217,12 +218,12 @@ export function App() {
     />
   )
   // A new Note the server hasn't made yet has no actions: there's nothing to delete or export.
-  const menuItems = (label: string, flush: () => Promise<void>) =>
+  const menuItems = (label: string, actions: NoteActions) =>
     note
       ? noteMenuItems({
           note,
           label,
-          flush,
+          actions,
           showNote,
           openDialog,
           showMessage,
@@ -249,14 +250,14 @@ export function App() {
           archived={session.archived}
           onArchivedCheck={archivedCheck(session.editorKey)}
           onUnarchive={unarchive}
-          topBar={(label, flush, belowRef, insertRef) => (
+          topBar={(label, actions, belowRef, insertRef) => (
             <TopBar
               label={label}
               belowRef={belowRef}
               insertRef={insertRef}
               onOpenList={() => setDrawerOpen(true)}
               onNew={newNote}
-              menuItems={menuItems(label, flush)}
+              menuItems={menuItems(label, actions)}
             />
           )}
         />

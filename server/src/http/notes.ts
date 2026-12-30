@@ -7,7 +7,8 @@ import { idParams } from './common.js'
 
 // A save names the revision it started from. One that doesn't (a tab still
 // running the app from before ADR 0005) is refused with a 400. It can name
-// itself too, with a saveId, so it can be sent again without being saved twice.
+// itself too, with a saveId, so it can be sent again without being saved twice,
+// and say it's a Revert, which always keeps what it replaces as a Version.
 const saveBody = {
   type: 'object',
   required: ['title', 'body', 'baseRevision'],
@@ -17,7 +18,14 @@ const saveBody = {
     body: { type: 'string' },
     baseRevision: { type: 'integer' },
     saveId: { type: 'string', minLength: 1, maxLength: 100 },
+    revert: { type: 'boolean' },
   },
+} as const
+
+const versionParams = {
+  type: 'object',
+  required: ['id', 'versionId'],
+  properties: { id: { type: 'integer', minimum: 1 }, versionId: { type: 'integer', minimum: 1 } },
 } as const
 
 export function notesRoutes(notes: NotesStore, attachments: AttachmentStore): FastifyPluginAsync {
@@ -68,11 +76,26 @@ export function notesRoutes(notes: NotesStore, attachments: AttachmentStore): Fa
       '/api/notes/:id',
       { schema: { params: idParams, body: saveBody } },
       async (req, reply) => {
-        const { baseRevision, saveId, ...content } = req.body
-        const result = notes.save(req.params.id, content, baseRevision, saveId)
+        const { baseRevision, saveId, revert, ...content } = req.body
+        const result = notes.save(req.params.id, content, baseRevision, { saveId, revert })
         if (!result) return reply.code(404).send({ error: 'note not found' })
         return 'stale' in result ? reply.code(409).send(full(result.stale)) : full(result.saved)
       },
+    )
+
+    // Previous versions: a Note's Versions, newest first (ADR 0006).
+    app.get<{ Params: { id: number } }>(
+      '/api/notes/:id/versions',
+      { schema: { params: idParams } },
+      async (req, reply) => notes.versions(req.params.id) ?? reply.code(404).send({ error: 'note not found' }),
+    )
+
+    // One Version, with its Title and text.
+    app.get<{ Params: { id: number; versionId: number } }>(
+      '/api/notes/:id/versions/:versionId',
+      { schema: { params: versionParams } },
+      async (req, reply) =>
+        notes.version(req.params.id, req.params.versionId) ?? reply.code(404).send({ error: 'version not found' }),
     )
 
     // Returns the Note the deleting Device shows next: the Latest edited remaining Note, or a new empty one.

@@ -36,8 +36,8 @@ export interface PrintJob {
   serve: (url: string) => Promise<Served | undefined>
 }
 
-/** The timer functions the idle close uses. Tests pass a clock they move by hand. */
-export interface Clock {
+/** The timer functions the idle close uses. Tests pass ones they move on by hand. */
+export interface Timers {
   setTimeout(fn: () => void, ms: number): unknown
   clearTimeout(handle: unknown): void
 }
@@ -52,11 +52,11 @@ export interface PdfExporter {
 export function createPdfExporter({
   executablePath,
   log,
-  clock = { setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (h) => clearTimeout(h as NodeJS.Timeout) },
+  timers = { setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (h) => clearTimeout(h as NodeJS.Timeout) },
 }: {
   executablePath: string
   log: FastifyBaseLogger
-  clock?: Clock
+  timers?: Timers
 }): PdfExporter {
   let browser: Browser | undefined
   let idleTimer: unknown
@@ -127,7 +127,7 @@ export function createPdfExporter({
   return {
     print(job) {
       return serially(async () => {
-        clock.clearTimeout(idleTimer)
+        timers.clearTimeout(idleTimer)
         const startedAt = Date.now()
         log.info('pdf export started')
         try {
@@ -135,13 +135,13 @@ export function createPdfExporter({
           log.info({ bytes: pdf.length, tookMs: Date.now() - startedAt }, 'pdf exported')
           return pdf
         } finally {
-          clock.clearTimeout(idleTimer)
-          idleTimer = clock.setTimeout(() => void serially(() => closeBrowser('idle')), IDLE_CLOSE_MS)
+          timers.clearTimeout(idleTimer)
+          idleTimer = timers.setTimeout(() => void serially(() => closeBrowser('idle')), IDLE_CLOSE_MS)
         }
       })
     },
     close() {
-      clock.clearTimeout(idleTimer)
+      timers.clearTimeout(idleTimer)
       return serially(() => closeBrowser('shutdown'))
     },
   }

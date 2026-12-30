@@ -10,7 +10,7 @@ import { connection } from './api/connection'
 import { ArchivedNotice } from './editor/ArchivedNotice'
 import { useClashQuestion } from './editor/ClashDialog'
 import { useFocusCheck } from './editor/focus-check'
-import { createNoteSession, type NoteSession } from './editor/note-session'
+import { createNoteSession, type NoteActions, type NoteSession } from './editor/note-session'
 import { NoteEditor, type NoteEditorHandle } from './editor/NoteEditor'
 import type { PendingNote } from './pending-note'
 
@@ -32,13 +32,13 @@ interface CurrentNoteProps {
   /** The notice's Unarchive, with the label shown now. */
   onUnarchive: (label: string) => void
   /**
-   * Renders the top bar with the live label, a way to save now, the ref of
-   * the slot under the header for the Link pill, and the ref of the top bar's
-   * slot for the Insert menu.
+   * Renders the top bar with the live label, what the menu can ask of the
+   * note session (saving now, a Revert), the ref of the slot under the header
+   * for the Link pill, and the ref of the top bar's slot for the Insert menu.
    */
   topBar: (
     label: string,
-    flush: () => Promise<void>,
+    actions: NoteActions,
     belowRef: (el: HTMLDivElement | null) => void,
     insertRef: (el: HTMLDivElement | null) => void,
   ) => ReactNode
@@ -73,6 +73,14 @@ export function CurrentNote({
   const clashes = useClashQuestion()
   const { settle } = clashes
   const session = useRef<NoteSession | null>(null)
+  // The session's actions for the menu, passed along as one bundle: a new one is added here and in the session only.
+  const [actions] = useState<NoteActions>(() => ({
+    flush: async (options) => session.current?.flush(options),
+    revert: async (version) => {
+      if (!session.current) throw new Error('the Note isn’t on the server yet')
+      return session.current.revert(version)
+    },
+  }))
   const loaded = useRef(note)
   loaded.current = note
   const id = note?.id
@@ -151,7 +159,7 @@ export function CurrentNote({
     <div className="min-h-svh">
       {topBar(
         label,
-        async () => session.current?.flush(),
+        actions,
         setLinkPillSlot,
         setInsertMenuSlot,
       )}

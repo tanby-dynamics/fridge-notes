@@ -47,8 +47,8 @@ export async function readPdf(bytes: Uint8Array): Promise<ReadPdf> {
   return { pages, text: texts.join('\n'), links, images }
 }
 
-/** A clock the test moves by hand, for the exporter's idle timeout. */
-export function manualClock() {
+/** Timers the test moves on by hand, for the exporter's idle timeout. */
+export function manualTimers() {
   let now = 0
   let nextId = 1
   const timers = new Map<number, { at: number; fn: () => void }>()
@@ -73,4 +73,4 @@ export function manualClock() {
   }
 }
 
-export type ManualClock = ReturnType<typeof manualClock>
+export type ManualTimers = ReturnType<typeof manualTimers>

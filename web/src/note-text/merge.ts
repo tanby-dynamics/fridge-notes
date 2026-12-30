@@ -1,6 +1,7 @@
 // The line merge (ADR 0005): a three-way merge of a Note's text, line by line.
 // It takes the base (the text this Device last got from the server), mine and
-// theirs. The Title counts as one more line, kept apart from the body.
+// theirs. The Title counts as one more line, kept apart from the body. Each
+// side's changes to the base come from the line comparison (./compare).
 //
 // A line only one side changed takes that change, and a change both sides made
 // the same way is taken once. Lines both sides added in the same place, with
@@ -9,6 +10,7 @@
 // side changing a line the other deleted. Checklist lines and Attachment
 // tokens are lines like any other.
 import type { NoteText } from '@fridge-notes/shared'
+import { compareLines, toLines } from './compare'
 
 /** How a Clash is settled: keep my version, theirs, or both (theirs, then mine). */
 export type Settle = 'mine' | 'theirs' | 'both'
@@ -69,40 +71,20 @@ interface Hunk {
   lines: string[]
 }
 
-const toLines = (body: string): string[] => (body === '' ? [] : body.split('\n'))
-
-/** The hunks that turn `base` into `side`, from the longest run of lines they share. */
+/** The hunks that turn `base` into `side`, from the line comparison of the two. */
 function hunks(base: readonly string[], other: readonly string[], side: Hunk['side']): Hunk[] {
-  // Lines the two share at the start and the end need no table.
-  let first = 0
-  while (first < base.length && first < other.length && base[first] === other[first]) first++
-  let n = base.length
-  let m = other.length
-  while (n > first && m > first && base[n - 1] === other[m - 1]) {
-    n--
-    m--
-  }
-
-  // common[i - first][j - first]: how many lines base[i..n] and other[j..m] share, in order.
-  const common = Array.from({ length: n - first + 1 }, () => new Uint32Array(m - first + 1))
-  const shared = (i: number, j: number) => common[i - first]![j - first]!
-  for (let i = n - 1; i >= first; i--)
-    for (let j = m - 1; j >= first; j--)
-      common[i - first]![j - first] = base[i] === other[j] ? shared(i + 1, j + 1) + 1 : Math.max(shared(i + 1, j), shared(i, j + 1))
-
   const found: Hunk[] = []
-  let i = first
-  let j = first
+  // Where in the base the comparison has got to.
+  let i = 0
   let open: Hunk | null = null
-  while (i < n || j < m) {
-    if (i < n && j < m && base[i] === other[j]) {
+  for (const l of compareLines(base, other)) {
+    if (l.in === 'both') {
       open = null
       i++
-      j++
       continue
     }
     if (!open) found.push((open = { side, start: i, end: i, lines: [] }))
-    if (j < m && (i === n || shared(i, j + 1) >= shared(i + 1, j))) open.lines.push(other[j++]!)
+    if (l.in === 'second') open.lines.push(l.line)
     else open.end = ++i
   }
   return found.flatMap(lineByLine)

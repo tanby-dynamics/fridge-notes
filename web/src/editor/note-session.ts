@@ -6,6 +6,7 @@
 // (unsaved-text.ts), and stops once a save finds the Note deleted elsewhere.
 import { sameText, textOf, type NoteText } from '@fridge-notes/shared'
 import { HttpError, noteServer, type Note, type NoteServer } from '../api/notes'
+import { mergeNote } from '../note-text/merge'
 import { createAutosaver, type SaveOptions } from './autosave'
 import { baseOf, createNoteSaver, keepBoth, type SettleClashes } from './note-saver'
 import type { MergeToShow } from './show-merge'
@@ -53,6 +54,14 @@ export interface NoteSession {
   takeIn(serverCopy: Note): Promise<void>
   /** Merges in the text other tabs left unsaved (closed during an outage, or as a save was refused). */
   mergeStored(): Promise<void>
+  /**
+   * Makes a Version's Title and text the Note's (ADR 0006): sends the typing
+   * waiting first, then puts the Version in the editor and saves it as any
+   * save is, from the current revision, saying it's a Revert. Refused as out
+   * of date, it's merged by line like typing. Rejects, changing nothing, when
+   * the typing waiting can't be sent.
+   */
+  revert(version: NoteText): Promise<RevertOutcome>
   /** The tab is hidden or closing: a last-chance save of what's waiting. */
   hide(): void
   /**
@@ -60,6 +69,29 @@ export interface NoteSession {
    * A Clash found from now on can't be asked about, so it's Keep both.
    */
   end(): Promise<void>
+}
+
+/**
+ * How a Revert went: saved; in the editor but not saved yet, to be saved
+ * with the next try, as typing is, and that save still saying it's a Revert;
+ * or not done, because the Note was deleted elsewhere.
+ */
+export type RevertOutcome = 'saved' | 'unsaved' | 'deleted'
+
+/**
+ * What the Current note's menu can ask of its session, in one bundle that
+ * App and the menu pass along as it is.
+ */
+export type NoteActions = Pick<NoteSession, 'flush' | 'revert'>
+
+/**
+ * The editor's text replaced outright by `text`, for showMerge. Merged as
+ * another save's text onto an unchanged base, the result is just `text`, and
+ * the merge maps the cursor's line across.
+ */
+function replacing(mine: NoteText, text: NoteText): MergeToShow {
+  const merge = mergeNote(mine, mine, text)
+  return { text, mine, lineOfMine: (line) => merge.lineOfMine('both', line) }
 }
 
 export function createNoteSession({
@@ -96,17 +128,19 @@ export function createNoteSession({
     },
     current: () => latest,
     settle: settleOrKeepBoth,
-    show(merge, serverCopy) {
-      showing = true
-      try {
-        // The editor's change, as it comes back through `edited`, replaces it.
-        latest = merge.text
-        if (show && !ended) show(merge, serverCopy)
-      } finally {
-        showing = false
-      }
-    },
+    show: showInEditor,
   })
+  // Puts text the saver saves itself in the editor, a merge or a Revert.
+  function showInEditor(merge: MergeToShow, serverCopy: Note) {
+    showing = true
+    try {
+      // The editor's change, as it comes back through `edited`, replaces it.
+      latest = merge.text
+      if (show && !ended) show(merge, serverCopy)
+    } finally {
+      showing = false
+    }
+  }
   const deleted = () => {
     gone = true
     unsaved.clear()
@@ -174,6 +208,36 @@ export function createNoteSession({
           await saved(() => saver.catchUp(merged))
         })
         .catch((err: unknown) => console.error('merging unsaved text failed', err)),
+    revert(version) {
+      // The typing waiting goes first, as an ordinary save.
+      void autosaver.flush()
+      return autosaver.queue(async () => {
+        if (gone) return 'deleted'
+        if (autosaver.pending) throw new Error('the unsaved typing couldn’t be sent first')
+        let serverCopy: Note
+        try {
+          // For its Attachments, which the Version's tokens may refer to.
+          serverCopy = await server.getNote()
+        } catch (err) {
+          if (!(err instanceof HttpError && err.status === 404)) throw err
+          deleted()
+          return 'deleted'
+        }
+        // In the editor first, as if typed: a save refused as out of date then
+        // merges the Version's text, not what it replaced.
+        showInEditor(replacing(latest, version), serverCopy)
+        try {
+          await saved(() => saver.save(version, { revert: true }))
+        } catch (err) {
+          // It's in the editor, so it's saved with the next try, as typing is,
+          // and the saver still says it's a Revert.
+          console.error('saving a Revert failed: trying again later', err)
+          change(latest)
+          return 'unsaved'
+        }
+        return gone ? 'deleted' : 'saved'
+      })
+    },
     hide() {
       if (autosaver.pending) void autosaver.flush({ keepalive: true })
     },

@@ -1,17 +1,16 @@
 // A Note as its PDF export shows it: the editor's document, drawn without the
 // editor. It goes through the same conversion (textToDocument, so Links and
 // Attachment tokens come out exactly as the editor finds them) and the same
-// pieces (the Title's style, File pills, Images, the Note's text styles).
+// pieces (the Title's style, File pills, Images, the Note's text styles). Its
+// blocks are drawn as an opened Version's are (note-text/blocks).
 import { noteLabel, PDF_MARGIN_MM, type AttachmentKind, type PrintableNote, type PrintOptions } from '@fridge-notes/shared'
-import type { JSONContent } from '@tiptap/core'
 import type { ReactNode } from 'react'
 import { attachmentUrl } from '../api/attachments'
-import { KINDS, kindOfNode } from '../attachment-kinds'
+import { KINDS } from '../attachment-kinds'
 import { FilePillLabel, filePillClass } from '../editor/FilePill'
 import { NoteImage } from '../editor/NoteImage'
+import { blockDrawer } from '../note-text/blocks'
 import { textToDocument } from '../note-text/convert'
-import { headingClass, headingLevel, outlineLevel } from '../note-text/headings'
-import { listMarker } from '../note-text/lists'
 
 /**
  * The tallest an Image prints: A4's 297 mm less the page margins (which the
@@ -54,46 +53,7 @@ export function PrintedNote({ note, options }: { note: PrintableNote; options: P
     },
   }
 
-  const inline = (n: JSONContent, key: number): ReactNode => {
-    const kind = kindOfNode(n.type)
-    if (kind) return printed[kind](Number(n.attrs?.attachmentId), key)
-    const href = n.marks?.find((m) => m.type === 'link')?.attrs?.href
-    return href ? (
-      <a key={key} href={String(href)}>
-        {n.text}
-      </a>
-    ) : (
-      n.text
-    )
-  }
-
-  const block = (b: JSONContent, key: number): ReactNode => {
-    const kind = kindOfNode(b.type)
-    if (kind) return printed[kind](Number(b.attrs?.attachmentId), key)
-    // An empty paragraph keeps its line, and a list item shows its bullet,
-    // number or checkbox, as in the editor.
-    const list = typeof b.attrs?.listMarker === 'string' ? listMarker(b.attrs.listMarker) : null
-    // A heading keeps its hashes, as in the editor.
-    const level = list ? null : headingLevel(b.content?.[0]?.text ?? '')
-    if (level) {
-      const Heading = `h${outlineLevel(level)}` as const
-      return (
-        <Heading key={key} className={headingClass(level)}>
-          {b.content?.map(inline)}
-        </Heading>
-      )
-    }
-    return (
-      <p key={key} className={list ? 'note-list-item' : undefined} data-marker={list?.shown}>
-        {list?.kind === 'checkbox' && (
-          <span className="note-checkbox">
-            <input type="checkbox" checked={list.checked} readOnly />
-          </span>
-        )}
-        {b.content?.length ? b.content.map(inline) : <br />}
-      </p>
-    )
-  }
+  const block = blockDrawer({ attachment: (kind, id, key) => printed[kind](id, key) })
 
   return (
     <article className="note-text">

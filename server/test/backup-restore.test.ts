@@ -2,7 +2,8 @@
 // body. Keep both adds every backed-up Note alongside the Notes already there;
 // Keep existing skips the Duplicates; Replace if newer (#57) replaces a
 // matching Note in place when its Duplicate was saved more recently; Replace everything
-// (#58) deletes every Note there instead.
+// (#58) deletes every Note there instead. A Note replaced in place keeps what
+// the Restore overwrote as a Version (#72).
 // A Restore applies completely or changes nothing.
 import Database from 'better-sqlite3'
 import { randomBytes } from 'node:crypto'
@@ -12,7 +13,22 @@ import { Readable } from 'node:stream'
 import sharp from 'sharp'
 import { describe, expect, it } from 'vitest'
 import yazl from 'yazl'
-import { archiveNote, createNote, getLatestNote, listIds, multipart, saveNote, startApp, tempDataDir, tick } from './harness.js'
+import {
+  advanceClock,
+  archiveNote,
+  createNote,
+  getLatestNote,
+  listIds,
+  MINUTE,
+  multipart,
+  saveNote,
+  startApp,
+  startWithClock,
+  tempDataDir,
+  tick,
+  versionOf,
+  versionsOf,
+} from './harness.js'
 
 type App = Awaited<ReturnType<typeof startApp>>['app']
 
@@ -659,5 +675,83 @@ describe('restoring in Replace if newer', () => {
     const after = (await app.inject({ method: 'GET', url: `/api/notes/${mine}` })).json()
     expect(after.attachments.map((a: { filename: string }) => a.filename)).toEqual(['fridge.png'])
     expect(leftovers(dataDir)).toEqual({ uploading: 0, files: [] })
+  })
+})
+
+describe('a Replace if newer Restore and Versions (#72)', () => {
+  // Saved later than anything here, so it replaces its Duplicate.
+  const LATER = '2099-01-01T09:00:00.000Z'
+  const newerZip = (body: string) =>
+    zipOf({ 'notes.json': notesJson([{ title: 'Shopping', body, createdAt: LATER, updatedAt: LATER, archived: false, attachments: [] }]) })
+
+
+  /** Shopping, whose body shows a File of its own. */
+  async function shoppingWithFile(app: App) {
+    const mine = await createNote(app, 'Shopping', 'milk')
+    const file = await attach(app, mine, 'file', { filename: 'list.txt', type: 'text/plain', bytes: Buffer.from('list') })
+    expect((await save(app, mine, 'Shopping', `milk\n[[attachment:${file.id}]]`)).statusCode).toBe(200)
+    return { mine, file }
+  }
+
+  it('keeps the Title and text from before the Restore as a Version, whatever the time', async () => {
+    const { app } = await startApp()
+    const { mine, file } = await shoppingWithFile(app)
+
+    expect((await restore(app, await newerZip('eggs'), 'replace-if-newer')).json()).toMatchObject({ replaced: 1 })
+
+    const versions = await versionsOf(app, mine)
+    expect(versions).toHaveLength(1)
+    expect((await versionOf(app, mine, versions[0]!.id)).json()).toMatchObject({ title: 'Shopping', body: `milk\n[[attachment:${file.id}]]` })
+  })
+
+  it('keeps a Version whose reference to an Attachment the Restore deleted is plain text', async () => {
+    const { app } = await startApp()
+    const { mine, file } = await shoppingWithFile(app)
+
+    await restore(app, await newerZip('eggs'), 'replace-if-newer')
+
+    // The token stays in the Version, but the Attachment is gone, so it isn't
+    // one of the Note's own: like any token for an id that isn't, it's text.
+    const [version] = await versionsOf(app, mine)
+    expect((await versionOf(app, mine, version!.id)).json().body).toContain(`[[attachment:${file.id}]]`)
+    expect((await app.inject({ method: 'GET', url: `/api/notes/${mine}` })).json().attachments).toEqual([])
+    expect((await app.inject({ method: 'GET', url: `/api/attachments/${file.id}` })).statusCode).toBe(404)
+  })
+
+  it('keeps no Version identical to the one before it', async () => {
+    const { app } = await startWithClock()
+    const mine = await createNote(app, 'Shopping', 'milk')
+    await advanceClock(app, 10 * MINUTE)
+    await save(app, mine, 'Shopping', 'eggs')
+    // Back to "milk", which is what the Version holds.
+    await save(app, mine, 'Shopping', 'milk')
+
+    expect((await restore(app, await newerZip('bread'), 'replace-if-newer')).json()).toMatchObject({ replaced: 1 })
+
+    expect(await versionsOf(app, mine)).toHaveLength(1)
+  })
+
+  it('that fails keeps no Version', async () => {
+    let db!: Database.Database
+    const { app } = await startApp({ configureDatabase: (d) => (db = d) })
+    const { mine } = await shoppingWithFile(app)
+    // Deleting the replaced Note's old Attachments fails, after it was replaced.
+    db.exec(`CREATE TEMP TRIGGER poison BEFORE DELETE ON attachments WHEN OLD.note_id = ${mine} BEGIN SELECT RAISE(ABORT, 'poisoned'); END`)
+    const before = (await app.inject({ method: 'GET', url: `/api/notes/${mine}` })).json()
+
+    const res = await restore(app, await newerZip('eggs'), 'replace-if-newer')
+
+    expect(res.statusCode).toBe(500)
+    expect((await app.inject({ method: 'GET', url: `/api/notes/${mine}` })).json()).toEqual(before)
+    expect(await versionsOf(app, mine)).toEqual([])
+  })
+
+  it('adds a Note with no Duplicate here with no Versions', async () => {
+    const { app } = await startApp()
+
+    expect((await restore(app, await newerZip('eggs'), 'replace-if-newer')).json()).toMatchObject({ added: 1 })
+
+    const [added] = await listIds(app, 'eggs')
+    expect(await versionsOf(app, added!)).toEqual([])
   })
 })

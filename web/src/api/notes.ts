@@ -8,6 +8,8 @@ import {
   type SaveOutcome as SharedSaveOutcome,
   type SaveRequest,
   type SearchResult,
+  type Version,
+  type VersionSummary,
 } from '@fridge-notes/shared'
 import { connection } from './connection'
 
@@ -49,6 +51,14 @@ export const getLatestNote = (): Promise<Note> => connection.fetch('/api/notes/l
 
 export const getNote = (id: number): Promise<Note> => connection.fetch(`/api/notes/${id}`).then((r) => json<Note>(r))
 
+/** A Note's Versions, newest first (ADR 0006). */
+export const getVersions = (id: number): Promise<VersionSummary[]> =>
+  connection.fetch(`/api/notes/${id}/versions`).then((r) => json<VersionSummary[]>(r))
+
+/** One of a Note's Versions, with its Title and text. */
+export const getVersion = (id: number, versionId: number): Promise<Version> =>
+  connection.fetch(`/api/notes/${id}/versions/${versionId}`).then((r) => json<Version>(r))
+
 /** Browsers refuse a keepalive request whose body is over 64 KiB, so a bigger one is sent without it. */
 const KEEPALIVE_MAX_BYTES = 60 * 1024
 
@@ -66,6 +76,8 @@ export interface SendOptions {
    * save sent as its tab closed went through (unsaved-text.ts).
    */
   saveId?: string
+  /** It's a Revert: the server keeps what it replaces as a Version (ADR 0006). */
+  revert?: boolean
 }
 
 /**
@@ -77,9 +89,15 @@ export async function saveNote(
   id: number,
   text: NoteText,
   baseRevision: number,
-  { keepalive = false, saveId }: SendOptions = {},
+  { keepalive = false, saveId, revert }: SendOptions = {},
 ): Promise<SaveOutcome> {
-  const request: SaveRequest = { title: text.title, body: text.body, baseRevision, ...(saveId && { saveId }) }
+  const request: SaveRequest = {
+    title: text.title,
+    body: text.body,
+    baseRevision,
+    ...(saveId && { saveId }),
+    ...(revert && { revert }),
+  }
   const body = JSON.stringify(request)
   const res = await connection.fetch(`/api/notes/${id}`, {
     method: 'PUT',

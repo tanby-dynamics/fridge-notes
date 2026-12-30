@@ -3,10 +3,21 @@
 import type { ReactNode } from 'react'
 import { archiveNote, deleteNote, type Note } from '../api/notes'
 import { noteLabel } from '@fridge-notes/shared'
-import { ArchiveIcon, AttachmentsIcon, DeleteIcon, ExportPdfIcon, UnarchiveIcon, type Icon } from '../icons'
+import type { NoteActions, RevertOutcome } from '../editor/note-session'
+import {
+  ArchiveIcon,
+  AttachmentsIcon,
+  DeleteIcon,
+  ExportPdfIcon,
+  PreviousVersionsIcon,
+  UnarchiveIcon,
+  type Icon,
+} from '../icons'
+import { keptTimeLabel } from '../note-label'
 import { exportPdf } from '../pdf/export'
 import { AttachmentsSheet } from './AttachmentsSheet'
 import { DeleteNoteDialog } from './DeleteNoteDialog'
+import { PreviousVersionsSheet } from './PreviousVersionsSheet'
 
 export interface NoteMenuItem {
   /** Unique within the menu. */
@@ -28,8 +39,12 @@ export interface NoteMenuContext {
   note: Note
   /** Its label as shown now, including a Title typed but not yet saved. */
   label: string
-  /** Saves any pending autosave now. Export PDF needs it too. */
-  flush: () => Promise<void>
+  /**
+   * What the Note's session can do (editor/note-session.ts): `flush` saves
+   * any pending autosave now, and `revert` makes a Version's Title and text
+   * the Note's (ADR 0006) through the editor's saves.
+   */
+  actions: NoteActions
   /** Shows another Note as the Current note (for example after a delete). */
   showNote: (note: Note) => void
   /** Shows a modal; it stays until the render's `close` is called. */
@@ -46,33 +61,68 @@ export interface NoteMenuContext {
 
 /**
  * The Note's items, in the order shown after New note: Attachments and links,
- * Export PDF, Archive (Unarchive on an Archived note), Delete note (danger).
+ * Previous versions, Export PDF, Archive (Unarchive on an Archived note),
+ * Delete note (danger).
  */
 export function noteMenuItems(context: NoteMenuContext): NoteMenuItem[] {
   return [
     attachmentsItem(context),
+    previousVersionsItem(context),
     exportPdfItem(context),
     context.archived ? unarchiveItem(context) : archiveItem(context),
     deleteNoteItem(context),
   ]
 }
 
-function attachmentsItem({ note, label, flush, openDialog }: NoteMenuContext): NoteMenuItem {
+function attachmentsItem({ note, label, actions, openDialog }: NoteMenuContext): NoteMenuItem {
   return {
     key: 'attachments',
     label: 'Attachments and links',
     icon: AttachmentsIcon,
     onSelect: () =>
-      openDialog((close) => <AttachmentsSheet noteId={note.id} label={label} flush={flush} onClose={close} />),
+      openDialog((close) => <AttachmentsSheet noteId={note.id} label={label} flush={actions.flush} onClose={close} />),
   }
 }
 
-function exportPdfItem({ note, flush }: NoteMenuContext): NoteMenuItem {
-  return { key: 'export-pdf', label: 'Export PDF', icon: ExportPdfIcon, onSelect: () => exportPdf(note.id, flush) }
+// On every Note, Archived notes included, and never disabled: with none kept
+// yet, the sheet says so.
+function previousVersionsItem({ note, label, actions, openDialog, showMessage }: NoteMenuContext): NoteMenuItem {
+  return {
+    key: 'previous-versions',
+    label: 'Previous versions',
+    icon: PreviousVersionsIcon,
+    onSelect: () =>
+      openDialog((close) => (
+        <PreviousVersionsSheet
+          noteId={note.id}
+          label={label}
+          actions={actions}
+          onReverted={(keptAt, outcome) => {
+            close()
+            const message = REVERTED[outcome]
+            if (message) showMessage(message(keptTimeLabel(keptAt)))
+          }}
+          onClose={close}
+        />
+      )),
+  }
+}
+
+// What's said after a Revert. One not saved yet is in the editor and saved
+// with the next try, as typing is, so it isn't a failure. One on a Note
+// deleted elsewhere says nothing: the editor says the Note has gone.
+const REVERTED: Record<RevertOutcome, ((kept: string) => ReactNode) | null> = {
+  saved: (kept) => <>Reverted to the version from {kept}.</>,
+  unsaved: (kept) => <>Reverted to the version from {kept}. It’ll be saved once the server can be reached.</>,
+  deleted: null,
+}
+
+function exportPdfItem({ note, actions }: NoteMenuContext): NoteMenuItem {
+  return { key: 'export-pdf', label: 'Export PDF', icon: ExportPdfIcon, onSelect: () => exportPdf(note.id, actions.flush) }
 }
 
 // At once, with no dialog: nothing is lost.
-function archiveItem({ note, label, flush, showNote, showMessage, showError }: NoteMenuContext): NoteMenuItem {
+function archiveItem({ note, label, actions, showNote, showMessage, showError }: NoteMenuContext): NoteMenuItem {
   return {
     key: 'archive',
     label: 'Archive',
@@ -81,7 +131,7 @@ function archiveItem({ note, label, flush, showNote, showMessage, showError }: N
       let now: Note
       try {
         // A save still waiting lands on the Note before it's put away.
-        await flush()
+        await actions.flush()
         now = await archiveNote(note.id)
       } catch (err) {
         return showError(`Couldn’t archive this note: ${String(err)}`)
@@ -100,7 +150,7 @@ function unarchiveItem({ unarchive }: NoteMenuContext): NoteMenuItem {
   return { key: 'unarchive', label: 'Unarchive', icon: UnarchiveIcon, onSelect: unarchive }
 }
 
-function deleteNoteItem({ note, label, flush, showNote, openDialog, showMessage }: NoteMenuContext): NoteMenuItem {
+function deleteNoteItem({ note, label, actions, showNote, openDialog, showMessage }: NoteMenuContext): NoteMenuItem {
   return {
     key: 'delete',
     label: 'Delete note',
@@ -113,7 +163,7 @@ function deleteNoteItem({ note, label, flush, showNote, openDialog, showMessage 
           onCancel={close}
           onDelete={async () => {
             // A save still waiting would otherwise land on the deleted Note.
-            await flush()
+            await actions.flush()
             const now = await deleteNote(note.id)
             close()
             showNote(now)
