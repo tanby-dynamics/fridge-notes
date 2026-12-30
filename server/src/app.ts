@@ -85,6 +85,9 @@ export async function buildApp(
   // Abandoned uploads are cleared at startup and every 15 minutes after.
   const stopSweeping = attachments.startSweeping()
   app.addHook('onClose', async () => stopSweeping())
+  // Every Note's older Versions are thinned at startup and every hour after.
+  const stopThinning = notes.startThinning()
+  app.addHook('onClose', async () => stopThinning())
 
   await app.register(healthRoutes(db))
   await app.register(notesRoutes(notes, attachments))

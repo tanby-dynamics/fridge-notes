@@ -58,8 +58,9 @@ export interface NotesStore {
    * nothing either, and comes back `saved` with the Note as it is now.
    * A save that arrives after the Note has gone IDLE_GAP_MS without one keeps
    * the Title and text it replaces as a Version (ADR 0006), and so does one
-   * that arrives LONG_SESSION_MS after the Note's last Version, or after it
-   * was created when it has none. A Revert always keeps one.
+   * that arrives LONG_SESSION_MS after a Version was last due, kept or not,
+   * or after the Note was created when none has been. A Revert always keeps
+   * one.
    * undefined when there's no such Note.
    */
   save(id: number, content: NoteText, baseRevision: number, options?: SaveOptions): SaveOutcome<Note> | undefined
@@ -120,7 +121,17 @@ export interface NotesStore {
    * Synchronous, for a Restore's final transaction.
    */
   replaceRestored(id: number, note: Omit<RestoredNote, 'createdAt'>): boolean
+  /**
+   * Thins out every Note's older Versions, Archived notes' included, now and
+   * every THIN_EVERY_MS after, so a Note no one edits any more is thinned too
+   * (keeping a Version thins only its own Note's). Returns a function that
+   * stops it.
+   */
+  startThinning(): () => void
 }
+
+/** How often every Note's Versions are thinned. Thinning goes by the day, so hourly is plenty. */
+export const THIN_EVERY_MS = 60 * 60_000
 
 
 /** A Note as a Restore adds it. */
@@ -357,6 +368,13 @@ export function createNotesStore(
     save: (id, content, baseRevision, options) => save(id, content, baseRevision, options),
     versions: (id) => (selectNote.get(id) ? versions.list(id) : undefined),
     version: (id, versionId) => versions.get(id, versionId),
+    startThinning() {
+      const thin = db.transaction(() => versions.thinAll(now()))
+      thin()
+      const timer = setInterval(thin, THIN_EVERY_MS)
+      timer.unref()
+      return () => clearInterval(timer)
+    },
     delete(id) {
       const after = remove(id)
       // Freed pages go back to the filesystem, after the transaction has committed.
