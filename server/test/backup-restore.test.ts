@@ -388,7 +388,7 @@ describe('a Restore that is refused or fails', () => {
     ['a zip with no notes.json', () => zipOf({ 'other.txt': 'hello' }), /isn’t a backup/i],
     ['a notes.json that isn’t JSON', () => zipOf({ 'notes.json': '{ nope' }), /isn’t a backup/i],
     ['a notes.json of the wrong shape', () => zipOf({ 'notes.json': JSON.stringify({ version: 1, notes: [{ title: 3 }] }) }), /isn’t a backup/i],
-    ['a newer format version', () => zipOf({ 'notes.json': notesJson([note()], 2) }), /newer version of fridge-notes/i],
+    ['a newer format version', () => zipOf({ 'notes.json': notesJson([note()], 3) }), /newer version of fridge-notes/i],
     ['a missing Attachment entry', () => zipOf({ 'notes.json': notesJson([note([listAttachment])]) }), /isn’t a backup/i],
   ]
 
@@ -829,5 +829,34 @@ describe('Pinned notes in a Backup (#78)', () => {
     expect((await restore(app, zip, 'replace-everything')).json()).toMatchObject({ added: 2 })
 
     expect(await pins(app)).toEqual({ 'Wi-Fi': { pinned: true, archived: false }, Shopping: { pinned: false, archived: false } })
+  })
+
+  it('in Replace if newer, take the pin from the backed-up copy, so it can pin or unpin the existing Note', async () => {
+    const { app } = await startApp()
+    const wifi = await createNote(app, 'Wi-Fi', 'old password')
+    const bins = await createNote(app, 'Bins', 'old days')
+    const keys = await createNote(app, 'Keys', 'old hook')
+    await pinNote(app, bins)
+    await pinNote(app, keys)
+    const later = '2099-01-01T00:00:00.000Z'
+    const zip = await zipOf({
+      'notes.json': notesJson(
+        [
+          backedUp('Wi-Fi', { pinned: true, at: later }),
+          backedUp('Bins', { at: later }),
+          backedUp('Keys', { pinned: true, archived: true, at: later }),
+        ],
+        2,
+      ),
+    })
+
+    expect((await restore(app, zip, 'replace-if-newer')).json()).toEqual({ added: 0, replaced: 3, skipped: 0 })
+
+    expect(await pins(app)).toEqual({
+      'Wi-Fi': { pinned: true, archived: false },
+      Bins: { pinned: false, archived: false },
+      Keys: { pinned: false, archived: true },
+    })
+    expect(new Set(await listIds(app))).toEqual(new Set([wifi, bins]))
   })
 })
