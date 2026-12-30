@@ -92,7 +92,7 @@ test('Download backup saves a dated zip holding every Note, Archived notes inclu
   expect(file.suggestedFilename()).toBe(`fridge-notes-${new Date().toISOString().slice(0, 10)}.zip`)
   const entries = await unzip(await file.path())
   const backup = JSON.parse(entries.get('notes.json')!.toString('utf8'))
-  expect(backup.version).toBe(1)
+  expect(backup.version).toBe(2)
   type Backed = { title: string; body: string; archived: boolean; attachments: Array<{ id: number; filename: string }> }
   const byTitle = new Map<string, Backed>(backup.notes.map((n: Backed) => [n.title, n]))
   expect(byTitle.get(kept.title!)).toMatchObject({ body: 'kept body', archived: false })

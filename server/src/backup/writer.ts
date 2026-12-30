@@ -17,7 +17,7 @@ import yazl from 'yazl'
 import { chunkReaderForBackup, readAttachmentsForBackup, type BackedUpAttachment } from '../attachments/store.js'
 import { DB_FILENAME } from '../db/database.js'
 import { readNotesForBackup, type Note } from '../notes/store.js'
-import { attachmentEntry, CURRENT_VERSION, NOTES_ENTRY, type BackupAttachmentV1, type BackupNoteV1, type BackupV1 } from './format.js'
+import { attachmentEntry, CURRENT_VERSION, NOTES_ENTRY, type Backup, type BackupAttachmentV1, type BackupNote } from './format.js'
 
 /**
  * Starts a Backup of the database in `dataDir` and returns the zip as a
@@ -49,7 +49,7 @@ export function writeBackup(dataDir: string): NodeJS.ReadableStream {
     const attachments = readAttachmentsForBackup(db)
     const readChunk = chunkReaderForBackup(db)
 
-    const backup: BackupV1 = { version: CURRENT_VERSION, createdAt: new Date().toISOString(), notes: toBackupNotes(notes, attachments) }
+    const backup: Backup = { version: CURRENT_VERSION, createdAt: new Date().toISOString(), notes: toBackupNotes(notes, attachments) }
 
     zip = new yazl.ZipFile()
     zip.addBuffer(Buffer.from(JSON.stringify(backup, null, 2)), NOTES_ENTRY)
@@ -80,11 +80,11 @@ export function writeBackup(dataDir: string): NodeJS.ReadableStream {
   return out
 }
 
-function toBackupNotes(notes: Note[], attachments: BackedUpAttachment[]): BackupNoteV1[] {
+function toBackupNotes(notes: Note[], attachments: BackedUpAttachment[]): BackupNote[] {
   const byNote = new Map<number, BackupAttachmentV1[]>()
   for (const a of attachments) {
     const list = byNote.get(a.noteId) ?? []
-    // Field by field: format version 1 is fixed, whatever the store adds later.
+    // Field by field: a format version is fixed, whatever the store adds later.
     list.push({ id: a.id, kind: a.kind, filename: a.filename, mimeType: a.mimeType, size: a.size, width: a.width, height: a.height })
     byNote.set(a.noteId, list)
   }
@@ -94,6 +94,7 @@ function toBackupNotes(notes: Note[], attachments: BackedUpAttachment[]): Backup
     createdAt: n.createdAt,
     updatedAt: n.updatedAt,
     archived: n.archived,
+    pinned: n.pinned,
     attachments: byNote.get(n.id) ?? [],
   }))
 }

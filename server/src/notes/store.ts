@@ -110,7 +110,8 @@ export interface NotesStore {
   /**
    * Adds a Note from a Backup, keeping its creation and save times: a Restore
    * isn't an edit. Synchronous, for a Restore's final transaction; returns the
-   * new Note's id. An archived one is archived as of now.
+   * new Note's id. An archived one is archived as of now, and a pinned one
+   * pinned as of now, unless it's archived too: then it's only archived.
    */
   addRestored(note: RestoredNote): number
   /**
@@ -123,9 +124,10 @@ export interface NotesStore {
   deleteAllBut(keep: readonly number[]): number
   /**
    * Replaces a Note in place with one from a Backup (Replace if newer): same
-   * id and creation time, the backed-up Title, text, save time and archived
-   * state, and its revision goes up so a save from a Device that has it open
-   * is refused and merged with the restored text. Only while the Note is
+   * id and creation time, the backed-up Title, text, save time, archived state
+   * and pin (archived winning, as in addRestored), and its revision goes up so
+   * a save from a Device that has it open is refused and merged with the
+   * restored text. Only while the Note is
    * there and was last saved before the backed-up one; otherwise false, and no
    * change. The Title and text it replaces are kept as a Version, so a
    * Revert can bring them back. Its Attachments are the Attachment store's to replace.
@@ -151,6 +153,8 @@ export interface RestoredNote extends NoteText {
   createdAt: string
   updatedAt: string
   archived: boolean
+  /** Ignored when archived: an Archived note is never pinned. */
+  pinned: boolean
 }
 
 
@@ -201,13 +205,15 @@ export function createNotesStore(
   const insertNote = db.prepare<[string, string], NoteRow>(
     `INSERT INTO notes (title, body, created_at, updated_at) VALUES (NULL, '', ?, ?) RETURNING *`,
   )
-  const insertRestored = db.prepare<[string | null, string, string, string, string | null], { id: number }>(
-    `INSERT INTO notes (title, body, created_at, updated_at, archived_at, restored) VALUES (?, ?, ?, ?, ?, 1) RETURNING id`,
+  const insertRestored = db.prepare<[string | null, string, string, string, string | null, string | null], { id: number }>(
+    `INSERT INTO notes (title, body, created_at, updated_at, archived_at, pinned_at, restored) VALUES (?, ?, ?, ?, ?, ?, 1) RETURNING id`,
   )
-  // An archived Note that stays archived keeps when it was archived.
-  const replaceWithRestored = db.prepare<[string | null, string, string, number, string, number, string]>(
+  // An archived Note that stays archived keeps when it was archived, and a
+  // pinned one that stays pinned when it was pinned.
+  const replaceWithRestored = db.prepare<[string | null, string, string, number, string, number, string, number, string]>(
     `UPDATE notes SET title = ?, body = ?, updated_at = ?, revision = revision + 1, restored = 1,
-       archived_at = CASE WHEN ? THEN coalesce(archived_at, ?) ELSE NULL END
+       archived_at = CASE WHEN ? THEN coalesce(archived_at, ?) ELSE NULL END,
+       pinned_at = CASE WHEN ? THEN coalesce(pinned_at, ?) ELSE NULL END
      WHERE id = ? AND updated_at < ?`,
   )
   // Only while the Note is still at the revision the save started from.
@@ -347,8 +353,10 @@ export function createNotesStore(
   })
 
   // The Note and its search row are added together.
-  const addRestored = db.transaction(({ title, body, createdAt, updatedAt, archived }: RestoredNote): number => {
-    const { id } = insertRestored.get(normaliseTitle(title), body, createdAt, updatedAt, archived ? now().toISOString() : null)!
+  // An archived and pinned one is archived and unpinned, as Archive would leave it.
+  const addRestored = db.transaction(({ title, body, createdAt, updatedAt, archived, pinned }: RestoredNote): number => {
+    const stamp = now().toISOString()
+    const { id } = insertRestored.get(normaliseTitle(title), body, createdAt, updatedAt, archived ? stamp : null, pinned && !archived ? stamp : null)!
     searchIndex.reindex(id)
     return id
   })
@@ -363,10 +371,12 @@ export function createNotesStore(
   // The Note, its search row and the Version of what it replaces change
   // together, and with the rest of the Restore.
   const replaceRestored = db.transaction(
-    (id: number, { title, body, updatedAt, archived }: Omit<RestoredNote, 'createdAt'>): boolean => {
+    (id: number, { title, body, updatedAt, archived, pinned }: Omit<RestoredNote, 'createdAt'>): boolean => {
       const before = selectNote.get(id)
       const stamp = now()
-      const { changes } = replaceWithRestored.run(normaliseTitle(title), body, updatedAt, archived ? 1 : 0, stamp.toISOString(), id, updatedAt)
+      const at = stamp.toISOString()
+      // Archived wins, as in addRestored.
+      const { changes } = replaceWithRestored.run(normaliseTitle(title), body, updatedAt, archived ? 1 : 0, at, pinned && !archived ? 1 : 0, at, id, updatedAt)
       if (changes === 0) return false
       // Always, so a Revert can bring back what the Restore overwrote (ADR 0006).
       versions.keep(id, before!, stamp)
