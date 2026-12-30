@@ -10,7 +10,7 @@ import type { AttachmentKind } from '@fridge-notes/shared'
 export const NOTES_ENTRY = 'notes.json'
 
 /** The format version this app writes. */
-export const CURRENT_VERSION = 1
+export const CURRENT_VERSION = 2
 
 /** The zip entry holding the bytes of the Attachment `id` refers to. */
 export const attachmentEntry = (id: number): string => `attachments/${id}`
@@ -54,6 +54,27 @@ export interface BackupAttachmentV1 {
   height: number | null
 }
 
+/** notes.json at format version 2 (#78): version 1, with whether each Note is pinned. */
+export interface BackupV2 {
+  version: 2
+  /** When the Backup was written: ISO 8601, UTC. */
+  createdAt: string
+  /** Every Note, Archived notes included, oldest first. */
+  notes: BackupNoteV2[]
+}
+
+export interface BackupNoteV2 extends BackupNoteV1 {
+  /**
+   * Whether it's a Pinned note. A Note written as both archived and pinned
+   * (by hand, or by a later app) is restored archived and unpinned.
+   */
+  pinned: boolean
+}
+
+/** The current format version's shape, which readNotesJson turns every version into. */
+export type Backup = BackupV2
+export type BackupNote = BackupNoteV2
+
 /** A Restore was refused before it changed anything: the file isn't a Backup this app can read. */
 export class BackupRefusedError extends Error {
   override name = 'BackupRefusedError'
@@ -71,7 +92,7 @@ export const notABackup = (why: string) => new BackupRefusedError(`${NOT_A_BACKU
  * Reads notes.json, at any format version up to CURRENT_VERSION, as the
  * current version's shape. Throws BackupRefusedError for anything else.
  */
-export function readNotesJson(text: string): BackupV1 {
+export function readNotesJson(text: string): Backup {
   let json: unknown
   try {
     json = JSON.parse(text)
@@ -88,37 +109,45 @@ export function readNotesJson(text: string): BackupV1 {
 }
 
 /** One reader per format version, each turning that version into the current shape. Never edit a released one. */
-const readers: Record<number, (json: unknown) => BackupV1> = {
+const readers: Record<number, (json: unknown) => Backup> = {
   1: (json) => {
-    const shaped =
-      isObject(json) &&
-      typeof json.createdAt === 'string' &&
-      Array.isArray(json.notes) &&
-      json.notes.every(
-        (n) =>
-          isObject(n) &&
-          (n.title === null || typeof n.title === 'string') &&
-          typeof n.body === 'string' &&
-          typeof n.createdAt === 'string' &&
-          typeof n.updatedAt === 'string' &&
-          typeof n.archived === 'boolean' &&
-          Array.isArray(n.attachments) &&
-          n.attachments.every(
-            (a) =>
-              isObject(a) &&
-              Number.isInteger(a.id) &&
-              (a.kind === 'image' || a.kind === 'file') &&
-              typeof a.filename === 'string' &&
-              typeof a.mimeType === 'string' &&
-              Number.isInteger(a.size) &&
-              (a.width === null || Number.isInteger(a.width)) &&
-              (a.height === null || Number.isInteger(a.height)),
-          ),
-      )
-    if (!shaped) throw notABackup('notes.json isn’t in the shape of format version 1')
-    return json as unknown as BackupV1
+    if (!isShapedV1(json)) throw notABackup('notes.json isn’t in the shape of format version 1')
+    // Version 1 didn't record pins: its Notes come back unpinned.
+    return { version: 2, createdAt: json.createdAt, notes: json.notes.map((n) => ({ ...n, pinned: false })) }
+  },
+  2: (json) => {
+    const shaped = isShapedV1(json) && json.notes.every((n) => typeof (n as unknown as Record<string, unknown>).pinned === 'boolean')
+    if (!shaped) throw notABackup('notes.json isn’t in the shape of format version 2')
+    return json as unknown as BackupV2
   },
 }
+
+/** notes.json in the shape of format version 1, whatever version it says it is. */
+const isShapedV1 = (json: unknown): json is BackupV1 =>
+  isObject(json) &&
+  typeof json.createdAt === 'string' &&
+  Array.isArray(json.notes) &&
+  json.notes.every(
+    (n) =>
+      isObject(n) &&
+      (n.title === null || typeof n.title === 'string') &&
+      typeof n.body === 'string' &&
+      typeof n.createdAt === 'string' &&
+      typeof n.updatedAt === 'string' &&
+      typeof n.archived === 'boolean' &&
+      Array.isArray(n.attachments) &&
+      n.attachments.every(
+        (a) =>
+          isObject(a) &&
+          Number.isInteger(a.id) &&
+          (a.kind === 'image' || a.kind === 'file') &&
+          typeof a.filename === 'string' &&
+          typeof a.mimeType === 'string' &&
+          Number.isInteger(a.size) &&
+          (a.width === null || Number.isInteger(a.width)) &&
+          (a.height === null || Number.isInteger(a.height)),
+      ),
+  )
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)

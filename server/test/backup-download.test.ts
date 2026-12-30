@@ -10,7 +10,7 @@ import sharp from 'sharp'
 import { describe, expect, it } from 'vitest'
 import yauzl from 'yauzl'
 import type { Db } from '../src/db/database.js'
-import { archiveNote, createNote, multipart, saveNote, startApp } from './harness.js'
+import { archiveNote, createNote, multipart, pinNote, saveNote, startApp } from './harness.js'
 
 type App = Awaited<ReturnType<typeof startApp>>['app']
 
@@ -54,9 +54,10 @@ function notesJson(entries: Map<string, { bytes: Buffer }>) {
 }
 
 describe('downloading a Backup', () => {
-  it('is a zip named for the date, holding notes.json at format version 1 with every Note', async () => {
+  it('is a zip named for the date, holding notes.json at format version 2 with every Note', async () => {
     const { app } = await startApp()
     const shopping = await createNote(app, 'Shopping', 'milk\neggs')
+    expect((await pinNote(app, shopping)).statusCode).toBe(200)
     await createNote(app, 'Ideas', 'a boat')
     const archived = await createNote(app, 'Old plans', 'none')
     expect((await archiveNote(app, archived)).statusCode).toBe(200)
@@ -67,7 +68,7 @@ describe('downloading a Backup', () => {
     expect(res.headers['content-type']).toBe('application/zip')
     expect(res.headers['content-disposition']).toContain('filename="fridge-notes-2026-12-28.zip"')
     const backup = notesJson(await unzip(res.rawPayload))
-    expect(backup.version).toBe(1)
+    expect(backup.version).toBe(2)
     const byTitle = new Map(backup.notes.map((n: { title: string }) => [n.title, n]))
     const stored = (await app.inject({ method: 'GET', url: `/api/notes/${shopping}` })).json()
     expect(byTitle.get('Shopping')).toEqual({
@@ -76,10 +77,11 @@ describe('downloading a Backup', () => {
       createdAt: stored.createdAt,
       updatedAt: stored.updatedAt,
       archived: false,
+      pinned: true,
       attachments: [],
     })
-    expect(byTitle.get('Ideas')).toMatchObject({ body: 'a boat', archived: false })
-    expect(byTitle.get('Old plans')).toMatchObject({ body: 'none', archived: true })
+    expect(byTitle.get('Ideas')).toMatchObject({ body: 'a boat', archived: false, pinned: false })
+    expect(byTitle.get('Old plans')).toMatchObject({ body: 'none', archived: true, pinned: false })
   })
 
   it('holds each complete Attachment as its own stored entry, byte for byte, with its metadata in notes.json', async () => {

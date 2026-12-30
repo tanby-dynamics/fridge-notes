@@ -4,11 +4,11 @@
 // of the size it says. Attachment bytes are then streamed one entry at a time.
 import { Readable } from 'node:stream'
 import yauzl from 'yauzl'
-import { attachmentEntry, BackupRefusedError, notABackup, NOTES_ENTRY, readNotesJson, type BackupNoteV1 } from './format.js'
+import { attachmentEntry, BackupRefusedError, notABackup, NOTES_ENTRY, readNotesJson, type BackupNote } from './format.js'
 
 export interface BackupFile {
   /** Every backed-up Note, in the Backup's order. */
-  notes: BackupNoteV1[]
+  notes: BackupNote[]
   /** The bytes of a backed-up Attachment, by its id in the Backup. Fails with BackupRefusedError if the entry is damaged. */
   attachment(id: number): AsyncIterable<Buffer>
   close(): void
