@@ -1,12 +1,14 @@
-// The top bar: ☰ (phones only), the Current note's label, Insert (the editor's) and ⋯, whose first item is New note.
+// The top bar: ☰ (phones only), the Current note's label (with a pin after it on a Pinned note), Insert (the editor's) and ⋯, whose first item is New note.
 import type { Ref } from 'react'
-import { NewNoteIcon } from '../icons'
+import { NewNoteIcon, PinIcon } from '../icons'
 import { NoteMenu } from './NoteMenu'
 import type { NoteMenuItem } from './note-menu-items'
 
 export interface TopBarProps {
   /** The Current note's Title, or its creation-date label. */
   label: string
+  /** It's a Pinned note: a pin icon follows the label. */
+  pinned: boolean
   onOpenList: () => void
   onNew: () => void
   menuItems: NoteMenuItem[]
@@ -16,7 +18,7 @@ export interface TopBarProps {
   insertRef?: Ref<HTMLDivElement>
 }
 
-export function TopBar({ label, onOpenList, onNew, menuItems, belowRef, insertRef }: TopBarProps) {
+export function TopBar({ label, pinned, onOpenList, onNew, menuItems, belowRef, insertRef }: TopBarProps) {
   return (
     <header className="sticky top-0 z-40 border-b border-stone-200 bg-stone-50/95 backdrop-blur dark:border-stone-800 dark:bg-stone-950/95">
       <div className="flex items-center gap-1 px-2 py-1.5">
@@ -24,9 +26,17 @@ export function TopBar({ label, onOpenList, onNew, menuItems, belowRef, insertRe
         <button type="button" aria-label="Notes" className="rounded-lg px-3 py-2 text-xl lg:hidden" onClick={onOpenList}>
           ☰
         </button>
-        <span data-testid="note-label" className="min-w-0 flex-1 truncate px-1 py-2 text-sm text-stone-500 dark:text-stone-400">
-          {label}
-        </span>
+        {/* Only the label gives way when space is short, so the pin always shows. */}
+        <div className="flex min-w-0 flex-1 items-center gap-1.5 px-1 py-2 text-sm text-stone-500 dark:text-stone-400">
+          <span data-testid="note-label" className="min-w-0 truncate">
+            {label}
+          </span>
+          {pinned && (
+            <span role="img" aria-label="Pinned" title="Pinned" className="shrink-0">
+              <PinIcon className="h-4 w-4" />
+            </span>
+          )}
+        </div>
         <div ref={insertRef} className="contents" />
         {/* New note is there even while a new Note is still being made and has no items of its own. */}
         <NoteMenu items={[{ key: 'new', label: 'New note', icon: NewNoteIcon, onSelect: onNew }, ...menuItems]} />

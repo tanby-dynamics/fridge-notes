@@ -21,6 +21,8 @@ function pinning(page: Page) {
     pinItem: page.getByRole('menuitem', { name: 'Pin to top', exact: true }),
     unpinItem: page.getByRole('menuitem', { name: 'Unpin', exact: true }),
     message: page.getByRole('status').filter({ hasText: /^(Pinned|Unpinned) / }),
+    /** The pin after the Note's label in the top bar. */
+    topBarPin: page.getByRole('banner').getByRole('img', { name: 'Pinned' }),
     /** The divider after the last Pinned note. */
     divider: list.getByRole('separator'),
   }
@@ -36,6 +38,7 @@ test('Pin to top keeps a Note above newer ones until it is unpinned', async ({ p
   const app = shell(page)
   const pins = pinning(page)
   await expect(note.title).toHaveText(pinned)
+  await expect(pins.topBarPin).toHaveCount(0)
 
   // Just before Archive, with an icon. Typing still waiting is saved first.
   await note.paragraphs.last().click()
@@ -49,6 +52,7 @@ test('Pin to top keeps a Note above newer ones until it is unpinned', async ({ p
 
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(pins.message).toHaveText(`Pinned ${pinned}.`)
+  await expect(pins.topBarPin).toBeVisible()
   await expect(note.title).toHaveText(pinned)
   const saved = await (await request.get('/api/notes/latest')).json()
   expect(saved).toMatchObject({ title: pinned, body: 'password typed', pinned: true })
@@ -56,6 +60,7 @@ test('Pin to top keeps a Note above newer ones until it is unpinned', async ({ p
   // A newer Note goes below it.
   await app.newNote()
   await expect(note.title).toHaveText('')
+  await expect(pins.topBarPin).toHaveCount(0)
   const newer = unique(`Shopping ${tag}`)
   // The cursor is already in the new Note's Title.
   const newerSaved = autosaveOf(page, newer)
@@ -68,14 +73,16 @@ test('Pin to top keeps a Note above newer ones until it is unpinned', async ({ p
   await expect(app.row(newer).getByRole('img', { name: 'Pinned' })).toHaveCount(0)
   await expect(pins.divider).toHaveCount(1)
 
-  // Back on it, the menu says Unpin.
+  // Back on it, the top bar has the pin and the menu says Unpin.
   await app.row(pinned).click()
   await expect(note.title).toHaveText(pinned)
+  await expect(pins.topBarPin).toBeVisible()
   await app.moreButton.click()
   await expect(pins.pinItem).toHaveCount(0)
   await pins.unpinItem.click()
 
   await expect(pins.message).toHaveText(`Unpinned ${pinned}.`)
+  await expect(pins.topBarPin).toHaveCount(0)
   await expect(note.title).toHaveText(pinned)
   await openList(page)
   await expect(app.rows.first()).toContainText(newer)
@@ -129,7 +136,7 @@ test('archiving a Pinned note unpins it: unarchived, it is back among the ordina
   await expect(pins.unpinItem).toHaveCount(0)
 })
 
-test('the ⋯ menu follows a pin changed on another Device at the next focus check', async ({ page, request }) => {
+test('the top bar and ⋯ menu follow a pin changed on another Device at the next focus check', async ({ page, request }) => {
   const title = unique('Pinned elsewhere')
   const shown = await noteTitled(request, title)
   /** Another Device changes the Note: what it does is a call to the API here. */
@@ -147,10 +154,12 @@ test('the ⋯ menu follows a pin changed on another Device at the next focus che
   await regainFocus(page)
   await expect(pins.unpinItem).toBeVisible()
   await expect(pins.pinItem).toHaveCount(0)
+  await expect(pins.topBarPin).toBeVisible()
 
   await elsewhere('unpin')
   await regainFocus(page)
   await expect(pins.pinItem).toBeVisible()
+  await expect(pins.topBarPin).toHaveCount(0)
   await expect(pins.unpinItem).toHaveCount(0)
 
   // Archived and unarchived between two checks, a Pinned note is unpinned.
@@ -172,6 +181,33 @@ test('the ⋯ menu follows a pin changed on another Device at the next focus che
   await regainFocus(page)
   await expect(pins.unpinItem).toBeVisible()
   await expect(page.getByRole('menuitem', { name: 'Archive', exact: true })).toBeVisible()
+})
+
+test('the top bar’s pin sits just after the label, and a long label is cut short before it', async ({ page, request }) => {
+  const pinnedNote = async (title: string) => {
+    const { id } = await noteTitled(request, title)
+    expect((await request.post(`/api/notes/${id}/pin`)).ok()).toBe(true)
+    await page.goto('/')
+    await page.evaluate(() => localStorage.clear())
+    await page.reload()
+    await expect(editor(page).title).toHaveText(title)
+  }
+  const pins = pinning(page)
+  /** The gap from the end of the label to the pin. */
+  const gap = async () => {
+    const label = (await editor(page).topBarLabel.boundingBox())!
+    return (await pins.topBarPin.boundingBox())!.x - (label.x + label.width)
+  }
+
+  for (const title of [unique('Bins'), unique('A very long title '.repeat(20).trim())]) {
+    await pinnedNote(title)
+    await expect(pins.topBarPin).toBeInViewport({ ratio: 1 })
+    const between = await gap()
+    expect(between).toBeGreaterThanOrEqual(0)
+    expect(between).toBeLessThan(12)
+    const pin = (await pins.topBarPin.boundingBox())!
+    expect(pin.x + pin.width).toBeLessThanOrEqual((await shell(page).moreButton.boundingBox())!.x)
+  }
 })
 
 test('a focus check that began before a Pin here doesn’t undo it in the ⋯ menu', async ({ page, request }) => {

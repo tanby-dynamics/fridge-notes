@@ -31,7 +31,7 @@ interface EditorSession {
   pinned: boolean
 }
 
-/** What the notice and the ⋯ menu show of a Note, which another Device can change without it being an edit. */
+/** What the notice, the top bar and the ⋯ menu show of a Note, which another Device can change without it being an edit. */
 type NoteStatus = Pick<Note, 'archived' | 'pinned'>
 
 /** Said when a Note is found deleted elsewhere with typing in it unsaved. */
@@ -98,7 +98,7 @@ export function App() {
     [refreshList],
   )
   // What this Device knows of whether the Note in the editor `editorKey` is archived or pinned.
-  // Only the notice and the ⋯ menu change: the editor and what's typed stay.
+  // Only the notice, the top bar and the ⋯ menu change: the editor and what's typed stay.
   const setStatus = useCallback((editorKey: number, { archived, pinned }: NoteStatus) => {
     setSession((s) =>
       s?.editorKey === editorKey && (s.archived !== archived || s.pinned !== pinned) ? { ...s, archived, pinned } : s,
@@ -113,8 +113,8 @@ export function App() {
       if (statusChanges.current === begun) setStatus(editorKey, status)
     }
   }
-  // The Note in the editor `editorKey` is now pinned, or not: the ⋯ menu
-  // follows, and the notes list is reloaded so it moves. The editor stays.
+  // The Note in the editor `editorKey` is now pinned, or not: the top bar and
+  // the ⋯ menu follow, and the notes list is reloaded so it moves. The editor stays.
   const pinnedChanged = (editorKey: number) => (pinned: boolean) => {
     statusChanges.current++
     setSession((s) => (s?.editorKey === editorKey ? { ...s, pinned } : s))
@@ -279,6 +279,7 @@ export function App() {
           topBar={(label, actions, belowRef, insertRef) => (
             <TopBar
               label={label}
+              pinned={session.pinned}
               belowRef={belowRef}
               insertRef={insertRef}
               onOpenList={() => setDrawerOpen(true)}
