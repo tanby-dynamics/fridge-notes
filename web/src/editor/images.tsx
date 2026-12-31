@@ -5,6 +5,7 @@
 import { Node } from '@tiptap/core'
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react'
 import { createContext, useContext, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
+import { attachmentUrl } from '../api/attachments'
 import { KINDS } from '../attachment-kinds'
 import { AttachmentsContext } from './attachments-context'
 import { NoteImage } from './NoteImage'
@@ -48,6 +49,13 @@ function ImageView({ node, selected, deleteNode }: NodeViewProps) {
   const capped = !expanded
   // Keep the editor's selection where it is when a button over the Image is pressed.
   const keepSelection = (e: MouseEvent) => e.preventDefault()
+  // The original, not the display variant the Note shows.
+  const download = () => {
+    const a = document.createElement('a')
+    a.href = attachmentUrl(id)
+    a.download = attachment?.filename ?? ''
+    a.click()
+  }
 
   return (
     <NodeViewWrapper className="relative my-3" data-testid="image" data-selected={selected ? 'true' : 'false'}>
@@ -96,6 +104,15 @@ function ImageView({ node, selected, deleteNode }: NodeViewProps) {
             onClick={() => view(id)}
           >
             View
+          </button>
+          <button
+            type="button"
+            aria-label={`Download ${name}`}
+            className="rounded-full bg-white/90 px-3 py-1 text-sm shadow dark:bg-stone-900/90"
+            onMouseDown={keepSelection}
+            onClick={download}
+          >
+            Download
           </button>
           <button
             type="button"

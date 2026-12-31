@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
 import { png } from './png'
 import { autosaveOf, editor, latestNote, saveNote } from './support'
 
@@ -150,7 +151,7 @@ test('a very tall Image is capped, Show all expands it, Show less collapses it, 
   expect(await noSidewaysScroll(page)).toBe(true)
 })
 
-test('tapping an Image selects it, showing View and Remove, and Remove takes it out of the text but keeps the Attachment', async ({
+test('tapping an Image selects it, showing View, Download and Remove, and Remove takes it out of the text but keeps the Attachment', async ({
   page,
   request,
 }) => {
@@ -178,6 +179,24 @@ test('tapping an Image selects it, showing View and Remove, and Remove takes it 
   const after = await (await request.get(`/api/notes/${noteId}`)).json()
   expect(after.body).toBe('Fuses:\nleft to right')
   expect(after.attachments.map((a: { id: number }) => a.id)).toEqual([attachment.id])
+})
+
+test('Download on a selected Image saves the original under its own filename, and keeps it selected', async ({ page, request }) => {
+  // Wide enough that the Note shows a smaller display variant.
+  const original = png(3000, 1200)
+  await noteWithImage(request, 'wide.png', original)
+  await page.goto('/')
+  const image = editor(page).root.getByRole('img', { name: 'wide.png' })
+  await press(image)
+  const selected = editor(page).root.getByTestId('image')
+  await expect(selected.getByRole('button')).toHaveText(['View', 'Download', 'Remove'])
+
+  const downloading = page.waitForEvent('download')
+  await press(page.getByRole('button', { name: 'Download wide.png' }))
+  const file = await downloading
+  expect(file.suggestedFilename()).toBe('wide.png')
+  expect((await readFile(await file.path())).equals(original)).toBe(true)
+  await expect(selected).toHaveAttribute('data-selected', 'true')
 })
 
 test('Remove on a Note’s only Image leaves an empty Note', async ({ page, request }) => {
